@@ -57,6 +57,13 @@ if (Test-Path $created) {
     }
 }
 
+# 4a. Notepad++: su config.xml como estaba (con Notepad++ cerrado, porque lo reescribe al salir)
+$npBak = Join-Path $BackupDir 'notepadpp-config.xml'; $npPath = Join-Path $BackupDir 'notepadpp-config.path'
+if ((Test-Path $npBak) -and (Test-Path $npPath)) {
+    if (Get-Process notepad++ -ErrorAction SilentlyContinue) { Write-Host '[!!] Cierra Notepad++ y vuelve a deshacer para recuperar su configuracion' -ForegroundColor Yellow }
+    else { Copy-Item $npBak ((Get-Content $npPath -Encoding UTF8 | Select-Object -First 1).Trim()) -Force; Write-Host '[OK] Notepad++ como estaba' -ForegroundColor Green }
+}
+
 # 4b. Carpetas de colores: se deja el desktop.ini como estaba
 $fb = Join-Path $BackupDir 'folders-before.json'
 if (Test-Path $fb) {

@@ -79,6 +79,14 @@ ZK-Custom es un asistente gráfico que cambia **solo el aspecto** de Windows 11:
   - Lively arranca con Windows y no muestra ventana.
 - **Windhawk automático.**
   - Se instala y configura por línea de comandos, sin ventanas y sin icono en la bandeja.
+- **Bajos recursos.**
+  - Casilla arriba a la derecha: la app no anima ni desenfoca, y al aplicar se quitan cristal en ventanas, estela y fondo animado.
+  - Se activa sola en equipos con menos de 8 GB de RAM, 4 núcleos o menos, o gráfica básica.
+- **Sin fallos gráficos.**
+  - `Compat.psm1` corrige antes de aplicar las combinaciones que se ven mal (Explorador transparente sin cristal, Mica en builds antiguas, menús ilegibles, iconos recortados, mods que se pisan...).
+  - Cristal en todo Windows con reglas de proceso: «Sin intervención» (Notepad++ y otros con tema propio, el mod no los toca) y «Sin Cristal» (sin fondo translúcido, con modo oscuro y acento).
+  - Un solo reinicio del Explorador por aplicación (el cambio de iconos va dentro), para que no falle explorer.exe ni Lively.
+  - Los temas sin captura se simulan en la vista previa.
 - **Icono propio.**
   - Es un marco naranja con «ZK» y un trazo de pincel con los colores de la paleta.
   - Aparece en el `.exe` y en la barra de tareas.
@@ -123,6 +131,7 @@ Personalizacion/
 ├─ modules/
 │  ├─ Core.psm1             Registro, descargas, copias, lectura de .inf
 │  ├─ Windhawk.psm1         Instalar, configurar y ocultar Windhawk
+│  ├─ Compat.psm1           Corrige combinaciones con fallos gráficos y aplica el modo bajos recursos
 │  ├─ 10-Theme … 75-DayNight  Un módulo por área (tema, ajustes, barra, cursores, fuentes,
 │  │                        carpetas, fondo, fondo animado, terminal, día y noche)
 │  ├─ IconTools.ps1         Extrae iconos y cursores reales

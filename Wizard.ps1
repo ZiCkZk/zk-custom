@@ -13,6 +13,14 @@ param([switch]$SelfTest, [string]$Snapshot)
 
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
+# La ventana se abre sin consola: si algo falla al arrancar, se avisa y se deja el detalle en cache\wizard-error.log
+trap {
+    if ($script:ZKStarted) { break }   # ya abierta: los errores de botones siguen como siempre
+    $log = Join-Path $PSScriptRoot 'cache\wizard-error.log'
+    try { "$(Get-Date -Format s)`r`n$($_ | Out-String)`r`n$($_.ScriptStackTrace)" | Set-Content $log -Encoding UTF8 } catch { }
+    try { Add-Type -AssemblyName PresentationFramework; [Windows.MessageBox]::Show("ZK-Custom no pudo abrirse:`n`n$($_.Exception.Message)`n`nDetalle en cache\wizard-error.log", 'ZK-Custom', 'OK', 'Error') | Out-Null } catch { }
+    exit 1
+}
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
 # --- Solo Windows 11 ---
@@ -55,12 +63,14 @@ namespace ZK {
         public object TrailBrush { get; set; }
         public string TrailDash { get; set; }
         public object Raw { get; set; }
+        public string Animate { get; set; }
     }
 }
 '@
 }
 Import-Module (Join-Path $Root 'modules\Core.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $Root 'modules\Windhawk.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $Root 'modules\Compat.psm1') -Force -DisableNameChecking
 . (Join-Path $Root 'modules\OrbArt.ps1')
 . (Join-Path $Root 'modules\OrbPremium.ps1')
 
@@ -103,7 +113,7 @@ $Steps = @(
     @{ Key = 'notifications'; Title = 'Notificaciones';        Group = 'Escritorio'; Help = 'Centro de notificaciones, calendario y ajustes rápidos.'; Catalog = @('generated\notifications.json'); Modules = @('Windhawk'); Opts = 'styler'; Region = 'notif'; Hint = 'windows 11 notification center styler theme' }
     @{ Key = 'explorer';      Title = 'Explorador';            Group = 'Ventanas';   Help = 'Estilo de las ventanas del Explorador de archivos.'; Catalog = @('generated\explorer.json'); Modules = @('Windhawk'); Restart = $true; Opts = 'styler'; Region = 'window'; Hint = 'windows 11 file explorer styler theme' }
     @{ Key = 'settingsapp';   Title = 'App Configuración';     Group = 'Ventanas';   Help = 'Estilo de la aplicación Configuración de Windows.'; Catalog = @('generated\settings.json'); Modules = @('Windhawk'); Opts = 'styler'; Region = 'window'; Hint = 'windows 11 settings styler theme' }
-    @{ Key = 'effects';       Title = 'Efectos de ventana';    Group = 'Ventanas';   Help = 'Transparencia y desenfoque en las ventanas clásicas. La animación muestra cómo se ve lo de detrás.'; Catalog = @('static\effects.json'); Modules = @('Windhawk') }
+    @{ Key = 'effects';       Title = 'Efectos de ventana';    Group = 'Ventanas';   Help = 'Transparencia y desenfoque en todas las ventanas. Si un programa se ve vacío o con colores raros, añádelo en Ajustes a «Programas excluidos del Cristal»: sin Cristal (conserva modo oscuro y acento) o sin intervención (como viene el programa).'; Catalog = @('static\effects.json'); Modules = @('Windhawk'); Opts = 'effects' }
     @{ Key = 'corners';       Title = 'Esquinas';              Group = 'Ventanas';   Help = 'Cuánto se redondean las esquinas de ventanas y menús.'; Catalog = @('static\corners.json'); Modules = @('Windhawk'); Opts = 'corners' }
     @{ Key = 'borders';       Title = 'Bordes de ventana';     Group = 'Ventanas';   Help = 'Línea alrededor de las ventanas: normal, de color o invisible.'; Catalog = @('static\borders.json'); Modules = @('Windhawk') }
     @{ Key = 'menus';         Title = 'Menús contextuales';    Group = 'Ventanas';   Help = 'Fondo de los menús del clic derecho.'; Catalog = @('static\menus.json'); Modules = @('Windhawk'); Opts = 'menus'; Region = 'menu' }
@@ -129,6 +139,15 @@ foreach ($k in 'wizard', 'windhawk', 'modules', 'taskbar', 'terminal', 'wallpape
 foreach ($k in 'selections', 'options') { if (-not $State.Config.wizard[$k]) { $State.Config.wizard[$k] = [ordered]@{} } }
 if ($null -eq $State.Config.windhawk.mods) { $State.Config.windhawk.mods = @() }
 $State.Config.windhawk.Remove('channel')
+
+# --- Bajos recursos: la primera vez se decide según el equipo (poca RAM, pocos núcleos o gráfica básica) ---
+if ($null -eq $State.Config.wizard.lowResources -and -not $SelfTest) {
+    $State.LowAuto = Get-ZKSystemProfile
+    $State.Config.wizard.lowResources = [bool]$State.LowAuto.LowEnd
+}
+$State.Low = [bool]$State.Config.wizard.lowResources
+if (-not $State.Config.performance) { $State.Config.performance = [ordered]@{} }
+$State.Config.performance.lowResources = $State.Low
 
 # ======================================================================================
 #  Imágenes: caché en disco + descarga en segundo plano
@@ -185,6 +204,7 @@ function Get-Bitmap($src, [int]$decode = 0) {
     # Devuelve un BitmapSource listo para dibujar, o $null si aún se está descargando
     if (-not $src) { return $null }
     if ($src -is [Windows.Media.ImageSource]) { return $src }
+    if (-not $decode -and $State.Low) { $decode = 960 }   # la vista previa mide 960 px: no hace falta más en memoria
     $key = "$src|$decode"
     if ($BmpCache.ContainsKey($key)) { $b = $BmpCache[$key]; if ($b.IsDownloading) { return $null } else { return $b } }
     $local = if ($src -match '^https?://') { Get-ThumbPath $src } elseif (Test-Path $src) { $src } else { Join-Path $CatalogDir $src }
@@ -200,6 +220,7 @@ function Get-Bitmap($src, [int]$decode = 0) {
         }
         $b.EndInit()
     } catch { return $null }
+    if ($State.Low -and $BmpCache.Count -gt 80) { $BmpCache.Clear() }   # memoria acotada en equipos modestos
     $BmpCache[$key] = $b
     if ($b.IsDownloading) { return $null }
     $b
@@ -248,7 +269,7 @@ function Get-Shade([string]$hex, [double]$amt) {
 
 $BlurCache = @{}
 function Get-Blurred($bmp) {
-    if (-not $bmp) { return $null }
+    if (-not $bmp -or $State.Low) { return $null }   # en bajos recursos el cristal se simula sin desenfoque
     $k = $bmp.GetHashCode()
     if ($BlurCache.ContainsKey($k)) { return $BlurCache[$k] }
     $img = New-Object Windows.Controls.Image -Property @{ Source = $bmp; Stretch = 'UniformToFill'; Width = 480; Height = 270 }
@@ -475,7 +496,7 @@ function New-CardItem($step, $it, $p) {
         Reference = $ref; RefVis = $(if ($ref) { 'Visible' } else { 'Collapsed' })
         GlassVis = $(if ($m.kind -eq 'glass') { 'Visible' } else { 'Collapsed' }); GlassOpacity = $(if ($m.kind -eq 'glass') { [double]$m.opacity } else { 1.0 })
         TrailVis = $(if ($m.kind -eq 'trail' -and $trailBrush) { 'Visible' } else { 'Collapsed' }); TrailBrush = $trailBrush; TrailDash = $dash
-        Raw = $it
+        Raw = $it; Animate = $(if ($State.Low) { 'No' } else { 'Yes' })
     }
 }
 
@@ -536,7 +557,8 @@ $OptSpecs = @{
         @{ K = 'dayHour';   L = 'Empieza el día a las';   T = 'slider'; D = 7;  Min = 4;  Max = 12; U = ':00' }
         @{ K = 'nightHour'; L = 'Empieza la noche a las'; T = 'slider'; D = 19; Min = 15; Max = 23; U = ':00' }
     )
-    corners = @( @{ K = 'custom'; L = 'Radio exacto (-1 = el de la opción)'; T = 'slider'; D = -1; Min = -1; Max = 24; U = ' px'; Adv = $true } )
+    effects = @( @{ K = 'noGlass'; L = 'Programas excluidos del Cristal...'; T = 'button' } )
+    corners = @( @{ K = 'custom'; L = 'Radio exacto (-1 = el de la opción)'; T = 'slider'; D = -1; Min = -1; Max = 20; U = ' px'; Adv = $true } )
     menus = @(
         @{ K = 'usePalette'; L = 'Teñir con mi paleta';       T = 'toggle'; D = $false }
         @{ K = 'tint';       L = 'Intensidad del tinte';      T = 'slider'; D = 35; Min = 0; Max = 100; U = '%' }
@@ -589,14 +611,30 @@ function Get-Opts($step) {
 function Get-CfgValue([string]$path) { $a, $b = $path -split '\.', 2; $State.Config[$a][$b] }
 function Set-CfgValue([string]$path, $v) { $a, $b = $path -split '\.', 2; $State.Config[$a][$b] = $v }
 
+function Get-Contrast([string]$a, [string]$b) {
+    # Relación de contraste WCAG entre dos colores (1 = iguales, 21 = blanco sobre negro)
+    $l = { param($hex) $c = Get-Col $hex; $f = { param($v) $v = $v / 255; if ($v -le 0.03928) { $v / 12.92 } else { [Math]::Pow(($v + 0.055) / 1.055, 2.4) } }
+           0.2126 * (& $f $c.R) + 0.7152 * (& $f $c.G) + 0.0722 * (& $f $c.B) }
+    $x = & $l $a; $y = & $l $b
+    ([Math]::Max($x, $y) + 0.05) / ([Math]::Min($x, $y) + 0.05)
+}
 function ConvertTo-Argb([string]$hex, [double]$alpha = 1.0) { $c = Get-Col $hex; '#{0:X2}{1:X2}{2:X2}{3:X2}' -f [int][Math]::Round(255 * $alpha), $c.R, $c.G, $c.B }
 
 function Get-StylerSettings($step, $o, $p) {
     # Traduce los ajustes básicos/avanzados a estilos de Windhawk (se suman a los del tema elegido)
     $t = $StylerTargets[$step.Key]; $out = [ordered]@{}; $cs = 0; $rv = 0
     $bgHex = if ($o.bg) { $o.bg } elseif ($o.usePalette) { $p.base } else { $null }
-    $alpha = 1 - [double]$o.transp / 100
+    $alpha = Get-SafeAlpha $step.Key (1 - [double]$o.transp / 100)   # sin cristal invisible ni desenfoque en bajos recursos
     $rad = [int]$o.radius
+    # Texto legible: con un fondo propio y sin color de texto elegido, Windows pondría el suyo (blanco en modo
+    # oscuro, negro en claro) y podría quedar invisible. Si el elegido casi no contrasta, también se corrige.
+    $textHex = $o.text
+    if ($bgHex) {
+        $auto = Get-ReadableText $bgHex
+        $sysText = if ($State.Config.theme.darkMode -ne $false) { '#FFFFFF' } else { '#111111' }
+        if (-not $textHex -and $sysText -ne $auto) { $textHex = $auto }
+        elseif ($textHex -and (Get-Contrast $textHex $bgHex) -lt 1.6) { $textHex = $auto }
+    }
     foreach ($target in $t.Bg) {
         $styles = @()
         if ($bgHex) {
@@ -611,9 +649,9 @@ function Get-StylerSettings($step, $o, $p) {
         if ($styles) { $out["controlStyles[$cs].target"] = $target; for ($i = 0; $i -lt $styles.Count; $i++) { $out["controlStyles[$cs].styles[$i]"] = $styles[$i] }; $cs++ }
     }
     if ($o.border -and $t.Rect -and $t.Border) { $out["controlStyles[$cs].target"] = $t.Border; $out["controlStyles[$cs].styles[0]"] = "Fill=$(ConvertTo-Argb $o.border 1)"; $cs++ }
-    if ($o.text) {
-        if ($t.Text) { $out["controlStyles[$cs].target"] = $t.Text; $out["controlStyles[$cs].styles[0]"] = "Foreground=$(ConvertTo-Argb $o.text 1)"; $cs++ }
-        else { $out["themeResourceVariables[$rv]"] = "TextFillColorPrimary=$(ConvertTo-Argb $o.text 1)"; $rv++ }
+    if ($textHex) {
+        if ($t.Text) { $out["controlStyles[$cs].target"] = $t.Text; $out["controlStyles[$cs].styles[0]"] = "Foreground=$(ConvertTo-Argb $textHex 1)"; $cs++ }
+        else { $out["themeResourceVariables[$rv]"] = "TextFillColorPrimary=$(ConvertTo-Argb $textHex 1)"; $rv++ }
     }
     $acc = if ($o.accent) { $o.accent } elseif ($o.usePalette) { $p.primary } else { $null }
     if ($acc) {
@@ -630,9 +668,15 @@ function Get-ModSettings($step, $item, $p) {
     $s = [ordered]@{}
     if ($item.Raw.apply.settings) { foreach ($k in $item.Raw.apply.settings.Keys) { $v = $item.Raw.apply.settings[$k]; if ($v -is [string] -and $v -match '^\{(\w+)\}$') { $v = Resolve-ColorToken $Matches[1] $p }; $s[$k] = $v } }
     $o = Get-Opts $step
+    if ($step.Key -eq 'effects' -and $item.Raw.apply.type -eq 'windhawk') {
+        # Efecto en todo Windows + reglas sin fondo para los programas GDI (ver Get-ZKTranslucentSettings en Compat.psm1)
+        $r = Get-ZKGlassRules $State.Config.compat
+        $s = Get-ZKTranslucentSettings -Type ([string]$s['BackgroundEffects.type']) -NoGlass $r.NoGlass -Untouched $r.Untouched
+    }
     switch ($step.Opts) {
         'styler'    { foreach ($kv in (Get-StylerSettings $step $o $p).GetEnumerator()) { $s[$kv.Key] = $kv.Value } }
-        'tbsize'    { if ($item.Id -ne 'none') { $s.TaskbarHeight = [int]$o.height; $s.IconSize = [int]$o.icon; $s.TaskbarButtonWidth = [int]([int]$o.icon * 1.6 + 6) } }
+        'tbsize'    { if ($item.Id -ne 'none') { $ic = [Math]::Min([int]$o.icon, [Math]::Max(16, [int]$o.height - 12))   # iconos que caben en la barra
+                                                   $s.TaskbarHeight = [int]$o.height; $s.IconSize = $ic; $s.TaskbarButtonWidth = [int]($ic * 1.6 + 6) } }
         'startbtn'  { if ($item.Id -ne 'none') { $s.size = [int]$o.size } }
         'corners'   { if ([int]$o.custom -ge 0 -and $item.Id -ne 'none') { $s.radius = [int]$o.custom; $s.smallRadius = [int]([int]$o.custom / 2) } }
         'menus'     { $s.tintOpacity = [int]$o.tint; $s.roundedCorners = [bool]$o.rounded; if ($o.usePalette) { $s.darkTint = $p.base; $s.lightTint = $p.surface } }
@@ -1001,6 +1045,79 @@ function Select-AnimatedVideo {
     Set-Status "Vídeo «$name» listo como fondo animado. Pulsa ""Aplicar a mi PC""."
 }
 
+# ---------------- Programas excluidos del Cristal ----------------
+
+function Select-NoGlassApps {
+    # Dos listas (un .exe por línea), cada una se convierte en reglas de proceso de Translucent Windows:
+    #   Sin intervención: el mod no toca el programa (para los que tienen tema propio, como Notepad++).
+    #   Sin Cristal: quita solo el fondo translúcido y conserva modo oscuro y acento (GDI clásicos).
+    if (-not $State.Config.compat) { $State.Config.compat = [ordered]@{} }
+    $r = Get-ZKGlassRules $State.Config.compat
+    $T = $Window.Resources['C_Text']
+
+    $dlg = New-Object Windows.Window -Property @{ Title = 'Programas excluidos del Cristal'; Width = 600; Height = 640
+        WindowStartupLocation = 'CenterOwner'; Owner = $Window; ResizeMode = 'NoResize'; ShowInTaskbar = $false }
+    foreach ($k in $Window.Resources.Keys) { $dlg.Resources[$k] = $Window.Resources[$k] }
+    $dlg.Background = $Window.Resources['C_Bg']; $dlg.Foreground = $T
+    $root = New-Object Windows.Controls.StackPanel -Property @{ Margin = '18' }
+    $tb = { param($text, $bold = $false) New-Object Windows.Controls.TextBlock -Property @{ Text = $text; TextWrapping = 'Wrap'; Foreground = $T; Margin = '0,8,0,4'; FontWeight = $(if ($bold) { 'SemiBold' } else { 'Normal' }) } }
+    [void]$root.Children.Add((& $tb "El resto de Windows sigue con Cristal. Un nombre de .exe por línea; el exacto está en Administrador de tareas > Detalles. Cierra y abre cada programa tras aplicar."))
+
+    $pick = New-Object Windows.Controls.DockPanel -Property @{ Margin = '0,6,0,0' }
+    $toU = New-Object Windows.Controls.Button -Property @{ Content = '→ Sin intervención'; Padding = '10,4'; Margin = '6,0,0,0' }
+    $toN = New-Object Windows.Controls.Button -Property @{ Content = '→ Sin Cristal'; Padding = '10,4'; Margin = '6,0,0,0' }
+    [Windows.Controls.DockPanel]::SetDock($toN, 'Right'); [void]$pick.Children.Add($toN)
+    [Windows.Controls.DockPanel]::SetDock($toU, 'Right'); [void]$pick.Children.Add($toU)
+    $combo = New-Object Windows.Controls.ComboBox
+    foreach ($pr in @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle } | Sort-Object ProcessName -Unique)) {
+        [void]$combo.Items.Add((New-Object Windows.Controls.ComboBoxItem -Property @{ Content = "$($pr.ProcessName).exe  ·  $($pr.MainWindowTitle)"; Tag = "$($pr.ProcessName).exe" }))
+    }
+    [void]$pick.Children.Add($combo)
+    [void]$root.Children.Add((& $tb 'Programas abiertos ahora:'))
+    [void]$root.Children.Add($pick)
+
+    $mkBox = { param($lines) New-Object Windows.Controls.TextBox -Property @{ AcceptsReturn = $true; Height = 130; VerticalScrollBarVisibility = 'Auto'; FontFamily = 'Consolas'; FontSize = 13; Padding = '6'; Text = (@($lines) -join "`r`n") } }
+    [void]$root.Children.Add((& $tb 'Sin intervención del mod (como viene el programa). Para programas con tema propio: Notepad++, editores, lanzadores de juegos.' $true))
+    $boxU = & $mkBox $r.Untouched; [void]$root.Children.Add($boxU)
+    [void]$root.Children.Add((& $tb 'Sin Cristal, con modo oscuro y acento. Para programas clásicos que se ven vacíos o sin botones. explorer.exe aquí quita el Cristal de carpetas y Panel de control.' $true))
+    $boxN = & $mkBox $r.NoGlass; [void]$root.Children.Add($boxN)
+    $addExpl = New-Object Windows.Controls.Button -Property @{ Content = '+ explorer.exe a Sin Cristal'; Padding = '10,4'; HorizontalAlignment = 'Left'; Margin = '0,6,0,0' }
+    [void]$root.Children.Add($addExpl)
+    $err = New-Object Windows.Controls.TextBlock -Property @{ Foreground = $Window.Resources['C_Accent2']; TextWrapping = 'Wrap'; Margin = '0,8,0,0' }
+    [void]$root.Children.Add($err)
+    $bar = New-Object Windows.Controls.StackPanel -Property @{ Orientation = 'Horizontal'; HorizontalAlignment = 'Right'; Margin = '0,10,0,0' }
+    $ok = New-Object Windows.Controls.Button -Property @{ Content = 'Guardar'; Padding = '16,6'; Margin = '0,0,8,0' }
+    $cancel = New-Object Windows.Controls.Button -Property @{ Content = 'Cancelar'; Padding = '16,6'; IsCancel = $true }
+    [void]$bar.Children.Add($ok); [void]$bar.Children.Add($cancel); [void]$root.Children.Add($bar)
+    $dlg.Content = $root
+
+    $linesOf = { param($box) @($box.Text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+    $addTo = { param($box, $other, $exe)
+        if (-not $exe) { return }
+        $other.Text = (@(& $linesOf $other | Where-Object { $_ -ne $exe }) -join "`r`n")
+        $l = @(& $linesOf $box); if ($l -notcontains $exe) { $box.Text = (@($l) + $exe) -join "`r`n" } }
+    $toU.Add_Click({ if ($combo.SelectedItem) { & $addTo $boxU $boxN ([string]$combo.SelectedItem.Tag) } })
+    $toN.Add_Click({ if ($combo.SelectedItem) { & $addTo $boxN $boxU ([string]$combo.SelectedItem.Tag) } })
+    $addExpl.Add_Click({ & $addTo $boxN $boxU 'explorer.exe' })
+    $ok.Add_Click({
+        $u = @(& $linesOf $boxU); $n = @(& $linesOf $boxN)
+        $bad = @(@($u) + @($n) | Where-Object { $_ -notmatch '^[^\\/:*?"<>|]+\.exe$' })
+        if ($bad) { $err.Text = "Revisa estas líneas (deben ser nombres de .exe, sin ruta): $($bad -join ', ')"; return }
+        $dlg.Tag = @{ U = @($u | Select-Object -Unique); N = @($n | Where-Object { $_ -notin $u } | Select-Object -Unique) }
+        $dlg.DialogResult = $true
+    })
+    if (-not $dlg.ShowDialog()) { return }
+
+    $State.Config.compat.untouchedApps = @($dlg.Tag.U)
+    $State.Config.compat.noGlassApps = @($dlg.Tag.N)
+    foreach ($old in 'glassApps', 'plainApps') { if ($State.Config.compat.Contains($old)) { $State.Config.compat.Remove($old) } }
+    $eff = Find-Item 'effects' $State.Config.wizard.selections.effects
+    if ($eff -and $eff.Id -ne 'none') { Set-Selection $StepByKey['effects'] $eff }
+    $State.Dirty = $true; Update-StepList; Update-ApplyButton
+    $rr = Get-ZKGlassRules $State.Config.compat
+    Set-Status "Sin intervención: $(if ($rr.Untouched) { $rr.Untouched -join ', ' } else { 'ninguno' }). Sin Cristal: $(if ($rr.NoGlass) { $rr.NoGlass -join ', ' } else { 'ninguno' }). Pulsa ""Aplicar a mi PC"" y cierra y abre esos programas."
+}
+
 # ---------------- Carpetas de colores ----------------
 
 $FolderColors = @('#E5484D', '#F76B15', '#FFD60A', '#30A46C', '#12A594', '#0090FF', '#8E4EC6', '#E93D82', '#6B7280', '#1F2937')
@@ -1120,19 +1237,32 @@ function Get-SelectionName($step) {
 #  Vista previa: escritorio simulado
 # ======================================================================================
 
-function Get-Look([string]$key, $p, [string]$defHex, [double]$defAlpha, [double]$defRad) {
-    # Aspecto de un elemento según los ajustes básicos/avanzados de su sección
+$GlassThemeRx = 'Glass|Translucent|Mica|Frosty|Tinted|Lucent|Liquid|Aero|Fluid'
+function Get-SafeAlpha([string]$key, [double]$alpha) {
+    # Igual que al aplicar: en bajos recursos todo sólido; en paneles con texto, nunca menos del 30 % de opacidad
+    if ($State.Low) { return 1.0 }
+    if ($key -ne 'taskbar') { return [Math]::Max(0.30, $alpha) }
+    $alpha
+}
+function Get-Look([string]$key, $p, [string]$defHex, [double]$defAlpha, [double]$defRad, [string]$theme = '') {
+    # Aspecto de un elemento según los ajustes básicos/avanzados de su sección (y si su tema es de cristal)
     $o = Get-Opts $StepByKey[$key]
     $custom = [bool]($o.bg -or $o.usePalette)
+    if (-not $custom -and $theme -match $GlassThemeRx) { $defAlpha = [Math]::Min($defAlpha, 0.55) }
     @{
         Custom = $custom
         Hex    = $(if ($o.bg) { $o.bg } elseif ($o.usePalette) { $p.base } else { $defHex })
-        Alpha  = $(if ($custom) { 1 - [double]$o.transp / 100 } else { $defAlpha })
+        Alpha  = (Get-SafeAlpha $key $(if ($custom) { 1 - [double]$o.transp / 100 } else { $defAlpha }))
         Radius = $(if ([int]$o.radius -ge 0) { [double]$o.radius } else { $defRad })
         Border = $o.border
-        Text   = $(if ($o.text) { $o.text } elseif ($o.usePalette) { $p.text } else { '#FFFFFF' })
+        Text   = $(if ($o.text) { $o.text } elseif ($o.usePalette) { $p.text } else { Get-ReadableText $(if ($o.bg) { $o.bg } else { $defHex }) })
         Accent = $(if ($o.accent) { $o.accent } elseif ($o.usePalette) { $p.primary } else { '#4CC2FF' })
     }
+}
+function Get-ReadableText([string]$bg) {
+    # Texto blanco o casi negro, el que más contraste tenga con el fondo
+    $c = Get-Col $bg
+    if (($c.R * 0.2126 + $c.G * 0.7152 + $c.B * 0.0722) -gt 150) { '#111111' } else { '#FFFFFF' }
 }
 function Draw-Panel($dc, $r, $look, $blur) {
     $dc.PushClip((New-Object Windows.Media.RectangleGeometry $r, $look.Radius, $look.Radius))
@@ -1161,6 +1291,10 @@ function Render-Desktop($sel, [string]$focus, [double]$scale = 1.0) {
     $blur = Get-Blurred $wall
 
     $o = @{}; foreach ($k in 'taskbar', 'tbsize', 'startbtn', 'trail', 'selection', 'menus', 'corners', 'lockclock', 'startmenu', 'notifications', 'explorer', 'settingsapp') { $o[$k] = Get-Opts $StepByKey[$k] }
+    # Captura del estilo bajo el ratón. Si no tiene (muchos temas de notificaciones no traen), se dibuja la simulación
+    # en vez de dejar el escritorio vacío
+    $hoverIt = if ($State.Hover -and $State.HoverStep -and $sel[$State.HoverStep]) { $sel[$State.HoverStep] } else { $null }
+    $hoverImg = if ($hoverIt -and $focus -in 'taskbar', 'start', 'notif', 'cursor') { Get-Bitmap $hoverIt.PreviewLarge } else { $null }
 
     if ($focus -eq 'lock') {
         $dc.DrawRectangle((B '#000000' 0.25), $null, (Rc 0 0 $W $H))
@@ -1310,8 +1444,8 @@ function Render-Desktop($sel, [string]$focus, [double]$scale = 1.0) {
     Txt $dc ([string][char]0xE701 + '  ' + [char]0xE767 + '  ' + [char]0xE83F) ($tbr.Right - 100) ($cy - 8) 12 $txtCol -font 'Segoe Fluent Icons, Segoe MDL2 Assets' -align 'Right'
 
     # --- Menú Inicio y notificaciones simulados con sus ajustes ---
-    if ($focus -eq 'start' -and -not $State.Hover) {
-        $sm = Get-Look 'startmenu' $p '#202020' 0.88 8
+    if ($focus -eq 'start' -and -not $hoverImg) {
+        $sm = Get-Look 'startmenu' $p '#202020' 0.88 8 $(if ($sel.startmenu) { [string]$sel.startmenu.Id } else { '' })
         $r = Rc 290 46 380 ($H - $tbH - 64)
         Draw-Panel $dc $r $sm $blur
         $dc.DrawRoundedRectangle((B '#FFFFFF' 0.08), $(Pn $sm.Accent 1.5 0.9), (Rc 306 60 348 30), 15, 15)
@@ -1324,8 +1458,8 @@ function Render-Desktop($sel, [string]$focus, [double]$scale = 1.0) {
         for ($i = 0; $i -lt 2; $i++) { $dc.DrawRoundedRectangle((B $sm.Text 0.4), $null, (Rc (308 + $i * 172) 340 150 8), 4, 4) }
         $dc.DrawEllipse((B $sm.Accent), $null, (Pt 318 ($r.Bottom - 22)), 10, 10); Txt $dc 'Usuario' 336 ($r.Bottom - 30) 12 $sm.Text
     }
-    if ($focus -eq 'notif' -and -not $State.Hover) {
-        $nl = Get-Look 'notifications' $p '#202020' 0.88 8
+    if ($focus -eq 'notif' -and -not $hoverImg) {
+        $nl = Get-Look 'notifications' $p '#202020' 0.88 8 $(if ($sel.notifications) { [string]$sel.notifications.Id } else { '' })
         $r1 = Rc 620 40 320 130; $r2 = Rc 620 180 320 ($H - $tbH - 200)
         Draw-Panel $dc $r1 $nl $blur; Draw-Panel $dc $r2 $nl $blur
         Txt $dc 'Notificaciones' 636 52 13 $nl.Text -weight 'SemiBold'
@@ -1364,9 +1498,13 @@ function Render-Desktop($sel, [string]$focus, [double]$scale = 1.0) {
 
     # --- Capturas de los estilos en su sitio ---
     # La captura del tema solo tapa la vista mientras pasas el ratón por una tarjeta; sin ratón se ve la simulación con tus ajustes
+    if ($focus -in 'start', 'notif' -and $hoverIt -and -not $hoverIt.PreviewLarge -and $hoverIt.Id -ne 'none') {
+        $lr = Rc 12 12 300 24
+        $dc.DrawRoundedRectangle((B '#16161E' 0.9), (Pn $p.primary 1), $lr, 6, 6)
+        Txt $dc "$($hoverIt.Name): sin captura oficial, vista simulada" 22 16 11 '#FFFFFF'
+    }
     if ($focus -in 'taskbar', 'start', 'notif', 'cursor' -and $State.Hover) {
-        $it = if ($State.HoverStep -and $sel[$State.HoverStep]) { $sel[$State.HoverStep] } else { $null }
-        $img = if ($it) { Get-Bitmap $it.PreviewLarge } else { $null }
+        $img = $hoverImg
         if ($img) {
             $dc.DrawRectangle((B '#000000' 0.35), $null, (Rc 0 0 $W $H))
             $area = switch ($focus) { 'taskbar' { Rc 20 ($H - 230) ($W - 40) 220 } 'start' { Rc 250 20 460 ($H - $tbH - 30) } 'notif' { Rc ($W - 400) 20 380 ($H - $tbH - 30) } 'cursor' { Rc 200 80 560 330 } }
@@ -1490,6 +1628,8 @@ $XamlText = @'
     <Border Grid.ColumnSpan="3" Background="#16161E" Padding="18,10">
       <DockPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <CheckBox x:Name="ChkLow" Content="Bajos recursos" Margin="0,0,14,0" Cursor="Hand"
+                    ToolTip="Para cualquier PC con Windows 11: la app no anima ni desenfoca, y al aplicar se quitan cristal en ventanas, estela y fondo animado."/>
           <Button x:Name="BtnCatalog" Content="Actualizar catálogo"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal">
@@ -1593,20 +1733,28 @@ $XamlText = @'
               </DockPanel>
             </StackPanel>
             <DataTemplate.Triggers>
-              <EventTrigger RoutedEvent="FrameworkElement.Loaded">
-                <BeginStoryboard><Storyboard RepeatBehavior="Forever">
+              <!-- Las animaciones solo corren en las tarjetas que las muestran y nunca en modo bajos recursos
+                   (antes arrancaban en todas las tarjetas, también ocultas: cientos de animaciones a la vez) -->
+              <MultiDataTrigger>
+                <MultiDataTrigger.Conditions><Condition Binding="{Binding GlassVis}" Value="Visible"/><Condition Binding="{Binding Animate}" Value="Yes"/></MultiDataTrigger.Conditions>
+                <MultiDataTrigger.EnterActions><BeginStoryboard x:Name="GlassAnim"><Storyboard RepeatBehavior="Forever">
                   <DoubleAnimation Storyboard.TargetName="Win" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-34" To="34" Duration="0:0:2.4" AutoReverse="True"/>
                   <DoubleAnimation Storyboard.TargetName="Inner" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="34" To="-34" Duration="0:0:2.4" AutoReverse="True"/>
-                </Storyboard></BeginStoryboard>
-                <BeginStoryboard><Storyboard RepeatBehavior="Forever" Duration="0:0:1.8">
+                </Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions>
+                <MultiDataTrigger.ExitActions><StopStoryboard BeginStoryboardName="GlassAnim"/></MultiDataTrigger.ExitActions>
+              </MultiDataTrigger>
+              <MultiDataTrigger>
+                <MultiDataTrigger.Conditions><Condition Binding="{Binding TrailVis}" Value="Visible"/><Condition Binding="{Binding Animate}" Value="Yes"/></MultiDataTrigger.Conditions>
+                <MultiDataTrigger.EnterActions><BeginStoryboard x:Name="TrailAnim"><Storyboard RepeatBehavior="Forever" Duration="0:0:1.8">
                   <DoubleAnimationUsingKeyFrames Storyboard.TargetName="TrailLine" Storyboard.TargetProperty="StrokeDashOffset">
                     <LinearDoubleKeyFrame KeyTime="0:0:0" Value="40"/>
                     <LinearDoubleKeyFrame KeyTime="0:0:0.9" Value="-0.6"/>
                     <LinearDoubleKeyFrame KeyTime="0:0:1.4" Value="-40"/>
                   </DoubleAnimationUsingKeyFrames>
                   <MatrixAnimationUsingPath Storyboard.TargetName="Cursor" Storyboard.TargetProperty="(UIElement.RenderTransform).(MatrixTransform.Matrix)" PathGeometry="{StaticResource TrailPath}" Duration="0:0:0.9"/>
-                </Storyboard></BeginStoryboard>
-              </EventTrigger>
+                </Storyboard></BeginStoryboard></MultiDataTrigger.EnterActions>
+                <MultiDataTrigger.ExitActions><StopStoryboard BeginStoryboardName="TrailAnim"/></MultiDataTrigger.ExitActions>
+              </MultiDataTrigger>
             </DataTemplate.Triggers>
           </DataTemplate></ListBox.ItemTemplate>
         </ListBox>
@@ -1663,7 +1811,16 @@ $UiKeys = [ordered]@{ '#1A1B26' = 'C_Bg'; '#16161E' = 'C_Panel'; '#24283B' = 'C_
 foreach ($kv in $UiKeys.GetEnumerator()) { $XamlText = $XamlText.Replace("`"$($kv.Key)`"", "`"{DynamicResource $($kv.Value)}`"") }
 $res = ($UiKeys.Values | ForEach-Object { "<SolidColorBrush x:Key=`"$_`" Color=`"#000000`"/>" }) -join ''
 $XamlText = $XamlText.Replace('<Window.Resources>', "<Window.Resources>$res")
+if ($State.Low) {
+    # Bajos recursos, a prueba de equipos sin gráfica: sin efectos de desenfoque/sombra (en dibujo por software
+    # son lo más lento), imágenes escaladas en calidad baja y animaciones a 15 fotogramas por segundo
+    $XamlText = [regex]::Replace($XamlText, '<(\w+)\.Effect>.*?</\1\.Effect>', '', 'Singleline')
+    $XamlText = $XamlText.Replace('RenderOptions.BitmapScalingMode="HighQuality"', 'RenderOptions.BitmapScalingMode="LowQuality"')
+    try { [Windows.Media.Animation.Timeline]::DesiredFrameRateProperty.OverrideMetadata([Windows.Media.Animation.Timeline], (New-Object Windows.FrameworkPropertyMetadata 15)) } catch { }
+}
 [xml]$xaml = $XamlText
+# Dibujo por software solo si se pide (config.json -> wizard.safeRender): último recurso ante drivers con fallos
+if ($State.Config.wizard.safeRender) { [Windows.Media.RenderOptions]::ProcessRenderMode = [Windows.Interop.RenderMode]::SoftwareOnly }
 $Window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
 # Icono propio en la ventana y en la barra de tareas (con su propio grupo, no el de PowerShell)
 $appIco = Join-Path $Root 'tools\launcher\zk-custom.ico'
@@ -1672,6 +1829,42 @@ try {
     if (-not ('ZK.AppId' -as [type])) { Add-Type -Namespace ZK -Name AppId -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);' }
     [void][ZK.AppId]::SetCurrentProcessExplicitAppUserModelID('ZiCk.ZK-Custom')
 } catch { }
+
+# --- Ventana propia a prueba de mods de cristal ---
+# Translucent Windows y similares también ponen cristal en esta ventana (PowerShell + WPF). WPF no repinta ese
+# fondo y quedan restos de texto en el escritorio al mover o cerrar. Se pide a DWM una ventana sólida.
+try {
+    if (-not ('ZK.Dwm' -as [type])) {
+        Add-Type -Namespace ZK -Name Dwm -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct MARGINS { public int L, R, T, B; }
+[StructLayout(LayoutKind.Sequential)] public struct ACCENT { public int State, Flags, Color, Anim; }
+[StructLayout(LayoutKind.Sequential)] public struct WCAD { public int Attr; public IntPtr Data; public int Size; }
+[DllImport("dwmapi.dll")] public static extern int DwmExtendFrameIntoClientArea(IntPtr h, ref MARGINS m);
+[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
+[DllImport("user32.dll")] public static extern int SetWindowCompositionAttribute(IntPtr h, ref WCAD d);
+public static void Solid(IntPtr h, bool dark) {
+    MARGINS m = new MARGINS(); DwmExtendFrameIntoClientArea(h, ref m);
+    int none = 1; DwmSetWindowAttribute(h, 38, ref none, 4);
+    int d = dark ? 1 : 0; DwmSetWindowAttribute(h, 20, ref d, 4);
+    ACCENT a = new ACCENT(); int sz = Marshal.SizeOf(a); IntPtr p = Marshal.AllocHGlobal(sz);
+    try { Marshal.StructureToPtr(a, p, false); WCAD w = new WCAD(); w.Attr = 19; w.Data = p; w.Size = sz; SetWindowCompositionAttribute(h, ref w); }
+    finally { Marshal.FreeHGlobal(p); }
+}
+'@
+    }
+} catch { }
+function Protect-Window {
+    # 38 = tipo de fondo del sistema (ninguno), 20 = barra de título oscura, 19 = política de acento (desactivada)
+    try {
+        $h = (New-Object Windows.Interop.WindowInteropHelper $Window).Handle
+        if ($h -eq [IntPtr]::Zero -or -not ('ZK.Dwm' -as [type])) { return }
+        $c = $Window.Resources['C_Bg'].Color
+        [ZK.Dwm]::Solid($h, (($c.R * 0.3 + $c.G * 0.59 + $c.B * 0.11) -lt 128))
+        $src = [Windows.Interop.HwndSource]::FromHwnd($h); if ($src) { $src.CompositionTarget.BackgroundColor = $c }
+    } catch { }
+}
+$Window.Add_SourceInitialized({ Protect-Window })
+$Window.Add_Activated({ Protect-Window })
 
 function Get-WindowsPalette {
     # Colores de Windows: acento del sistema y modo claro/oscuro
@@ -1704,13 +1897,14 @@ function Set-UiTheme($p) {
         $Window.Resources[$k] = $nb.PSObject.BaseObject   # sin el envoltorio de PowerShell
     }
     $Window.Background = $Window.Resources['C_Bg']; $Window.Foreground = $Window.Resources['C_Text']
+    Protect-Window
     $State.UiOnAccent = $(if (((Get-Col $p.primary).R * 0.3 + (Get-Col $p.primary).G * 0.59 + (Get-Col $p.primary).B * 0.11) -gt 150) { '#111111' } else { '#FFFFFF' })
 }
 function Update-UiTheme { Set-UiTheme $(if ($State.Config.wizard.selections.palette) { $State.Config.palette } else { $null }) }
 function Set-Res($el, $prop, [string]$key) { $el.SetResourceReference($prop, $key) }
 function UiB([string]$key) { $Window.Resources[$key] }
 $UI = @{}
-foreach ($n in 'BtnCatalog','WhStatus','StepList','Preview','PreviewLabel','StepTitle','StepHelp','SearchRow','Search','Count','Items','TweaksPanel','TweaksList','Summary',
+foreach ($n in 'ChkLow','BtnCatalog','WhStatus','StepList','Preview','PreviewLabel','StepTitle','StepHelp','SearchRow','Search','Count','Items','TweaksPanel','TweaksList','Summary',
                'TabOpts','TabLog','OptsPane','ModeBar','ModeBasic','ModeAdv','OptsList','LogPane','Log','BtnUndo','BtnSave','BtnApply','Status') { $UI[$n] = $Window.FindName($n) }
 
 function Set-Status($text) { $UI.Status.Text = $text }
@@ -1731,7 +1925,7 @@ function Update-WindhawkStatus {
 # ---------------- Vista previa ----------------
 
 $RenderTimer = New-Object Windows.Threading.DispatcherTimer
-$RenderTimer.Interval = [TimeSpan]::FromMilliseconds(90)
+$RenderTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($State.Low) { 250 } else { 90 }))
 $RenderTimer.Add_Tick({
     $RenderTimer.Stop()
     try { Update-Preview; if ($Steps[$State.Index].Kind -in 'themes', 'profiles') { Update-ThemeCards $Steps[$State.Index].Key } }
@@ -1751,7 +1945,7 @@ function Update-Preview {
     $sel = Get-CurrentSel $ov
     if ($step.Region) { $State.HoverStep = $step.Key }
     $focus = if ($step.Region) { $step.Region } else { '' }
-    $UI.Preview.Source = Render-Desktop $sel $focus
+    $UI.Preview.Source = Render-Desktop $sel $focus $(if ($State.Low) { 0.5 } else { 1.0 })   # mitad de píxeles en bajos recursos
     $what = if ($State.Hover) { $State.Hover.Name } else { Get-SelectionName $step }
     $UI.PreviewLabel.Text = "Vista previa" + $(if ($what -and $step.Kind -ne 'summary') { "  ·  $what" } else { '' })
 }
@@ -1788,7 +1982,7 @@ function Get-LocalWallItem {
     $bmp.BeginInit(); $bmp.CacheOption = 'OnLoad'; $bmp.UriSource = [uri]$p; $bmp.DecodePixelWidth = 1280; $bmp.EndInit(); $bmp.Freeze()
     New-Object ZK.Card -Property @{ Id = 'local'; Name = 'Tu imagen'; Description = [IO.Path]::GetFileName($p); Category = '*'; Preview = $bmp; PreviewLarge = $bmp
         Swatches = $null; Placeholder = ''; Badge = 'De tu equipo'; Reference = $null; RefVis = 'Collapsed'
-        ImgStretch = 'UniformToFill'; GlassVis = 'Collapsed'; GlassOpacity = 1.0; TrailVis = 'Collapsed'; TrailBrush = $null; TrailDash = '0 1 0 400'; Raw = @{ apply = @{ type = 'wallpaper-local' } } }
+        ImgStretch = 'UniformToFill'; GlassVis = 'Collapsed'; GlassOpacity = 1.0; TrailVis = 'Collapsed'; TrailBrush = $null; TrailDash = '0 1 0 400'; Raw = @{ apply = @{ type = 'wallpaper-local' } }; Animate = 'No' }
 }
 
 function Update-Items {
@@ -1798,7 +1992,8 @@ function Update-Items {
     $view = $all
     if ($step.Key -eq 'wallpaper' -and -not $q) { $view = @($all | Where-Object { $_.Category -eq $State.Category }) }
     if ($q) { $view = @($all | Where-Object { $_.Name -like "*$q*" -or $_.Description -like "*$q*" -or $_.Category -like "*$q*" }) }
-    if ($step.Key -eq 'wallpaper') { $view = @($view | Select-Object -First 80); $loc = Get-LocalWallItem; if ($loc) { $view = @($loc) + $view } }
+    if ($step.Key -eq 'wallpaper' -or $State.Low) { $view = @($view | Select-Object -First $(if ($State.Low) { 48 } else { 80 })) }   # el buscador encuentra el resto
+    if ($step.Key -eq 'wallpaper') { $loc = Get-LocalWallItem; if ($loc) { $view = @($loc) + $view } }
     $State.Items = $view
     $State.Loading = $true
     $UI.Items.ItemsSource = $State.Items
@@ -1807,7 +2002,7 @@ function Update-Items {
     $State.Loading = $false
     $UI.Count.Text = "$($State.Items.Count) de $($all.Count) opciones"
     # Pre-carga de las imágenes grandes de lo que se ve
-    foreach ($it in ($view | Select-Object -First 40)) { if ($it.PreviewLarge -is [string]) { Add-Download $it.PreviewLarge -Priority } }
+    foreach ($it in ($view | Select-Object -First $(if ($State.Low) { 8 } else { 40 }))) { if ($it.PreviewLarge -is [string]) { Add-Download $it.PreviewLarge -Priority } }
 }
 
 function Build-Tweaks {
@@ -1956,7 +2151,7 @@ function Build-Options {
             }
             'button' {
                 $btn = New-Object Windows.Controls.Button -Property @{ Content = $s.L; Margin = '0,14,0,0'; HorizontalAlignment = 'Left'; Tag = $s.K }
-                $btn.Add_Click({ param($c) switch ($c.Tag) { 'uploadOrb' { Select-CustomOrb } 'importOrbs' { Import-OrbLibrary } 'removeOrb' { Remove-LibraryOrb } 'pickVideo' { Select-AnimatedVideo } 'saveProfile' { Save-Profile } 'exportProfile' { Export-Profile } 'importProfile' { Import-Profile } 'deleteProfile' { Remove-Profile } default { Select-LocalWallpaper } } })
+                $btn.Add_Click({ param($c) switch ($c.Tag) { 'uploadOrb' { Select-CustomOrb } 'importOrbs' { Import-OrbLibrary } 'removeOrb' { Remove-LibraryOrb } 'pickVideo' { Select-AnimatedVideo } 'saveProfile' { Save-Profile } 'exportProfile' { Export-Profile } 'importProfile' { Import-Profile } 'deleteProfile' { Remove-Profile } 'noGlass' { Select-NoGlassApps } default { Select-LocalWallpaper } } })
                 if ($s.K -eq 'removeOrb' -and "$($State.Config.wizard.selections.startbtn)" -notlike 'lib-*') { continue }
                 if ($s.K -eq 'uploadOrb') {
                     [void]$UI.OptsList.Children.Add($btn)
@@ -2145,6 +2340,25 @@ $UI.BtnApply.Add_Click({
 })
 $UI.BtnUndo.Add_Click({ Start-Undo })
 
+function Set-LowResources([bool]$On) {
+    # La app deja de animar y desenfocar; al aplicar, Install.ps1 quita lo pesado (ver modules\Compat.psm1)
+    $State.Low = $On
+    $State.Config.wizard.lowResources = $On; $State.Config.performance.lowResources = $On
+    $RenderTimer.Interval = [TimeSpan]::FromMilliseconds($(if ($On) { 250 } else { 90 }))
+    $BlurCache.Clear(); $BmpCache.Clear()
+    $State.AllItems = @{}; $State.LocalWall = $null; $State.Hover = $null   # las tarjetas se rehacen con o sin animación
+    $State.AppliedMods = @{}   # el modo cambia lo que se aplica: la próxima vez se reenvían todos los mods
+    [void]$State.Pending.Add('effects')
+    if ($State.Config.animated -and $State.Config.animated.style -and $State.Config.animated.style -ne 'none') { [void]$State.Pending.Add('animated') }
+    $State.Dirty = $true
+    Show-Step $State.Index; Update-StepList; Update-ApplyButton
+    $msg = if ($On) { 'Bajos recursos activado: la app va más ligera. Al aplicar se quitan el cristal en ventanas, la estela y el fondo animado.' } else { 'Bajos recursos desactivado. Pulsa "Aplicar a mi PC" para recuperar los efectos que habías elegido.' }
+    if ($On) { $msg += ' Cierra y abre ZK-Custom para que la ventana también vaya en modo ligero.' }
+    Set-Status $msg
+}
+$UI.ChkLow.IsChecked = $State.Low
+$UI.ChkLow.Add_Click({ Set-LowResources ([bool]$UI.ChkLow.IsChecked) })
+
 $UI.BtnSave.Add_Click({
     $cfgPath = Join-Path $Root 'config.json'
     if (Test-Path $cfgPath) { Copy-Item $cfgPath (Join-Path $CacheDir 'config.anterior.json') -Force }
@@ -2179,15 +2393,39 @@ $Window.Add_Closed({ if ($Downloader) { try { $Downloader.Pool.Close(); $Downloa
 
 $Downloader = Start-Downloader
 # Miniaturas de todos los catálogos en segundo plano (la segunda vez cargan al instante desde disco)
-foreach ($s in $Steps) { if ($s.Catalog -and $s.Key -ne 'themes') { foreach ($it in (Get-StepItems $s)) { if ($it.Preview -is [string]) { [void](Resolve-Img $it.Raw.preview) } } } }
+# En bajos recursos no se precarga nada: cada sección descarga lo suyo al abrirla
+if (-not $State.Low) {
+    foreach ($s in $Steps) { if ($s.Catalog -and $s.Key -ne 'themes') { foreach ($it in (Get-StepItems $s)) { if ($it.Preview -is [string]) { [void](Resolve-Img $it.Raw.preview) } } } }
+}
 
 $State.Dirty = $false; $State.Pending.Clear()
 $State.AppliedMods = Get-ModsPrint   # lo que ya estaba en config.json se considera aplicado
+# Corrección pendiente: versiones anteriores ponían el cristal en TODOS los programas (Notepad++, juegos, navegadores
+# se veían borrosos o vacíos). Si config.json aún lo tiene así, se rehace en lista blanca y queda para aplicar.
+$twCfg = @($State.Config.windhawk.mods | Where-Object { $_ -and $_.id -eq 'translucent-windows' -and $_.enabled -ne $false }) | Select-Object -First 1
+$twItem = Find-Item 'effects' $State.Config.wizard.selections.effects
+if ($twCfg -and $twItem -and $twItem.Id -ne 'none') {
+    $twWant = Get-ModSettings $StepByKey['effects'] $twItem
+    if ((ConvertTo-Json $twCfg.settings -Compress) -ne (ConvertTo-Json $twWant -Compress)) {
+        Set-Selection $StepByKey['effects'] $twItem
+        $State.FixMsg = "Corrección pendiente en Efectos de ventana: Cristal en todo Windows y sin intervención del mod en $((Get-ZKGlassRules $State.Config.compat).Untouched -join ', '). Pulsa ""Aplicar a mi PC"" y luego cierra y abre esos programas."
+    }
+}
 Update-UiTheme
 Update-WindhawkStatus
 Update-StepList
 Show-Step 0
 Set-Status 'Elige un tema listo o ve sección por sección. La vista previa cambia al pasar el ratón por cada opción.'
+# Notepad++ instalado y aún sin el tema de la paleta: queda pendiente (lo aplica el módulo Terminal)
+$npExe = @("$env:ProgramFiles\Notepad++\notepad++.exe", "${env:ProgramFiles(x86)}\Notepad++\notepad++.exe") | Where-Object { Test-Path $_ }
+if ($npExe -and -not (Test-Path (Join-Path $env:APPDATA 'Notepad++\themes\ZK-Custom.xml')) -and -not (Test-Path (Join-Path (Split-Path @($npExe)[0]) 'themes\ZK-Custom.xml'))) {
+    Add-Pending $StepByKey['fonts']
+    $State.FixMsg = "$(if ($State.FixMsg) { $State.FixMsg + ' ' })Notepad++ también se personaliza con tu paleta y fuente: ciérralo y pulsa ""Aplicar a mi PC""."
+}
+if ($State.FixMsg) { Set-Status $State.FixMsg }
+if ($State.LowAuto -and $State.LowAuto.LowEnd) {
+    Set-Status "Este equipo tiene $($State.LowAuto.Reasons -join ', '): se activó «Bajos recursos» (arriba a la derecha). Puedes quitarlo cuando quieras."
+}
 
 if ($SelfTest -and $Snapshot) {
     New-Item -ItemType Directory -Force -Path $Snapshot | Out-Null
@@ -2234,4 +2472,5 @@ if ($SelfTest) {
     $State.Pending.Clear(); $State.Dirty = $false
     return
 }
+$script:ZKStarted = $true
 [void]$Window.ShowDialog()

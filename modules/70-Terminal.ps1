@@ -2,6 +2,10 @@
 # (archivo aparte que Terminal lee al arrancar; no se edita tu settings.json y se deshace borrandolo)
 param($Config, $Root)
 
+# Notepad++ con la misma paleta y fuente (su propio motor de temas; ver NotepadPP.ps1)
+try { & (Join-Path $PSScriptRoot 'NotepadPP.ps1') -Config $Config -Root $Root }
+catch { Write-Step "Notepad++: $($_.Exception.Message)" -Level Warn }
+
 $t = $Config.terminal
 if (-not $t) { Write-Step 'Terminal sin configurar' -Level Skip; return }
 $p    = $Config.palette

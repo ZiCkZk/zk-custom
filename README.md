@@ -41,6 +41,41 @@ La primera vez que abras `ZK-Custom.exe`, Windows SmartScreen puede avisar porqu
 | Terminal | Fuente (22 Nerd Fonts, cada muestra dibujada con su letra real), tamaño y opacidad |
 | Detalles | Ajustes visuales nativos (menú contextual completo, extensiones, iconos del escritorio...) |
 
+## Bajos recursos
+
+Casilla **Bajos recursos** arriba a la derecha, para que ZK-Custom funcione en cualquier PC con Windows 11:
+
+- **La app va más ligera:** sin animaciones en las tarjetas, sin efectos de desenfoque ni sombras, vista previa a la mitad de resolución, imágenes en calidad baja y a 960 px, caché de imágenes acotada, 48 opciones por lista (el buscador encuentra el resto), animaciones a 15 fps y sin precargar catálogos. Pensado también para equipos sin gráfica dedicada (dibujo por software). Algunos de estos cambios se notan tras cerrar y abrir ZK-Custom.
+- **Al aplicar se quita lo pesado:** cristal en las ventanas (Translucent Windows), desenfoque de los estilos con tus colores (pasan a sólidos), estela del ratón y fondo animado. Los menús del clic derecho quedan sólidos, los temas de Explorador transparentes vuelven al de Windows y se apagan las transparencias de Windows.
+- **Se activa solo** la primera vez si el equipo tiene menos de 8 GB de RAM, 4 núcleos o menos, una gráfica básica o virtual, o si no se puede leer el hardware. Se puede quitar cuando quieras; al quitarlo, *Aplicar a mi PC* recupera tus efectos.
+
+## Notepad++
+
+Translucent Windows no puede tocar Notepad++ (el cristal borra el texto y los colores del mod rompen pestañas y margen), así que queda en *Sin intervención* y se personaliza con su propio motor de temas: `modules\NotepadPP.ps1` (lo llama el módulo Terminal al cambiar paleta o fuente) genera el tema `ZK-Custom.xml` con la paleta y la fuente de la terminal, y activa el modo oscuro de Notepad++ con los colores de la paleta. Notepad++ guarda su configuración al cerrarse: hay que tenerlo cerrado al aplicar. Deshacer devuelve su `config.xml`.
+
+## Sin fallos gráficos
+
+Antes de aplicar, `modules\Compat.psm1` revisa la combinación elegida y corrige lo que se ve mal en Windows. Cada corrección queda en el **Registro** con una línea `[!!]`:
+
+| Combinación | Qué pasaba | Qué hace ZK-Custom |
+|---|---|---|
+| Explorador *Translucent Explorer11*, *MicaBar* o *MicaTabless* sin efecto de ventana | Ventana negra o con restos | Activa Translucent Windows (Mica, o cristal en builds antiguas) |
+| Translucent Windows | El mod extiende el cristal a toda la ventana; en programas GDI el contenido queda invisible, y en programas con tema propio (Notepad++) sus colores rompen pestañas y margen | El efecto elegido (Cristal = `acrylicblur`) va en todo Windows con colores. *Efectos de ventana → Programas excluidos del Cristal* crea reglas `RuledPrograms[i]`: **Sin intervención** (`compat.untouchedApps`, por defecto `notepad++.exe`: renderizado, acento y fondo apagados) o **Sin Cristal** (`compat.noGlassApps`: solo sin fondo, con modo oscuro y acento). Hay que cerrar y abrir el programa para verlo |
+| Quitar Translucent Windows | Colores de sistema cambiados | Restaura la copia de `HKCU\Control Panel\Colors` tomada antes de activarlo |
+| Mica o Acrílico del sistema en builds anteriores a 22621 | No se pinta nada | Usa cristal desenfocado |
+| Cristal con las transparencias de Windows apagadas | Paneles negros | Enciende las transparencias |
+| Cambiar el pack de iconos | El Explorador se reiniciaba dos veces: el mod preguntaba por la caché, explorer.exe fallaba y Lively quitaba el fondo animado | Un solo reinicio al final, con el Explorador cerrado mientras cambia el pack |
+| Menús transparentes sin tinte | Texto ilegible | Tinte mínimo del 40 % |
+| Inicio, notificaciones, Explorador o Configuración casi invisibles | Texto ilegible | Opacidad mínima del 30 % |
+| Fondo propio sin color de texto | Texto blanco sobre fondo claro (o al revés) | Pone el texto que más contraste |
+| Iconos mayores que la barra | Iconos recortados | Iconos de como máximo la altura menos 12 px |
+| Esquinas de más de 20 px | Bordes rotos con escalado alto | Máximo 20 px |
+| Borde de color + sin borde, u orb + color del logo | Los mods se pisan | Deja uno |
+
+En la vista previa, los temas sin captura oficial (la mayoría de notificaciones) se muestran simulados en lugar de dejar el escritorio vacío.
+
+Si la ventana de ZK-Custom sigue dejando restos con algún driver, pon `"safeRender": true` dentro de `wizard` en `config.json`: dibuja por software.
+
 ## Windhawk, automático y oculto
 
 Casi todos los estilos son mods de [Windhawk](https://windhawk.net):
@@ -67,7 +102,7 @@ Personalizacion/                   (carpeta del proyecto ZK-Custom)
 │  ├─ static/                     temas listos, paletas, cursores, fuentes, efectos, esquinas, bordes, menús,
 │  │                              selección, estela, reloj, reloj de bloqueo, tamaño de barra, botón Inicio, ajustes
 │  └─ previews/fonts/             muestras de las fuentes
-├─ modules/                       Core, Windhawk y los módulos 10-Theme ... 70-Terminal
+├─ modules/                       Core, Windhawk, Compat (fallos gráficos y bajos recursos) y los módulos 10-Theme ... 75-DayNight
 ├─ tools/launcher/                código del .exe, icono y Build-Launcher.ps1 para recompilarlo
 ├─ assets/                        tu fondo propio
 ├─ docs/DECISIONES.md             decisiones de diseño

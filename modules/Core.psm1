@@ -350,11 +350,25 @@ function Install-App {
 }
 
 function Restart-Explorer {
+    <# Un solo reinicio por aplicacion y sin que Windows lo reabra a medias: con AutoRestartShell en 0 el
+       Explorador queda cerrado mientras corre $WhileStopped (p. ej. cambiar el pack de iconos sin que el mod
+       pregunte), y se abre una vez al final. Dos reinicios seguidos tumbaban Lively y podian colgar explorer.exe. #>
+    param([scriptblock]$WhileStopped)
     if ($script:Ctx.DryRun) { Write-Step 'Reiniciar explorer.exe' -Level Skip; return }
     Write-Step 'Reiniciando el Explorador para aplicar cambios...'
-    Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Seconds 2
-    if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+    $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+    $prev = (Get-ItemProperty $key -Name AutoRestartShell -ErrorAction SilentlyContinue).AutoRestartShell
+    try {
+        Set-ItemProperty $key -Name AutoRestartShell -Value 0 -Type DWord -ErrorAction SilentlyContinue
+        Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        for ($i = 0; $i -lt 50 -and (Get-Process explorer -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 100 }
+        if ($WhileStopped) { & $WhileStopped }
+    } finally {
+        $restore = if ($null -eq $prev) { 1 } else { $prev }
+        Set-ItemProperty $key -Name AutoRestartShell -Value $restore -Type DWord -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 300
+        if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+    }
 }
 
 Export-ModuleMember -Function *

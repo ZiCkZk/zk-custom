@@ -1,8 +1,8 @@
 [
-  { "id": "none", "name": "Ventanas normales", "description": "Las ventanas clásicas (Bloc de notas, Panel de control...) se quedan con su fondo sólido.",
+  { "id": "none", "name": "Ventanas normales", "description": "Ninguna ventana lleva cristal: todo con su fondo sólido.",
     "mock": { "kind": "glass", "opacity": 1.0, "blur": 0 },
     "apply": { "type": "windhawk-remove", "mod": "translucent-windows", "modName": "Translucent Windows" } },
-  { "id": "acrylic-blur", "name": "Cristal desenfocado", "description": "Fondo muy translúcido y desenfocado: se ve el fondo de pantalla a través de las ventanas. El efecto más llamativo.",
+  { "id": "acrylic-blur", "name": "Cristal desenfocado", "description": "Fondo muy translúcido y desenfocado en las ventanas: se ve el fondo de pantalla a través. El efecto más llamativo.",
     "mock": { "kind": "glass", "opacity": 0.35, "blur": 14 },
     "apply": { "type": "windhawk", "mod": "translucent-windows", "modName": "Translucent Windows", "settings": { "BackgroundEffects.type": "acrylicblur" } } },
   { "id": "acrylic", "name": "Acrílico", "description": "Translúcido con textura suave, como el menú Inicio de Windows 11. Equilibrado.",

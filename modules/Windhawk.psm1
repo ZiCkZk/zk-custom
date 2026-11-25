@@ -110,7 +110,7 @@ function Write-WindhawkModSettings {
     $r = Invoke-WindhawkCli -Arguments @('mod', 'settings', 'defaults', $Id, '--json') -AllowFailure
     try { $def = ($r.Output | ConvertFrom-Json).data.settings; foreach ($p in $def.PSObject.Properties) { $all[$p.Name] = $p.Value } } catch { }
     # Las listas por defecto traen una entrada vacia [0]; si se rellena la lista, se quitan
-    foreach ($list in 'controlStyles', 'themeResourceVariables', 'styleConstants') {
+    foreach ($list in 'controlStyles', 'themeResourceVariables', 'styleConstants', 'RuledPrograms') {
         if (@($wanted.Keys | Where-Object { $_ -like "$list[[]*" }).Count) {
             foreach ($k in @($all.Keys | Where-Object { $_ -like "$list[[]*" })) { $all.Remove($k) }
         }
@@ -132,6 +132,22 @@ function Get-WindhawkModSetting {
     try { ($r.Output | ConvertFrom-Json).data.settings.$Key } catch { $null }
 }
 
+function Restore-SystemColors {
+    <# Translucent Windows puede dejar cambiados los colores de sistema (HKCU\Control Panel\Colors) al quitarlo.
+       Se vuelve a la copia tomada antes de activarlo por primera vez. #>
+    param([Parameter(Mandatory)][string]$Baseline)
+    if ((Get-ZKContext).DryRun) { Write-Step 'Restaurar colores de sistema' -Level Skip; return }
+    if (-not (Test-Path $Baseline)) { return }
+    Backup-RegistryKey -Path 'HKCU:\Control Panel\Colors'
+    & reg.exe import $Baseline 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        Send-SettingChange -Message 0x0015                       # WM_SYSCOLORCHANGE
+        Send-SettingChange -Message 0x001A -Area 'ImmersiveColorSet'
+        Remove-Item $Baseline -Force -ErrorAction SilentlyContinue   # la proxima activacion toma una copia nueva
+        Write-Step 'Colores de sistema restaurados (sin restos del cristal)' -Level Ok
+    } else { Write-Step 'No se pudieron restaurar los colores de sistema; cambia a otro tema de Windows y vuelve' -Level Warn }
+}
+
 function Clear-IconCache {
     <# Los iconos nuevos no se ven hasta vaciar la cache de iconos del Explorador. #>
     if ((Get-ZKContext).DryRun) { Write-Step 'Vaciar la cache de iconos' -Level Skip; return }
@@ -139,6 +155,21 @@ function Clear-IconCache {
     $dir = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Explorer'
     Get-ChildItem $dir -Filter 'iconcache_*.db' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
     Write-Step 'Cache de iconos vaciada (se regenera al reiniciar el Explorador)' -Level Ok
+}
+
+function Invoke-PendingIconChange {
+    <# Cambia el pack de iconos con el Explorador cerrado (lo llama Restart-Explorer al final de Install.ps1).
+       Asi el mod no muestra su pregunta de la cache ni el Explorador se reinicia dos veces. #>
+    $p = $global:ZKPendingIcon
+    if (-not $p) { return }
+    $global:ZKPendingIcon = $null
+    try {
+        if (Set-WindhawkMod -Id 'icon-resource-redirect' -Settings $p.Settings -Enabled $p.Enabled -Installed $p.Installed) {
+            Add-Content $p.AddedFile 'icon-resource-redirect' -Encoding UTF8
+        }
+        Start-Sleep -Seconds 2   # el mod descarga el pack
+        Clear-IconCache
+    } catch { Write-Step "Mod icon-resource-redirect: $($_.Exception.Message)" -Level Error }
 }
 
 function Restart-ShellHosts {

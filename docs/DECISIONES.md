@@ -42,6 +42,8 @@ Registro de las decisiones tomadas, para saber por qué el tema es como es.
 | 26 | Colores de la interfaz | Siguen la paleta elegida (o Windows si no hay) | La app se ve integrada con tu personalización |
 | 27 | Extras | Fondos animados (Lively), día y noche, carpetas de colores | Lo visual que faltaba; se descartan fuente del sistema y logo de arranque por riesgo |
 | 28 | Repositorio | GitHub privado | Uso personal; incluye fondos y orbs de terceros |
+| 29 | Bajos recursos | Casilla en la cabecera; automática en equipos modestos | Cualquier PC con Windows 11: sin animaciones ni desenfoque en la app y sin cristal, estela ni fondo animado al aplicar |
+| 30 | Fallos gráficos | `Compat.psm1` corrige la combinación antes de aplicar | Los temas se probaban por separado; juntos daban ventanas negras, restos de texto y texto ilegible |
 | 22 | Categorías nuevas | Tamaño de barra, botón Inicio, bordes, menús, selección, reloj de bloqueo | Mods de Windhawk con vista simulada o capturas reales |
 
 ## Paleta
