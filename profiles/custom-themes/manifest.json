@@ -1,0 +1,12 @@
+[
+    {
+        "id":  "theme-20261127-1611SS-oled-negro-puro-minimalista-rojo",
+        "name":  "Oled negro puro minimalista rojo b",
+        "description":  "Tema IA (23 secciones · solid · contraste 18.5:1 · 1 asset(s) web) basado en OLED Carmesí.",
+        "created":  "2026-11-27 16:36:07",
+        "mode":  "from-prompt",
+        "file":  "theme-20261127-1611SS-oled-negro-puro-minimalista-rojo.json",
+        "thumb":  "theme-20261127-1611SS-oled-negro-puro-minimalista-rojo-thumb.png",
+        "sourcePrompt":  "oled negro puro minimalista rojo blanco"
+    }
+]

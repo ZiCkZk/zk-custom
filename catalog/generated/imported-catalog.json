@@ -41,6 +41,25 @@
                                                          "preview":  "https://th.wallhaven.cc/small/73/73pyly.jpg",
                                                          "previewLarge":  "https://th.wallhaven.cc/lg/73/73pyly.jpg"
                                                      }
+                                       },
+                                       {
+                                           "id":  "wh-lqlq8l",
+                                           "name":  "Wallhaven lqlq8l",
+                                           "description":  "1920x1080 · 2.2 MB · Wallhaven",
+                                           "category":  "★ Tema IA",
+                                           "preview":  "https://th.wallhaven.cc/small/lq/lqlq8l.jpg",
+                                           "previewLarge":  "https://th.wallhaven.cc/lg/lq/lqlq8l.jpg",
+                                           "reference":  "https://wallhaven.cc/w/lqlq8l",
+                                           "source":  "Wallhaven",
+                                           "importedAt":  "2026-11-27 16:36",
+                                           "apply":  {
+                                                         "type":  "wallpaper",
+                                                         "url":  "https://w.wallhaven.cc/full/lq/wallhaven-lqlq8l.png",
+                                                         "size":  2306006,
+                                                         "name":  "Wallhaven lqlq8l",
+                                                         "preview":  "https://th.wallhaven.cc/small/lq/lqlq8l.jpg",
+                                                         "previewLarge":  "https://th.wallhaven.cc/lg/lq/lqlq8l.jpg"
+                                                     }
                                        }
                                    ]
                  }
