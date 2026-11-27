@@ -20,7 +20,7 @@
                       "asset":  "^JetBrainsMono\\.zip$",
                       "filter":  "^JetBrainsMonoNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/jetbrains-mono-nf.png"
+        "preview":  "previews/fonts/v3/jetbrains-mono-nf.png"
     },
     {
         "id":  "caskaydia-cove-nf",
@@ -35,7 +35,7 @@
                       "asset":  "^CascadiaCode\\.zip$",
                       "filter":  "^CaskaydiaCoveNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/caskaydia-cove-nf.png"
+        "preview":  "previews/fonts/v3/caskaydia-cove-nf.png"
     },
     {
         "id":  "fira-code-nf",
@@ -50,7 +50,7 @@
                       "asset":  "^FiraCode\\.zip$",
                       "filter":  "^FiraCodeNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/fira-code-nf.png"
+        "preview":  "previews/fonts/v3/fira-code-nf.png"
     },
     {
         "id":  "hack-nf",
@@ -65,7 +65,7 @@
                       "asset":  "^Hack\\.zip$",
                       "filter":  "^HackNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/hack-nf.png"
+        "preview":  "previews/fonts/v3/hack-nf.png"
     },
     {
         "id":  "meslo-nf",
@@ -80,7 +80,7 @@
                       "asset":  "^Meslo\\.zip$",
                       "filter":  "^MesloLGSNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/meslo-nf.png"
+        "preview":  "previews/fonts/v3/meslo-nf.png"
     },
     {
         "id":  "victor-mono-nf",
@@ -95,7 +95,7 @@
                       "asset":  "^VictorMono\\.zip$",
                       "filter":  "^VictorMonoNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/victor-mono-nf.png"
+        "preview":  "previews/fonts/v3/victor-mono-nf.png"
     },
     {
         "id":  "geist-mono-nf",
@@ -110,7 +110,7 @@
                       "asset":  "^GeistMono\\.zip$",
                       "filter":  "^GeistMonoNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/geist-mono-nf.png"
+        "preview":  "previews/fonts/v3/geist-mono-nf.png"
     },
     {
         "id":  "commit-mono-nf",
@@ -125,7 +125,7 @@
                       "asset":  "^CommitMono\\.zip$",
                       "filter":  "^CommitMonoNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/commit-mono-nf.png"
+        "preview":  "previews/fonts/v3/commit-mono-nf.png"
     },
     {
         "id":  "0xproto-nf",
@@ -140,7 +140,7 @@
                       "asset":  "^0xProto\\.zip$",
                       "filter":  "^0xProtoNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/0xproto-nf.png"
+        "preview":  "previews/fonts/v3/0xproto-nf.png"
     },
     {
         "id":  "martian-mono-nf",
@@ -155,7 +155,7 @@
                       "asset":  "^MartianMono\\.zip$",
                       "filter":  "^MartianMonoNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/martian-mono-nf.png"
+        "preview":  "previews/fonts/v3/martian-mono-nf.png"
     },
     {
         "id":  "mononoki-nf",
@@ -170,7 +170,7 @@
                       "asset":  "^Mononoki\\.zip$",
                       "filter":  "^MononokiNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/mononoki-nf.png"
+        "preview":  "previews/fonts/v3/mononoki-nf.png"
     },
     {
         "id":  "ubuntu-mono-nf",
@@ -185,7 +185,7 @@
                       "asset":  "^UbuntuMono\\.zip$",
                       "filter":  "^UbuntuMonoNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/ubuntu-mono-nf.png"
+        "preview":  "previews/fonts/v3/ubuntu-mono-nf.png"
     },
     {
         "id":  "source-code-pro-nf",
@@ -200,7 +200,7 @@
                       "asset":  "^SourceCodePro\\.zip$",
                       "filter":  "^SauceCodeProNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/source-code-pro-nf.png"
+        "preview":  "previews/fonts/v3/source-code-pro-nf.png"
     },
     {
         "id":  "ibm-plex-mono-nf",
@@ -215,7 +215,7 @@
                       "asset":  "^IBMPlexMono\\.zip$",
                       "filter":  "^BlexMonoNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/ibm-plex-mono-nf.png"
+        "preview":  "previews/fonts/v3/ibm-plex-mono-nf.png"
     },
     {
         "id":  "space-mono-nf",
@@ -230,7 +230,7 @@
                       "asset":  "^SpaceMono\\.zip$",
                       "filter":  "^SpaceMonoNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/space-mono-nf.png"
+        "preview":  "previews/fonts/v3/space-mono-nf.png"
     },
     {
         "id":  "roboto-mono-nf",
@@ -245,7 +245,7 @@
                       "asset":  "^RobotoMono\\.zip$",
                       "filter":  "^RobotoMonoNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/roboto-mono-nf.png"
+        "preview":  "previews/fonts/v3/roboto-mono-nf.png"
     },
     {
         "id":  "inconsolata-nf",
@@ -260,7 +260,7 @@
                       "asset":  "^Inconsolata\\.zip$",
                       "filter":  "^InconsolataNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/inconsolata-nf.png"
+        "preview":  "previews/fonts/v3/inconsolata-nf.png"
     },
     {
         "id":  "comic-shanns-nf",
@@ -275,7 +275,7 @@
                       "asset":  "^ComicShannsMono\\.zip$",
                       "filter":  "^ComicShannsMonoNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/comic-shanns-nf.png"
+        "preview":  "previews/fonts/v3/comic-shanns-nf.png"
     },
     {
         "id":  "departure-mono-nf",
@@ -290,7 +290,7 @@
                       "asset":  "^DepartureMono\\.zip$",
                       "filter":  "^DepartureMonoNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/departure-mono-nf.png"
+        "preview":  "previews/fonts/v3/departure-mono-nf.png"
     },
     {
         "id":  "3270-nf",
@@ -305,7 +305,7 @@
                       "asset":  "^3270\\.zip$",
                       "filter":  "^3270NerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/3270-nf.png"
+        "preview":  "previews/fonts/v3/3270-nf.png"
     },
     {
         "id":  "agave-nf",
@@ -320,7 +320,7 @@
                       "asset":  "^Agave\\.zip$",
                       "filter":  "^AgaveNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/agave-nf.png"
+        "preview":  "previews/fonts/v3/agave-nf.png"
     },
     {
         "id":  "lilex-nf",
@@ -335,6 +335,6 @@
                       "asset":  "^Lilex\\.zip$",
                       "filter":  "^LilexNerdFont-.*\\.(ttf|otf)$"
                   },
-        "preview":  "previews/fonts/lilex-nf.png"
+        "preview":  "previews/fonts/v3/lilex-nf.png"
     }
 ]

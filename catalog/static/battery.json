@@ -1,0 +1,30 @@
+[
+  {
+    "id": "none",
+    "name": "Desactivado",
+    "description": "No se muestra el monitor de batería inalámbrica en la barra de tareas.",
+    "mock": { "kind": "battery", "style": "none" },
+    "apply": { "type": "battery", "enabled": false, "style": "compact" }
+  },
+  {
+    "id": "compact",
+    "name": "Compacto horizontal",
+    "description": "Icono y porcentaje en una línea junto a la bandeja (ej. auriculares 30 %, ratón 93 %). Personaliza píldora, umbral y sondeo en Ajustes.",
+    "mock": { "kind": "battery", "style": "compact" },
+    "apply": { "type": "battery", "enabled": true, "style": "compact" }
+  },
+  {
+    "id": "stacked",
+    "name": "Icono arriba",
+    "description": "Icono sobre el porcentaje para ahorrar ancho horizontal en barras cargadas. Personaliza píldora, umbral y sondeo en Ajustes.",
+    "mock": { "kind": "battery", "style": "stacked" },
+    "apply": { "type": "battery", "enabled": true, "style": "stacked" }
+  },
+  {
+    "id": "brand",
+    "name": "Colores de marca",
+    "description": "Color distintivo de cada fabricante (Logitech, Razer, SteelSeries, Corsair, Sony y Xbox). Personaliza píldora, umbral y sondeo en Ajustes.",
+    "mock": { "kind": "battery", "style": "brand" },
+    "apply": { "type": "battery", "enabled": true, "style": "brand" }
+  }
+]

@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     Deshace una ejecucion de Install.ps1: registro, archivos creados, mods de Windhawk, cursores y fondo.
@@ -27,8 +27,10 @@ Import-Module (Join-Path $Root 'modules\Windhawk.psm1') -Force -DisableNameCheck
 Initialize-ZKCustom -Root $Root -BackupDir $BackupDir
 Write-Host "Restaurando desde $BackupDir" -ForegroundColor Magenta
 
-# 1. Mods de Windhawk (antes que el registro, por si Windhawk guarda algo en el)
+# 1. Mods de Windhawk (detener explorer.exe limpiamente antes de descargar hooks para evitar 0xc0000005)
 if ((Test-Path (Join-Path $BackupDir 'windhawk-before.zip')) -or (Test-Path (Join-Path $BackupDir 'windhawk-added-mods.txt'))) {
+    Get-Process -Name 'explorer' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 600
     Restore-Windhawk -BackupDir $BackupDir
 }
 
@@ -94,6 +96,21 @@ if (Test-Path $dn) {
     foreach ($tn in (Get-Content $dn -Encoding UTF8 | Where-Object { $_ } | Select-Object -Unique)) {
         if (Get-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $tn -Confirm:$false; Write-Host "[OK] Tarea '$tn' quitada" -ForegroundColor Green }
     }
+}
+
+# 4e. Monitor de bateria inalambrica: detener proceso y quitar tarea programada
+$bt = Join-Path $BackupDir 'battery-task.txt'
+if (Test-Path $bt) {
+    Get-Process -Name 'ZK-BatteryBar' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    foreach ($tn in (Get-Content $bt -Encoding UTF8 | Where-Object { $_ } | Select-Object -Unique)) {
+        if (Get-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $tn -Confirm:$false; Write-Host "[OK] Tarea '$tn' quitada y ZK-BatteryBar detenido" -ForegroundColor Green }
+    }
+}
+
+# 4f. UpdateGuard: eliminar tarea programada y cache\last-applied-build.json
+$ugScript = Join-Path $Root 'tools\Watch-WindowsUpdate.ps1'
+if (Test-Path $ugScript) {
+    try { & $ugScript -Unregister | Out-Null; Write-Host '[OK] UpdateGuard eliminado y cache\last-applied-build.json limpiado' -ForegroundColor Green } catch { }
 }
 
 # 5. Avisar a Windows para que recargue cursores, fondo y fuentes

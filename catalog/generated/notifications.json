@@ -4,6 +4,7 @@
         "name":  "Sin estilo",
         "description":  "Se deja el centro de notificaciones y el calendario como viene en Windows.",
         "preview":  null,
+        "previewLarge":  null,
         "previewApprox":  false,
         "reference":  null,
         "apply":  {
@@ -17,6 +18,7 @@
         "name":  "Translucent Shell",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario. Sin captura oficial: pulsa «Ver ejemplos» para buscar imágenes.",
         "preview":  null,
+        "previewLarge":  null,
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/TranslucentShell",
         "apply":  {
@@ -33,6 +35,7 @@
         "name":  "Matter",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FMatter%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FMatter%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/Matter",
         "apply":  {
@@ -42,14 +45,14 @@
                       "settings":  {
                                        "theme":  "Matter"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FMatter%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Unified",
         "name":  "Unified",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FUnified%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FUnified%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/Unified",
         "apply":  {
@@ -59,14 +62,14 @@
                       "settings":  {
                                        "theme":  "Unified"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FUnified%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "10JumpLists",
         "name":  "10Jump Lists",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2F10JumpLists%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2F10JumpLists%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/10JumpLists",
         "apply":  {
@@ -76,14 +79,14 @@
                       "settings":  {
                                        "theme":  "10JumpLists"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2F10JumpLists%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "WindowGlass",
         "name":  "Window Glass",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/WindowGlass",
         "apply":  {
@@ -93,14 +96,14 @@
                       "settings":  {
                                        "theme":  "WindowGlass"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "WindowGlass_variant_alternative",
         "name":  "Window Glass (Alternative)",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario. Es una variante: la captura es la del tema original.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  true,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/WindowGlass",
         "apply":  {
@@ -110,14 +113,14 @@
                       "settings":  {
                                        "theme":  "WindowGlass_variant_alternative"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Oversimplified\u0026Accentuated",
         "name":  "Oversimplified\u0026Accentuated",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FOversimplified%2526Accentuated%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FOversimplified%2526Accentuated%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/Oversimplified\u0026Accentuated",
         "apply":  {
@@ -127,14 +130,14 @@
                       "settings":  {
                                        "theme":  "Oversimplified\u0026Accentuated"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FOversimplified%2526Accentuated%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "TintedGlass",
         "name":  "Tinted Glass",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FTintedGlass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FTintedGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/TintedGlass",
         "apply":  {
@@ -144,14 +147,14 @@
                       "settings":  {
                                        "theme":  "TintedGlass"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FTintedGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Fluid",
         "name":  "Fluid",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FFluid%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FFluid%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/Fluid",
         "apply":  {
@@ -161,14 +164,14 @@
                       "settings":  {
                                        "theme":  "Fluid"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FFluid%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "LiquidGlass",
         "name":  "Liquid Glass",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FLiquidGlass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FLiquidGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/LiquidGlass",
         "apply":  {
@@ -178,14 +181,14 @@
                       "settings":  {
                                        "theme":  "LiquidGlass"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FLiquidGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "BetterControl11",
         "name":  "Better Control11",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FBetterControl11%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FBetterControl11%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/BetterControl11",
         "apply":  {
@@ -195,14 +198,14 @@
                       "settings":  {
                                        "theme":  "BetterControl11"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FBetterControl11%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "LayerMicaUI",
         "name":  "Layer Mica UI",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FLayerMicaUI%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FLayerMicaUI%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/LayerMicaUI",
         "apply":  {
@@ -212,14 +215,14 @@
                       "settings":  {
                                        "theme":  "LayerMicaUI"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FLayerMicaUI%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Borderless",
         "name":  "Borderless",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FBorderless%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FBorderless%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/Borderless",
         "apply":  {
@@ -229,14 +232,14 @@
                       "settings":  {
                                        "theme":  "Borderless"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FBorderless%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Densy",
         "name":  "Densy",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FDensy%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FDensy%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/Densy",
         "apply":  {
@@ -246,14 +249,14 @@
                       "settings":  {
                                        "theme":  "Densy"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FDensy%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "FrostyGlass",
         "name":  "Frosty Glass",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FFrostyGlass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FFrostyGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/FrostyGlass",
         "apply":  {
@@ -263,14 +266,14 @@
                       "settings":  {
                                        "theme":  "FrostyGlass"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FFrostyGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "OS26 Tahoe Glass",
         "name":  "OS26 Tahoe Glass",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FOS26%2520Tahoe%2520Glass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FOS26%2520Tahoe%2520Glass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/OS26 Tahoe Glass",
         "apply":  {
@@ -280,14 +283,14 @@
                       "settings":  {
                                        "theme":  "OS26 Tahoe Glass"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FOS26%2520Tahoe%2520Glass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Command Center",
         "name":  "Command Center",
         "description":  "Tema de la comunidad para el centro de notificaciones y el calendario.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FCommand%2520Center%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FCommand%2520Center%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-notification-center-styling-guide/tree/main/Themes/Command Center",
         "apply":  {
@@ -297,7 +300,6 @@
                       "settings":  {
                                        "theme":  "Command Center"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-notification-center-styling-guide%40main%2FThemes%2FCommand%2520Center%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     }
 ]

@@ -1,4 +1,4 @@
-# Compat.psm1 - evita fallos graficos por combinaciones de estilos y aplica el modo de bajos recursos.
+﻿# Compat.psm1 - evita fallos graficos por combinaciones de estilos y aplica el modo de bajos recursos.
 # Se ejecuta en Install.ps1 justo antes de los modulos: corrige config.json en memoria (no en disco)
 # y deja en el registro de la aplicacion que se cambio y por que.
 #
@@ -25,8 +25,11 @@ $script:StylerMods    = @('windows-11-taskbar-styler', 'windows-11-start-menu-st
 #     invisible y se pierde el margen izquierdo del editor.
 # Listas editables en el asistente (Efectos de ventana > "Programas excluidos del Cristal") y guardadas en
 # config.json -> compat.noGlassApps / compat.untouchedApps.
-$script:UntouchedDefault = @('notepad++.exe')
-$script:OwnThemeApps     = @('notepad++.exe')   # nunca con los colores del mod aunque esten en "Sin Cristal"
+$script:UntouchedDefault = @('notepad++.exe', 'ZK-Custom.exe', 'ZK-BatteryBar.exe')
+$script:OwnThemeApps     = @('notepad++.exe', 'ZK-Custom.exe', 'ZK-BatteryBar.exe')   # mantiene cristal en Windows/Lively; ZK-Custom usa dialogos WPF propios (Show-ZKDialog) con contraste garantizado
+# Navegadores web: conservan el efecto de cristal elegido ($Type), pero con ThemeBackground=0 y AccentColorControls=0
+# para que los campos <input> y autocompletado web nunca pinten texto blanco invisible sobre fondos claros.
+$script:WebBrowserApps   = @('opera.exe', 'chrome.exe', 'msedge.exe', 'brave.exe', 'vivaldi.exe', 'firefox.exe')
 
 function Get-ZKGlassRules($Compat) {
     <# Listas efectivas. Si config.json no las tiene, las predeterminadas. Los programas con tema propio pasan
@@ -43,18 +46,25 @@ function Get-ZKGlassRules($Compat) {
 }
 
 function Get-ZKTranslucentSettings {
-    param([Parameter(Mandatory)][string]$Type, [string[]]$NoGlass = @(), [string[]]$Untouched = @())
+    param(
+        [Parameter(Mandatory)][string]$Type,
+        [string[]]$NoGlass = @(),
+        [string[]]$Untouched = @(),
+        [string]$BlurTint = '3A232323',
+        [int]$Flyouts = 1
+    )
     $s = [ordered]@{ 'RenderingMod.ThemeBackground' = 1; 'RenderingMod.SysColors' = 0; 'RenderingMod.AccentColorControls' = 1
-                     'BackgroundEffects.type' = $Type; 'BackgroundEffects.AccentBlurBehind' = '3A232323'; 'FlyoutsEffects' = 1 }
+                     'BackgroundEffects.type' = $Type; 'BackgroundEffects.AccentBlurBehind' = $BlurTint; 'FlyoutsEffects' = $Flyouts }
     $i = 0
-    $rule = { param($app, [int]$colors)
+    $rule = { param($app, [int]$colors, [string]$bgType = 'none')
         $s["RuledPrograms[$i].target"] = $app
         $s["RuledPrograms[$i].RenderingMod.ThemeBackground"] = $colors
         $s["RuledPrograms[$i].RenderingMod.AccentColorControls"] = $colors
-        $s["RuledPrograms[$i].BackgroundEffects.type"] = 'none'
-        $s["RuledPrograms[$i].BackgroundEffects.AccentBlurBehind"] = '3A232323' }
-    foreach ($app in @($Untouched | Where-Object { $_ } | Select-Object -Unique)) { . $rule $app 0; $i++ }
-    foreach ($app in @($NoGlass | Where-Object { $_ -and $_ -notin $Untouched } | Select-Object -Unique)) { . $rule $app 1; $i++ }
+        $s["RuledPrograms[$i].BackgroundEffects.type"] = $bgType
+        $s["RuledPrograms[$i].BackgroundEffects.AccentBlurBehind"] = $BlurTint }
+    foreach ($app in @($Untouched | Where-Object { $_ } | Select-Object -Unique)) { . $rule $app 0 'none'; $i++ }
+    foreach ($app in @($NoGlass | Where-Object { $_ -and $_ -notin $Untouched } | Select-Object -Unique)) { . $rule $app 1 'none'; $i++ }
+    foreach ($br in @($script:WebBrowserApps | Where-Object { $_ -notin $Untouched -and $_ -notin $NoGlass })) { . $rule $br 0 $Type; $i++ }
     $s
 }
 
@@ -71,18 +81,39 @@ function Set-ZKProp($o, [string]$n, $v) {
 }
 
 function Get-ZKSystemProfile {
-    <# Datos del equipo para decidir si conviene el modo de bajos recursos. #>
-    $ram = 0; $gpus = @()
+    <# Datos del equipo para decidir automaticamente si conviene el modo de bajos recursos. #>
+    $ram = 0; $gpus = @(); $vramMB = 0
     try { $ram = [Math]::Round((Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 5 -ErrorAction Stop).TotalPhysicalMemory / 1GB, 1) } catch { }
-    try { $gpus = @(Get-CimInstance Win32_VideoController -OperationTimeoutSec 5 -ErrorAction Stop | ForEach-Object { $_.Name }) } catch { }
+    try {
+        $vcs = @(Get-CimInstance Win32_VideoController -OperationTimeoutSec 5 -ErrorAction Stop)
+        $gpus = @($vcs | ForEach-Object { $_.Name })
+        $maxV = ($vcs | ForEach-Object { [long]$_.AdapterRAM } | Measure-Object -Maximum).Maximum
+        if ($maxV -gt 0) { $vramMB = [int][Math]::Round($maxV / 1MB) }
+    } catch { }
     $cores = [Environment]::ProcessorCount
+    $wpfTier = 2
+    try { $wpfTier = ([System.Windows.Media.RenderCapability]::Tier -shr 16) } catch { $wpfTier = 2 }
     $transp = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -ErrorAction SilentlyContinue).EnableTransparency
     $reasons = @()
-    if ($ram -gt 0 -and $ram -lt 8) { $reasons += "$ram GB de RAM" }
-    if ($ram -eq 0 -and -not $gpus) { $reasons += 'no se pudo leer el hardware' }   # WMI roto: mejor ir a lo seguro
+    if ($ram -gt 0 -and $ram -le 8.1) { $reasons += "$ram GB de RAM" }
+    if ($ram -eq 0 -and -not $gpus) { $reasons += 'no se pudo leer el hardware' }
     if ($cores -le 4) { $reasons += "$cores nucleos" }
-    if (@($gpus | Where-Object { $_ -match 'Basic Display|Basic Render|VMware|VirtualBox|Hyper-V' }).Count) { $reasons += 'grafica basica o virtual' }
-    [pscustomobject]@{ RamGB = $ram; Cores = $cores; Gpus = $gpus; Transparency = ($transp -ne 0); LowEnd = [bool]$reasons.Count; Reasons = $reasons }
+    if ($wpfTier -lt 2) { $reasons += "aceleracion grafica limitada (WPF Tier $wpfTier)" }
+    if (@($gpus | Where-Object { $_ -match 'Basic Display|Basic Render|VMware|VirtualBox|Hyper-V|HD Graphics\s*(2000|3000|4000|4400|500|510|520|530|610|620)|UHD Graphics\s*600|Radeon R[2-5]\b' }).Count) {
+        $reasons += 'grafica basica, integrada antigua o virtual'
+    }
+    $machineKey = "$($env:COMPUTERNAME)|$ram|$cores|$wpfTier"
+    [pscustomobject]@{
+        RamGB        = $ram
+        Cores        = $cores
+        Gpus         = $gpus
+        VramMB       = $vramMB
+        WpfTier      = $wpfTier
+        Transparency = ($transp -ne 0)
+        LowEnd       = [bool]$reasons.Count
+        Reasons      = $reasons
+        MachineKey   = $machineKey
+    }
 }
 
 function Repair-ZKConfig {
@@ -130,14 +161,27 @@ function Repair-ZKConfig {
         foreach ($id in $script:StylerMods) {
             $m = & $find $id; if (-not (& $isOn $m)) { continue }
             $s = Get-ZKProp $m 'settings'; if (-not $s) { continue }
-            $changed = $false
-            foreach ($p in @($s.PSObject.Properties | Where-Object { $_.Name -like 'controlStyles*styles*' })) {
-                $v = [string]$p.Value; $new = $v
+            $changed = $false; $removedArt = $false
+            $propNames = if ($s -is [Collections.IDictionary]) { @($s.Keys) } else { @($s.PSObject.Properties | ForEach-Object { $_.Name }) }
+            foreach ($pn in @($propNames | Where-Object { $_ -like 'controlStyles*styles*' })) {
+                $v = [string](Get-ZKProp $s $pn); $new = $v
                 if ($v -match '^(\w+):=<WindhawkBlur[^>]*TintColor="#[0-9A-Fa-f]{2}([0-9A-Fa-f]{6})"') { $new = "$($Matches[1])=#FF$($Matches[2])" }
                 elseif ($v -match '^(\w+):=<AcrylicBrush[^>]*TintColor="#([0-9A-Fa-f]{6})"') { $new = "$($Matches[1])=#FF$($Matches[2])" }
-                if ($new -ne $v) { Set-ZKProp $s $p.Name $new; $changed = $true }
+                elseif ($v -match '^(\w+):=<ImageBrush\b') {
+                    $baseHex = if ($Config.palette -and (Get-ZKProp $Config.palette 'base')) { ([string](Get-ZKProp $Config.palette 'base')).TrimStart('#') } else { '1A1B26' }
+                    $new = "$($Matches[1])=#F2$baseHex"
+                    $removedArt = $true
+                }
+                if ($new -ne $v) { Set-ZKProp $s $pn $new; $changed = $true }
             }
-            if ($changed) { & $fix $m "Bajos recursos: colores solidos en lugar de desenfoque ($id)" }
+            if ($removedArt) { & $fix $m "Bajos recursos: imagen PNG superpuesta retirada en $id para mantener dibujo ligero" }
+            elseif ($changed) { & $fix $m "Bajos recursos: colores solidos en lugar de desenfoque ($id)" }
+        }
+        $perf = Get-ZKProp $Config 'performance'
+        if (-not $perf) { $perf = [pscustomobject]@{}; Set-ZKProp $Config 'performance' $perf }
+        if (-not [bool](Get-ZKProp $perf 'disableAutoExpand')) {
+            Set-ZKProp $perf 'disableAutoExpand' $true
+            $res.Fixes.Add('Bajos recursos: sondeo automatico de catalogo en internet desactivado al iniciar')
         }
         if ($explTheme -in $script:NeedsBackdrop) {
             & $setSetting $expl 'theme' ''; $explTheme = ''
@@ -218,6 +262,44 @@ function Repair-ZKConfig {
             & $fix $tb "Barra de $h px: iconos reducidos a $ic px para que no se recorten"
         }
     }
+    # Reloj de 3 lineas: limpiar claves no declaradas (controlStyles*) y exigir altura minima de barra de 48 px
+    $clk = & $find 'taskbar-clock-customization'
+    if (& $isOn $clk) {
+        $clkSet = Get-ZKProp $clk 'settings'
+        if ($clkSet) {
+            $clkKeys = if ($clkSet -is [Collections.IDictionary]) { @($clkSet.Keys) } else { @($clkSet.PSObject.Properties | ForEach-Object { $_.Name }) }
+            $badClkKeys = @($clkKeys | Where-Object { $_ -like 'controlStyles*' -or $_ -like 'resourceVariables*' })
+            if ($badClkKeys.Count -gt 0) {
+                foreach ($bk in $badClkKeys) {
+                    if ($clkSet -is [Collections.IDictionary]) { $clkSet.Remove($bk) }
+                    else { $clkSet.PSObject.Properties.Remove($bk) }
+                }
+                & $fix $clk 'Reloj de la barra: eliminadas claves XAML no declaradas en taskbar-clock-customization'
+            }
+        }
+        $topL = [string](& $setting $clk 'TopLine')
+        $midL = [string](& $setting $clk 'MiddleLine')
+        $botL = [string](& $setting $clk 'BottomLine')
+        $activeLines = 0
+        if ($topL.Trim()) { $activeLines += ([regex]::Matches($topL, '%newline%|\\n|`n')).Count + 1 }
+        if ($midL.Trim()) { $activeLines += ([regex]::Matches($midL, '%newline%|\\n|`n')).Count + 1 }
+        if ($botL.Trim()) { $activeLines += ([regex]::Matches($botL, '%newline%|\\n|`n')).Count + 1 }
+        if ($activeLines -ge 3) {
+            $tb = & $find 'taskbar-icon-size'
+            if (-not (& $isOn $tb)) {
+                $tb = & $addMod 'taskbar-icon-size' 'Taskbar height and icon size' @{ TaskbarHeight = 48; IconSize = 24; TaskbarButtonWidth = 44 }
+                & $fix $tb 'Reloj de 3 lineas: altura minima de la barra fijada en 48 px para evitar recortes'
+            } else {
+                $curH = [int](& $setting $tb 'TaskbarHeight')
+                if ($curH -lt 48) {
+                    & $setSetting $tb 'TaskbarHeight' 48
+                    $curIc = [int](& $setting $tb 'IconSize')
+                    if ($curIc -le 0) { & $setSetting $tb 'IconSize' 24; & $setSetting $tb 'TaskbarButtonWidth' 44 }
+                    & $fix $tb "Reloj de 3 lineas: altura de la barra subida de $curH px a 48 px para evitar recortes"
+                }
+            }
+        }
+    }
     # Esquinas demasiado redondas
     $cr = & $find 'custom-corner-radius'
     if ((& $isOn $cr) -and [int](& $setting $cr 'radius') -gt 20) {
@@ -244,6 +326,112 @@ function Repair-ZKConfig {
             }
         }
         if ($changed) { & $fix $m "Transparencia limitada al 70 % en $id para que el texto se lea" }
+    }
+
+    # Monitor de bateria inalambrica: legibilidad sobre barras transparentes/translucidas y modo bajos recursos
+    $bat = Get-ZKProp $Config 'battery'
+    if ($bat -and [bool](Get-ZKProp $bat 'enabled')) {
+        if ($LowResources) {
+            $poll = [int](Get-ZKProp $bat 'pollSeconds')
+            $needLow = ($poll -lt 120) -or (-not [bool](Get-ZKProp $bat 'lowResources'))
+            if ($needLow) {
+                if ($poll -lt 120) { Set-ZKProp $bat 'pollSeconds' 120 }
+                Set-ZKProp $bat 'lowResources' $true
+                Set-ZKProp $mods 'BatteryMonitor' $true
+                [void]$res.Modules.Add('BatteryMonitor')
+                $res.Fixes.Add('Bajos recursos: monitor de bateria en modo ligero (sondeo cada 120 s)')
+            }
+        }
+
+        $tbStyler = & $find 'windows-11-taskbar-styler'
+        $tbTransparent = $false
+        if (& $isOn $tbStyler) {
+            $tbTheme = [string](& $setting $tbStyler 'theme')
+            if ($tbTheme -match ($script:GlassThemeRx + '|Transparent|Clear|Bubbles|DockLike|CleanSlate|Borderless|OS26')) {
+                $tbTransparent = $true
+            }
+            $tbSettings = Get-ZKProp $tbStyler 'settings'
+            if (-not $tbTransparent -and $tbSettings) {
+                $props = if ($tbSettings -is [Collections.IDictionary]) { $tbSettings.Values } else { $tbSettings.PSObject.Properties | ForEach-Object { $_.Value } }
+                foreach ($v in @($props)) {
+                    $sv = [string]$v
+                    if ($sv -match 'WindhawkBlur|AcrylicBrush') { $tbTransparent = $true; break }
+                    if ($sv -match 'TintColor="#([0-9A-Fa-f]{2})[0-9A-Fa-f]{6}"' -and [Convert]::ToInt32($Matches[1], 16) -lt 0xE0) { $tbTransparent = $true; break }
+                }
+            }
+        }
+        $wiz = Get-ZKProp $Config 'wizard'
+        $wizOpts = if ($wiz) { Get-ZKProp $wiz 'options' } else { $null }
+        $tbOpt = if ($wizOpts) { Get-ZKProp $wizOpts 'taskbar' } else { $null }
+        if (-not $tbTransparent -and $tbOpt -and ([bool](Get-ZKProp $tbOpt 'usePalette') -or [bool](Get-ZKProp $tbOpt 'bg')) -and [int](Get-ZKProp $tbOpt 'transp') -ge 15) {
+            $tbTransparent = $true
+        }
+        if (-not $tbTransparent -and (& $isOn $tw)) { $tbTransparent = $true }
+
+        if ($tbTransparent -and -not [bool](Get-ZKProp $bat 'backdrop')) {
+            Set-ZKProp $bat 'backdrop' $true
+            Set-ZKProp $mods 'BatteryMonitor' $true
+            [void]$res.Modules.Add('BatteryMonitor')
+            $res.Fixes.Add('Monitor de bateria: fondo pildora activado automaticamente para garantizar legibilidad sobre barra transparente')
+        }
+    }
+
+    # Menu Inicio con imagen PNG decorativa: exigir velo oscuro detras de iconos y textos para mantener contraste
+    $smMod = & $find 'windows-11-start-menu-styler'
+    if (-not $LowResources -and (& $isOn $smMod)) {
+        $smSet = Get-ZKProp $smMod 'settings'
+        if ($smSet) {
+            $smKeys = if ($smSet -is [Collections.IDictionary]) { @($smSet.Keys) } else { @($smSet.PSObject.Properties | ForEach-Object { $_.Name }) }
+            $hasPngBg = $false; $hasScrim = $false; $maxCs = -1
+            foreach ($k in $smKeys) {
+                if ($k -match '^controlStyles\[(\d+)\]\.') {
+                    $idxNum = [int]$Matches[1]; if ($idxNum -gt $maxCs) { $maxCs = $idxNum }
+                }
+                $val = [string](Get-ZKProp $smSet $k)
+                if ($val -match '<ImageBrush\b') { $hasPngBg = $true }
+                if ($k -match '^controlStyles\[(\d+)\]\.target$' -and $val -match 'StartInnerFrame|TopLevelSuggestionsListView|PinnedList') {
+                    $st0 = [string](Get-ZKProp $smSet "controlStyles[$($Matches[1])].styles[0]")
+                    if ($st0 -match 'Background=#[3-9A-Fa-f][0-9A-Fa-f]{7}|Background:=<SolidColorBrush') { $hasScrim = $true }
+                }
+            }
+            if ($hasPngBg -and -not $hasScrim) {
+                $nextIdx = $maxCs + 1
+                & $setSetting $smMod "controlStyles[$nextIdx].target" 'StartMenu.StartInnerFrame'
+                & $setSetting $smMod "controlStyles[$nextIdx].styles[0]" 'Background=#540D1017'
+                & $setSetting $smMod "controlStyles[$nextIdx].styles[1]" 'CornerRadius=8'
+                & $fix $smMod 'Menu Inicio con imagen PNG: velo oscuro aplicado detras de los iconos para garantizar legibilidad'
+            }
+        }
+    }
+
+    # Explorador con marca de agua PNG: velo oscuro de contraste en modo normal; retirada automatica en Bajos recursos
+    if (& $isOn $expl) {
+        $exSet = Get-ZKProp $expl 'settings'
+        if ($exSet) {
+            $exKeys = if ($exSet -is [Collections.IDictionary]) { @($exSet.Keys) } else { @($exSet.PSObject.Properties | ForEach-Object { $_.Name }) }
+            $hasExPng = $false; $hasExScrim = $false; $maxExCs = -1
+            foreach ($k in $exKeys) {
+                if ($k -match '^controlStyles\[(\d+)\]\.') { $idxN = [int]$Matches[1]; if ($idxN -gt $maxExCs) { $maxExCs = $idxN } }
+                $val = [string](Get-ZKProp $exSet $k)
+                if ($val -match '<ImageBrush\b') {
+                    $hasExPng = $true
+                    if ($LowResources) {
+                        Set-ZKProp $exSet $k 'Background=Transparent'
+                        & $fix $expl 'Bajos recursos: marca de agua PNG retirada del Explorador'
+                    }
+                }
+                if ($k -match '^controlStyles\[(\d+)\]\.target$' -and $val -match 'ItemsView|ShellTab|NavigationBarControlGrid') {
+                    $st0 = [string](Get-ZKProp $exSet "controlStyles[$($Matches[1])].styles[0]")
+                    if ($st0 -match 'Background=#[89A-Fa-f][0-9A-Fa-f]{7}') { $hasExScrim = $true }
+                }
+            }
+            if ($hasExPng -and -not $LowResources -and -not $hasExScrim) {
+                $nextEx = $maxExCs + 1
+                & $setSetting $expl "controlStyles[$nextEx].target" 'ItemsView'
+                & $setSetting $expl "controlStyles[$nextEx].styles[0]" 'Background=#B80D1017'
+                & $fix $expl 'Explorador con marca de agua PNG: velo oscuro aplicado detras de las listas para mantener contraste >= 4.5:1'
+            }
+        }
     }
     $res
 }

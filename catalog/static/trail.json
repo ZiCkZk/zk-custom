@@ -22,5 +22,17 @@
     "apply": { "type": "windhawk", "mod": "cursor-trail", "modName": "Cursor Trail", "settings": { "style": "simple_line", "simpleLineOptions.color.values": "39FF14,00FF41,003B00", "simpleLineOptions.width.values": "3,1" } } },
   { "id": "ghost", "name": "Cursor fantasma", "description": "Copias del cursor que se desvanecen, como en Windows XP.",
     "mock": { "kind": "trail", "colors": ["#C0CAF5", "#565F89"] },
-    "apply": { "type": "windhawk", "mod": "cursor-trail", "modName": "Cursor Trail", "settings": { "style": "cursor_ghost" } } }
+    "apply": { "type": "windhawk", "mod": "cursor-trail", "modName": "Cursor Trail", "settings": { "style": "cursor_ghost" } } },
+  { "id": "valorant-red", "name": "Fuego Valorant", "description": "Rojo carmesí a amarillo llama para setups gaming tipo Valorant.",
+    "mock": { "kind": "trail", "colors": ["#FF4655", "#FFB800"] },
+    "apply": { "type": "windhawk", "mod": "cursor-trail", "modName": "Cursor Trail", "settings": { "style": "simple_line", "simpleLineOptions.color.values": "FF4655,FFB800", "simpleLineOptions.width.values": "3,1" } } },
+  { "id": "sakura-pink", "name": "Sakura Anime", "description": "Rosa cerezo a lavanda suave para escritorios anime.",
+    "mock": { "kind": "trail", "colors": ["#FF5C8D", "#C77DFF"] },
+    "apply": { "type": "windhawk", "mod": "cursor-trail", "modName": "Cursor Trail", "settings": { "style": "simple_line", "simpleLineOptions.color.values": "FF5C8D,C77DFF", "simpleLineOptions.width.values": "3,1" } } },
+  { "id": "emerald-pulse", "name": "Pulso Esmeralda", "description": "Verde esmeralda a cian táctico.",
+    "mock": { "kind": "trail", "colors": ["#10B981", "#2DD4BF"] },
+    "apply": { "type": "windhawk", "mod": "cursor-trail", "modName": "Cursor Trail", "settings": { "style": "simple_line", "simpleLineOptions.color.values": "10B981,2DD4BF", "simpleLineOptions.width.values": "3,1" } } },
+  { "id": "gold-spark", "name": "Chispa Dorada", "description": "Oro brillante a bronce oscuro.",
+    "mock": { "kind": "trail", "colors": ["#F5C542", "#D97706"] },
+    "apply": { "type": "windhawk", "mod": "cursor-trail", "modName": "Cursor Trail", "settings": { "style": "simple_line", "simpleLineOptions.color.values": "F5C542,D97706", "simpleLineOptions.width.values": "3,1" } } }
 ]

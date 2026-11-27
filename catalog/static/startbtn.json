@@ -1,0 +1,242 @@
+[
+    {
+        "id":  "hd-win11-orange",
+        "name":  "Windows 11 · Naranja ZK",
+        "description":  "Logo vectorial Windows 11 en Naranja ZK con transparencia alfa HD.",
+        "category":  "Vector HD · Windows 11",
+        "preview":  "previews/orbs/hd-win11-orange.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-win11-orange.png",
+                                    "assets/orbs/hd/hd-win11-orange-hover.png",
+                                    "assets/orbs/hd/hd-win11-orange-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-win11-cyan",
+        "name":  "Windows 11 · Cian Neón",
+        "description":  "Logo vectorial Windows 11 en Cian Neón con transparencia alfa HD.",
+        "category":  "Vector HD · Windows 11",
+        "preview":  "previews/orbs/hd-win11-cyan.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-win11-cyan.png",
+                                    "assets/orbs/hd/hd-win11-cyan-hover.png",
+                                    "assets/orbs/hd/hd-win11-cyan-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-win11-crimson",
+        "name":  "Windows 11 · Carmesí HUD",
+        "description":  "Logo vectorial Windows 11 en Carmesí HUD con transparencia alfa HD.",
+        "category":  "Vector HD · Windows 11",
+        "preview":  "previews/orbs/hd-win11-crimson.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-win11-crimson.png",
+                                    "assets/orbs/hd/hd-win11-crimson-hover.png",
+                                    "assets/orbs/hd/hd-win11-crimson-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-win11-emerald",
+        "name":  "Windows 11 · Esmeralda",
+        "description":  "Logo vectorial Windows 11 en Esmeralda con transparencia alfa HD.",
+        "category":  "Vector HD · Windows 11",
+        "preview":  "previews/orbs/hd-win11-emerald.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-win11-emerald.png",
+                                    "assets/orbs/hd/hd-win11-emerald-hover.png",
+                                    "assets/orbs/hd/hd-win11-emerald-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-win11-violet",
+        "name":  "Windows 11 · Violeta",
+        "description":  "Logo vectorial Windows 11 en Violeta con transparencia alfa HD.",
+        "category":  "Vector HD · Windows 11",
+        "preview":  "previews/orbs/hd-win11-violet.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-win11-violet.png",
+                                    "assets/orbs/hd/hd-win11-violet-hover.png",
+                                    "assets/orbs/hd/hd-win11-violet-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-win11-oled",
+        "name":  "Windows 11 · Blanco OLED",
+        "description":  "Logo vectorial Windows 11 en Blanco OLED puro con transparencia alfa HD.",
+        "category":  "Vector HD · Windows 11",
+        "preview":  "previews/orbs/hd-win11-oled.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-win11-oled.png",
+                                    "assets/orbs/hd/hd-win11-oled-hover.png",
+                                    "assets/orbs/hd/hd-win11-oled-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-win11-gold",
+        "name":  "Windows 11 · Oro",
+        "description":  "Logo vectorial Windows 11 en Oro metálico con transparencia alfa HD.",
+        "category":  "Vector HD · Windows 11",
+        "preview":  "previews/orbs/hd-win11-gold.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-win11-gold.png",
+                                    "assets/orbs/hd/hd-win11-gold-hover.png",
+                                    "assets/orbs/hd/hd-win11-gold-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-win11-pink",
+        "name":  "Windows 11 · Rosa",
+        "description":  "Logo vectorial Windows 11 en Rosa neón con transparencia alfa HD.",
+        "category":  "Vector HD · Windows 11",
+        "preview":  "previews/orbs/hd-win11-pink.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-win11-pink.png",
+                                    "assets/orbs/hd/hd-win11-pink-hover.png",
+                                    "assets/orbs/hd/hd-win11-pink-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-hud-reticle",
+        "name":  "Cyber HUD Reticle",
+        "description":  "Retícula táctica Cyber HUD con núcleo luminoso en PNG transparente.",
+        "category":  "Vector HD · Diseño",
+        "preview":  "previews/orbs/hd-hud-reticle.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-hud-reticle.png",
+                                    "assets/orbs/hd/hd-hud-reticle-hover.png",
+                                    "assets/orbs/hd/hd-hud-reticle-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-neon-ring",
+        "name":  "Neon Ring",
+        "description":  "Anillo neón de precisión con halo suave sobre fondo transparente.",
+        "category":  "Vector HD · Diseño",
+        "preview":  "previews/orbs/hd-neon-ring.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-neon-ring.png",
+                                    "assets/orbs/hd/hd-neon-ring-hover.png",
+                                    "assets/orbs/hd/hd-neon-ring-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-glass-sphere",
+        "name":  "Glass Sphere Classic",
+        "description":  "Esfera de cristal clásica con reflejo especular y logo Windows 11.",
+        "category":  "Vector HD · Diseño",
+        "preview":  "previews/orbs/hd-glass-sphere.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-glass-sphere.png",
+                                    "assets/orbs/hd/hd-glass-sphere-hover.png",
+                                    "assets/orbs/hd/hd-glass-sphere-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-dot-matrix",
+        "name":  "Minimal Dot-Matrix",
+        "description":  "Matriz geométrica minimalista 3x3 de LEDs en contenedor redondeado.",
+        "category":  "Vector HD · Diseño",
+        "preview":  "previews/orbs/hd-dot-matrix.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-dot-matrix.png",
+                                    "assets/orbs/hd/hd-dot-matrix-hover.png",
+                                    "assets/orbs/hd/hd-dot-matrix-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-console-power",
+        "name":  "Console Power",
+        "description":  "Emblema de encendido iluminado estilo consola moderna en HD.",
+        "category":  "Vector HD · Diseño",
+        "preview":  "previews/orbs/hd-console-power.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-console-power.png",
+                                    "assets/orbs/hd/hd-console-power-hover.png",
+                                    "assets/orbs/hd/hd-console-power-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-hex-core",
+        "name":  "Hexagon Core",
+        "description":  "Núcleo hexagonal geométrico de doble tono con bordes nítidos.",
+        "category":  "Vector HD · Diseño",
+        "preview":  "previews/orbs/hd-hex-core.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-hex-core.png",
+                                    "assets/orbs/hd/hd-hex-core-hover.png",
+                                    "assets/orbs/hd/hd-hex-core-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-double-chevron",
+        "name":  "Double Chevron",
+        "description":  "Doble chevrón táctico \u003e\u003e en anillo oscuro transparente.",
+        "category":  "Vector HD · Diseño",
+        "preview":  "previews/orbs/hd-double-chevron.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-double-chevron.png",
+                                    "assets/orbs/hd/hd-double-chevron-hover.png",
+                                    "assets/orbs/hd/hd-double-chevron-pressed.png"
+                                ]
+                  }
+    },
+    {
+        "id":  "hd-gradient-prism",
+        "name":  "Gradient Prism",
+        "description":  "Prisma facetado con degradado bicromático en PNG transparente HD.",
+        "category":  "Vector HD · Diseño",
+        "preview":  "previews/orbs/hd-gradient-prism.png",
+        "apply":  {
+                      "type":  "orb",
+                      "files":  [
+                                    "assets/orbs/hd/hd-gradient-prism.png",
+                                    "assets/orbs/hd/hd-gradient-prism-hover.png",
+                                    "assets/orbs/hd/hd-gradient-prism-pressed.png"
+                                ]
+                  }
+    }
+]

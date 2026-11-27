@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "rendersAndArt": {
+    "apis": [
+      { "name": "nekos.best (SFW)", "url": "https://nekos.best/api/v2/neko", "enabled": true, "type": "json" },
+      { "name": "waifu.pics (SFW)", "url": "https://api.waifu.pics/sfw/waifu", "enabled": true, "type": "json" }
+    ],
+    "deviantartRss": [
+      { "name": "DeviantArt Anime PNG Renders", "url": "https://backend.deviantart.com/rss.xml?q=anime+render+png+transparent", "enabled": true },
+      { "name": "DeviantArt Gaming Start Orbs", "url": "https://backend.deviantart.com/rss.xml?q=gaming+start+orb+png", "enabled": true },
+      { "name": "DeviantArt Cyberpunk Renders", "url": "https://backend.deviantart.com/rss.xml?q=cyberpunk+character+png", "enabled": true }
+    ]
+  },
+  "wallhaven": {
+    "endpoint": "https://wallhaven.cc/api/v1/search",
+    "defaultParams": {
+      "sorting": "toplist",
+      "topRange": "1y",
+      "ratios": "16x9,21x9",
+      "atleast": "1920x1080",
+      "purity": "100",
+      "categories": "110"
+    },
+    "tags": ["valorant", "anime dark", "cyberpunk neon", "synthwave", "minimal oled", "everforest"]
+  },
+  "githubWhitelist": {
+    "cacheHours": 24,
+    "repos": [
+      "ramensoftware/windows-11-taskbar-styling-guide",
+      "ramensoftware/windows-11-start-menu-styling-guide",
+      "ramensoftware/windows-11-notification-center-styling-guide",
+      "ramensoftware/windows-11-file-explorer-styling-guide",
+      "ramensoftware/windows-11-settings-styling-guide",
+      "ful1e5/Bibata_Cursor",
+      "ful1e5/Bibata_Cursor_Rainbow",
+      "ful1e5/Google_Cursor",
+      "ful1e5/fuchsia-cursor",
+      "ful1e5/apple_cursor",
+      "alvatip/Nordzy-cursors",
+      "ryanoasis/nerd-fonts"
+    ]
+  }
+}

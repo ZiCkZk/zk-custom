@@ -1,0 +1,171 @@
+{
+  "titleButtonStyles": {
+    "default": { "name": "Por defecto (Windows 11)", "rules": [] },
+    "macos-traffic": {
+      "name": "Mac OS Traffic Lights",
+      "description": "Botones circulares rojo, amarillo y verde estilo macOS en la barra de título del Explorador.",
+      "rules": [
+        { "target": "Button#CloseButton", "styles": ["Background=#FFFF5F56", "CornerRadius=10", "Width=14", "Height=14", "Margin=4,0,8,0"] },
+        { "target": "Button#MaximizeButton", "styles": ["Background=#FF27C93F", "CornerRadius=10", "Width=14", "Height=14", "Margin=4,0,4,0"] },
+        { "target": "Button#MinimizeButton", "styles": ["Background=#FFFFBD2E", "CornerRadius=10", "Width=14", "Height=14", "Margin=4,0,4,0"] }
+      ]
+    },
+    "garuda-cyber": {
+      "name": "Garuda Cyber Bars",
+      "description": "Barras angulares neón púrpura y cian inspiradas en Garuda V2.",
+      "rules": [
+        { "target": "Button#CloseButton", "styles": ["Background=#FFFF2A6D", "CornerRadius=2", "Width=22", "Height=10", "Margin=3,0,8,0"] },
+        { "target": "Button#MaximizeButton", "styles": ["Background=#FF05D9E8", "CornerRadius=2", "Width=22", "Height=10", "Margin=3,0,3,0"] },
+        { "target": "Button#MinimizeButton", "styles": ["Background=#FF9D4EDD", "CornerRadius=2", "Width=22", "Height=10", "Margin=3,0,3,0"] }
+      ]
+    },
+    "synthwave-neon": {
+      "name": "Synthwave Neon",
+      "description": "Contornos luminosos magenta y cian estilo Outrun 84.",
+      "rules": [
+        { "target": "Button#CloseButton", "styles": ["BorderBrush=#FFFF2E97", "BorderThickness=1.5", "CornerRadius=6", "Background=#44FF2E97"] },
+        { "target": "Button#MaximizeButton", "styles": ["BorderBrush=#FF00F0FF", "BorderThickness=1.5", "CornerRadius=6", "Background=#3300F0FF"] },
+        { "target": "Button#MinimizeButton", "styles": ["BorderBrush=#FFFFD60A", "BorderThickness=1.5", "CornerRadius=6", "Background=#33FFD60A"] }
+      ]
+    },
+    "winxp-retro": {
+      "name": "Windows XP Retro",
+      "description": "Botón cerrar rojo brillante y controles azul clásico estilo Luna XP.",
+      "rules": [
+        { "target": "Button#CloseButton", "styles": ["Background=#FFD9381E", "BorderBrush=#FFFFFFFF", "BorderThickness=1", "CornerRadius=4"] },
+        { "target": "Button#MaximizeButton", "styles": ["Background=#FF245EDC", "BorderBrush=#FFFFFFFF", "BorderThickness=1", "CornerRadius=4"] },
+        { "target": "Button#MinimizeButton", "styles": ["Background=#FF245EDC", "BorderBrush=#FFFFFFFF", "BorderThickness=1", "CornerRadius=4"] }
+      ]
+    }
+  },
+  "archetypes": [
+    {
+      "id": "desk-anime",
+      "name": "Desk Anime Edition",
+      "prompt": "anime oscuro rosa neon cristal personaje",
+      "palette": "anime-sakura-night",
+      "taskbar": "TranslucentTaskbar",
+      "startmenu": "TranslucentStartMenu",
+      "explorer": "TintedGlass",
+      "notifications": "OS26 Tahoe Glass",
+      "effects": "acrylic-blur",
+      "clock": "anime-jp-sec",
+      "animated": "anime-aura-pulse",
+      "titleButtons": "synthwave-neon",
+      "sounds": "console",
+      "battery": "compact"
+    },
+    {
+      "id": "garuda-cyber",
+      "name": "Garuda Cyber-Neon",
+      "prompt": "cyberpunk negro purpura cian neon",
+      "palette": "cyber-violet",
+      "taskbar": "xdark",
+      "startmenu": "Borderless",
+      "explorer": "Matter",
+      "notifications": "Borderless",
+      "effects": "acrylic-blur",
+      "clock": "hud-cpu-ram",
+      "animated": "cyber-hud-reticle",
+      "titleButtons": "garuda-cyber",
+      "sounds": "cyber-hud",
+      "battery": "brand"
+    },
+    {
+      "id": "macos-spatial",
+      "name": "MacOS Spatial Glass",
+      "prompt": "macos cristal dock flotante limpio",
+      "palette": "nord",
+      "taskbar": "DockLike",
+      "startmenu": "SideBySideMinimal",
+      "explorer": "MicaBar",
+      "notifications": "TranslucentShell",
+      "effects": "mica",
+      "clock": "one-line-seconds",
+      "animated": "console-flow-waves",
+      "titleButtons": "macos-traffic",
+      "sounds": "minimal",
+      "battery": "compact"
+    },
+    {
+      "id": "synthwave-84",
+      "name": "Synthwave 84 Outrun",
+      "prompt": "synthwave outrun magenta cian retro",
+      "palette": "synthwave",
+      "taskbar": "Bubbles",
+      "startmenu": "Fluid",
+      "explorer": "TintedGlass",
+      "notifications": "Fluid",
+      "effects": "acrylic-blur",
+      "clock": "cyber-mono-sec",
+      "animated": "synthgrid",
+      "titleButtons": "synthwave-neon",
+      "sounds": "retro",
+      "battery": "brand"
+    },
+    {
+      "id": "valorant-hud",
+      "name": "Valorant Tactical HUD",
+      "prompt": "valorant rojo carmesi oscuro tactico gaming",
+      "palette": "valorant-phoenix",
+      "taskbar": "xdark",
+      "startmenu": "Matter",
+      "explorer": "Matter",
+      "notifications": "Matter",
+      "effects": "acrylic",
+      "clock": "hud-cpu-ram",
+      "animated": "cyber-hud-reticle",
+      "titleButtons": "garuda-cyber",
+      "sounds": "cyber-hud",
+      "battery": "brand"
+    },
+    {
+      "id": "nothing-oled",
+      "name": "Nothing OS Dot-Matrix",
+      "prompt": "oled negro puro minimalista rojo blanco",
+      "palette": "oled-crimson",
+      "taskbar": "CleanSlate",
+      "startmenu": "SideBySideMinimal",
+      "explorer": "Minimal Explorer11",
+      "notifications": "Borderless",
+      "effects": "solid-accent",
+      "clock": "hud-disk-cpu-sec",
+      "animated": "none",
+      "titleButtons": "default",
+      "sounds": "minimal",
+      "battery": "compact"
+    },
+    {
+      "id": "everforest-dev",
+      "name": "Everforest / Night Owl Dev",
+      "prompt": "bosque verde oscuro limpio programacion",
+      "palette": "emerald-tactical",
+      "taskbar": "Fluid",
+      "startmenu": "Fluent2Inspired",
+      "explorer": "MicaBar",
+      "notifications": "Unified",
+      "effects": "mica",
+      "clock": "hud-weeknum-sec",
+      "animated": "none",
+      "titleButtons": "default",
+      "sounds": "minimal",
+      "battery": "compact"
+    },
+    {
+      "id": "winxp-aero",
+      "name": "Windows XP / Aero Nostalgia",
+      "prompt": "windows xp aero cristal azul vibrante",
+      "palette": "tokyo-night",
+      "taskbar": "WinXP",
+      "startmenu": "Windows10X",
+      "explorer": "Translucent Explorer11",
+      "notifications": "TranslucentShell",
+      "effects": "acrylic",
+      "clock": "ampm-seconds",
+      "animated": "console-flow-waves",
+      "titleButtons": "winxp-retro",
+      "sounds": "retro",
+      "battery": "compact"
+    }
+  ]
+}

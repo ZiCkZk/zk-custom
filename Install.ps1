@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     ZK-Custom - aplica la personalizacion descrita en config.json de forma modular y reversible.
@@ -80,8 +80,40 @@ try {
         catch { $failed++; Write-Step "Fallo en el modulo $($name): $($_.Exception.Message)" -Level Error }
     }
 
-    # Un solo reinicio del Explorador (el cambio de iconos va dentro, con el Explorador cerrado)
-    if (-not $NoExplorerRestart -or $global:ZKPendingIcon) { Restart-Explorer -WhileStopped { Invoke-PendingIconChange } }
+    # Un solo reinicio del Explorador (el cambio de iconos va dentro, con el Explorador cerrado).
+    # Se detiene Lively antes de reiniciar Explorer y se relanza despues para evitar su error de "Explorer reiniciado dos veces en 30s".
+    if (-not $NoExplorerRestart -or $global:ZKPendingIcon) {
+        $livelyExe = $null
+        $livelyWasRunning = $false
+        if (-not $DryRun) {
+            $lp = Get-Process -Name 'Lively' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($lp) {
+                $livelyWasRunning = $true
+                try { $livelyExe = $lp.Path } catch { }
+                Get-Process -Name 'Lively' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+                Start-Sleep -Milliseconds 600
+            }
+        }
+        Restart-Explorer -WhileStopped { Invoke-PendingIconChange }
+        if ($livelyWasRunning -and -not $DryRun) {
+            if (-not $livelyExe) {
+                $livelyExe = @("$env:LOCALAPPDATA\Programs\Lively Wallpaper\Lively.exe", "$env:ProgramFiles\Lively Wallpaper\Lively.exe", "${env:ProgramFiles(x86)}\Lively Wallpaper\Lively.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+            }
+            if ($livelyExe -and (Test-Path $livelyExe)) {
+                Start-Sleep -Seconds 2
+                Start-Process explorer.exe -ArgumentList "`"$livelyExe`""
+                Write-Step 'Lively Wallpaper relanzado limpiamente tras reiniciar Explorer' -Level Ok
+            }
+        }
+    }
+    # Registrar UpdateGuard (blindaje automatico post-actualizacion de Windows)
+    $ug = Join-Path $Root 'tools\Watch-WindowsUpdate.ps1'
+    if ((Test-Path $ug) -and -not $DryRun) {
+        try { & $ug -Register | Out-Null; Write-Step 'UpdateGuard activo (reparacion automatica tras actualizaciones de Windows)' -Level Ok } catch { }
+    } elseif ($DryRun) {
+        Write-Step 'Registrar UpdateGuard (cache\last-applied-build.json + tarea silenciosa)' -Level Skip
+    }
+
     Write-Section 'Listo'
     if ($failed) { Write-Step "$failed modulo(s) con errores; revisa el log." -Level Warn }
     Write-Step "Para deshacer: .\Restore.ps1 -BackupDir `"$BackupDir`"" -Level Ok

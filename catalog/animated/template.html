@@ -88,6 +88,56 @@ const styles = {
         x.fillStyle = s.z < 0.3 ? P.c : P.text; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill();
       }
     };
+  })(),
+  'cyber-hud-reticle': (() => {
+    let mx = 0.5, my = 0.5;
+    addEventListener('mousemove', e => { mx = e.clientX / innerWidth; my = e.clientY / innerHeight; });
+    return t => {
+      x.fillStyle = P.base; x.fillRect(0, 0, W, H);
+      const cx = W * 0.5 + (mx - 0.5) * 60 * devicePixelRatio, cy = H * 0.5 + (my - 0.5) * 40 * devicePixelRatio;
+      const r = Math.min(W, H) * 0.24;
+      x.strokeStyle = rgba(P.a, 0.22); x.lineWidth = devicePixelRatio;
+      x.beginPath(); x.arc(cx, cy, r * 1.25, 0, 7); x.stroke();
+      x.strokeStyle = P.a; x.lineWidth = 3 * devicePixelRatio;
+      x.beginPath(); x.arc(cx, cy, r, t * 0.0005, t * 0.0005 + 1.8); x.stroke();
+      x.strokeStyle = P.b;
+      x.beginPath(); x.arc(cx, cy, r * 0.84, -t * 0.0007, -t * 0.0007 + 2.2); x.stroke();
+      const d = new Date(), ts = d.toTimeString().slice(0, 8);
+      x.fillStyle = P.text; x.font = `600 ${Math.round(r * 0.28)}px Consolas, monospace`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(ts, cx, cy);
+    };
+  })(),
+  'anime-aura-pulse': (() => {
+    let pts = [];
+    return t => {
+      if (!pts.length) pts = Array.from({ length: 75 }, () => ({ x: rnd(0, W), y: rnd(0, H), vy: rnd(0.6, 2.4), sz: rnd(2, 5) }));
+      x.fillStyle = rgba(P.base, 0.25); x.fillRect(0, 0, W, H);
+      const cx = W * 0.5, cy = H * 0.55;
+      for (let k = 0; k < 3; k++) {
+        const rr = ((t * 0.09 + k * 140) % 420) * devicePixelRatio;
+        x.strokeStyle = rgba(k % 2 ? P.b : P.a, Math.max(0, 0.55 - rr / (420 * devicePixelRatio)));
+        x.lineWidth = 3 * devicePixelRatio; x.beginPath(); x.arc(cx, cy, rr, 0, 7); x.stroke();
+      }
+      for (const p of pts) {
+        p.y -= p.vy * devicePixelRatio; if (p.y < -10) { p.y = H + 10; p.x = rnd(0, W); }
+        x.fillStyle = rgba(P.c, 0.75); x.beginPath(); x.arc(p.x, p.y, p.sz * devicePixelRatio, 0, 7); x.fill();
+      }
+    };
+  })(),
+  'console-flow-waves': (() => {
+    let mx = 0.5; addEventListener('mousemove', e => { mx = e.clientX / innerWidth; });
+    return t => {
+      const bg = x.createLinearGradient(0, 0, W, H); bg.addColorStop(0, P.base); bg.addColorStop(1, P.surface);
+      x.fillStyle = bg; x.fillRect(0, 0, W, H);
+      [P.a, P.b, P.c].forEach((col, i) => {
+        x.strokeStyle = rgba(col, 0.42); x.lineWidth = (2.5 + i) * devicePixelRatio; x.beginPath();
+        for (let px = 0; px <= W; px += 10) {
+          const py = H * (0.42 + i * 0.1) + Math.sin(px * 0.0025 + t * 0.0006 * (i + 1) + mx * 3) * H * 0.08;
+          if (px === 0) x.moveTo(px, py); else x.lineTo(px, py);
+        }
+        x.stroke();
+      });
+    };
   })()
 };
 const draw = styles['%STYLE%'] || styles.aurora;

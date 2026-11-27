@@ -1,4 +1,4 @@
-# 30-Windhawk.ps1 - estilos visuales via mods de Windhawk (barra, Inicio, notificaciones, Explorador,
+﻿# 30-Windhawk.ps1 - estilos visuales via mods de Windhawk (barra, Inicio, notificaciones, Explorador,
 # Configuracion, iconos, efectos, esquinas, bordes, menus, seleccion, reloj, estela, cursores...).
 # Todo automatico y en segundo plano (windhawk-cli), sin abrir Windhawk.
 param($Config, $Root)
@@ -49,10 +49,32 @@ if ($tw) {
     }
 }
 
+function Resolve-ZKModPaletteTokens($Settings, $Palette) {
+    if (-not $Settings) { return $Settings }
+    $p = @{
+        primary   = if ($Palette -and $Palette.primary)   { [string]$Palette.primary }   else { '#7AA2F7' }
+        secondary = if ($Palette -and $Palette.secondary) { [string]$Palette.secondary } else { '#BB9AF7' }
+        highlight = if ($Palette -and $Palette.highlight) { [string]$Palette.highlight } else { '#7DCFFF' }
+        text      = if ($Palette -and $Palette.text)      { [string]$Palette.text }      else { '#C0CAF5' }
+        base      = if ($Palette -and $Palette.base)      { [string]$Palette.base }      else { '#1A1B26' }
+    }
+    $out = [ordered]@{}
+    $keys = if ($Settings -is [Collections.IDictionary]) { @($Settings.Keys) } else { @($Settings.PSObject.Properties | ForEach-Object { $_.Name }) }
+    foreach ($k in $keys) {
+        $v = if ($Settings -is [Collections.IDictionary]) { $Settings[$k] } else { $Settings.PSObject.Properties[$k].Value }
+        if ($v -is [string] -and $v -match '\{(primary|secondary|highlight|text|base)\}') {
+            $v = $v -replace '\{primary\}', $p.primary -replace '\{secondary\}', $p.secondary -replace '\{highlight\}', $p.highlight -replace '\{text\}', $p.text -replace '\{base\}', $p.base
+        }
+        $out[$k] = $v
+    }
+    $out
+}
+
 function Invoke-ModStep($m) {
     $enabled = if ($null -ne $m.enabled) { [bool]$m.enabled } else { $true }
     try {
-        if (Set-WindhawkMod -Id $m.id -Settings $m.settings -Enabled $enabled -Installed $installed) {
+        $resolvedSettings = Resolve-ZKModPaletteTokens -Settings $m.settings -Palette $Config.palette
+        if (Set-WindhawkMod -Id $m.id -Settings $resolvedSettings -Enabled $enabled -Installed $installed) {
             Add-Content (Join-Path $ctx.BackupDir 'windhawk-added-mods.txt') $m.id -Encoding UTF8
         }
     } catch { Write-Step "Mod $($m.id): $($_.Exception.Message)" -Level Error }

@@ -1,9 +1,10 @@
-# OrbArt.ps1 - dibuja orbs para el boton Inicio (PNG con transparencia).
+﻿# OrbArt.ps1 - dibuja orbs para el boton Inicio (PNG con transparencia).
 # Lo usan catalog\Build-Orbs.ps1 (galeria fija) y Wizard.ps1 (orbs con los colores de tu paleta).
 # Estilos: glass (esfera de cristal), neon (anillo luminoso), flat (circulo plano),
 #          squircle (cuadrado redondeado), outline (solo contorno), planet (planeta con anillo).
 
 function Get-OrbColor([string]$hex, [double]$amt = 0) {
+    if (-not $hex -or $hex -notmatch '^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$') { $hex = '#7AA2F7' }
     $c = [Windows.Media.ColorConverter]::ConvertFromString($hex)
     if ($amt -ne 0) {
         $f = { param($v) [byte][Math]::Max(0, [Math]::Min(255, $(if ($amt -ge 0) { $v + (255 - $v) * $amt } else { $v * (1 + $amt) }))) }
@@ -192,6 +193,83 @@ function New-OrbImage {
             $dc.DrawGeometry($null, $back, $ring); $dc.Pop()
             Add-OrbLogo $dc $c $c ($S * 0.30) $white $null
         }
+        'win11logo' {
+            $lg = New-Object Windows.Media.LinearGradientBrush $c2, $c1, 45.0
+            $pen = New-Object Windows.Media.Pen (New-OrbBrush ([Windows.Media.Color]::FromArgb(90, 255, 255, 255))), ($S * 0.015)
+            Add-OrbLogo $dc $c $c ($S * 0.72) $lg $pen
+        }
+        'hud-reticle' {
+            $p1 = New-Object Windows.Media.Pen (New-OrbBrush $c1), ($S * 0.045)
+            $p2 = New-Object Windows.Media.Pen (New-OrbBrush $c2), ($S * 0.025)
+            $dc.DrawEllipse((New-OrbBrush ([Windows.Media.Color]::FromArgb(140, 12, 16, 26))), $p1, (New-Object Windows.Point $c, $c), ($c * 0.74), ($c * 0.74))
+            $dc.DrawEllipse($null, $p2, (New-Object Windows.Point $c, $c), ($c * 0.44), ($c * 0.44))
+            $dc.DrawLine($p1, (New-Object Windows.Point $c, ($S * 0.06)), (New-Object Windows.Point $c, ($S * 0.24)))
+            $dc.DrawLine($p1, (New-Object Windows.Point $c, ($S * 0.76)), (New-Object Windows.Point $c, ($S * 0.94)))
+            $dc.DrawLine($p1, (New-Object Windows.Point ($S * 0.06), $c), (New-Object Windows.Point ($S * 0.24), $c))
+            $dc.DrawLine($p1, (New-Object Windows.Point ($S * 0.76), $c), (New-Object Windows.Point ($S * 0.94), $c))
+            $dc.DrawEllipse((New-OrbBrush $c2), $null, (New-Object Windows.Point $c, $c), ($c * 0.16), ($c * 0.16))
+        }
+        'neon-ring' {
+            foreach ($i in 5..1) {
+                $a = [byte](28 * (6 - $i)); $col = [Windows.Media.Color]::FromArgb($a, $c1.R, $c1.G, $c1.B)
+                $dc.DrawEllipse($null, (New-Object Windows.Media.Pen (New-OrbBrush $col), ($S * 0.022 * $i)), (New-Object Windows.Point $c, $c), ($c * 0.76), ($c * 0.76))
+            }
+            $dc.DrawEllipse((New-OrbBrush ([Windows.Media.Color]::FromArgb(180, 14, 16, 24))), (New-Object Windows.Media.Pen (New-OrbBrush $c1), ($S * 0.048)), (New-Object Windows.Point $c, $c), ($c * 0.76), ($c * 0.76))
+            $dc.DrawEllipse($null, (New-Object Windows.Media.Pen (New-OrbBrush $c2), ($S * 0.024)), (New-Object Windows.Point $c, $c), ($c * 0.50), ($c * 0.50))
+            $dc.DrawEllipse((New-OrbBrush $c2), $null, (New-Object Windows.Point $c, $c), ($c * 0.14), ($c * 0.14))
+        }
+        'dot-matrix' {
+            $dc.DrawRoundedRectangle((New-OrbBrush ([Windows.Media.Color]::FromArgb(190, 18, 20, 30))), (New-Object Windows.Media.Pen (New-OrbBrush $c1), ($S * 0.03)), (New-Object Windows.Rect ($S*0.10), ($S*0.10), ($S*0.80), ($S*0.80)), ($S*0.22), ($S*0.22))
+            $stepD = $S * 0.18; $startD = $c - $stepD
+            for ($ry = 0; $ry -lt 3; $ry++) {
+                for ($rx = 0; $rx -lt 3; $rx++) {
+                    $useC2 = (($rx + $ry) % 2 -eq 0)
+                    $dc.DrawEllipse((New-OrbBrush $(if ($useC2) { $c1 } else { $c2 })), $null, (New-Object Windows.Point ($startD + $rx * $stepD), ($startD + $ry * $stepD)), ($S * 0.055), ($S * 0.055))
+                }
+            }
+        }
+        'console-power' {
+            $dc.DrawEllipse((New-OrbBrush ([Windows.Media.Color]::FromArgb(200, 14, 18, 28))), (New-Object Windows.Media.Pen (New-OrbBrush $c1), ($S * 0.045)), (New-Object Windows.Point $c, $c), ($c * 0.80), ($c * 0.80))
+            $arc = New-Object Windows.Media.StreamGeometry; $acx = $arc.Open()
+            $rA = $c * 0.44
+            $acx.BeginFigure((New-Object Windows.Point ($c + $rA * [Math]::Sin(0.55)), ($c - $rA * [Math]::Cos(0.55))), $false, $false)
+            $acx.ArcTo((New-Object Windows.Point ($c - $rA * [Math]::Sin(0.55)), ($c - $rA * [Math]::Cos(0.55))), (New-Object Windows.Size $rA, $rA), 0, $true, 'Clockwise', $true, $false)
+            $acx.Close(); $arc.Freeze()
+            $pArc = New-Object Windows.Media.Pen (New-OrbBrush $c2), ($S * 0.075); $pArc.StartLineCap = 'Round'; $pArc.EndLineCap = 'Round'
+            $dc.DrawGeometry($null, $pArc, $arc)
+            $dc.DrawLine($pArc, (New-Object Windows.Point $c, ($S * 0.22)), (New-Object Windows.Point $c, ($S * 0.48)))
+        }
+        'hex-core' {
+            $mkHex = { param($rad)
+                $g = New-Object Windows.Media.StreamGeometry; $cxH = $g.Open()
+                for ($hi = 0; $hi -lt 6; $hi++) {
+                    $ang = [Math]::PI / 3.0 * $hi - [Math]::PI / 2.0
+                    $pt = New-Object Windows.Point ($c + $rad * [Math]::Cos($ang)), ($c + $rad * [Math]::Sin($ang))
+                    if ($hi -eq 0) { $cxH.BeginFigure($pt, $true, $true) } else { $cxH.LineTo($pt, $true, $false) }
+                }
+                $cxH.Close(); $g.Freeze(); $g
+            }
+            $dc.DrawGeometry((New-OrbBrush ([Windows.Media.Color]::FromArgb(190, 16, 20, 32))), (New-Object Windows.Media.Pen (New-OrbBrush $c1), ($S * 0.055)), (& $mkHex ($c * 0.84)))
+            $dc.DrawGeometry((New-OrbBrush $c2), $null, (& $mkHex ($c * 0.38)))
+        }
+        'double-chevron' {
+            $dc.DrawEllipse((New-OrbBrush ([Windows.Media.Color]::FromArgb(190, 16, 18, 28))), (New-Object Windows.Media.Pen (New-OrbBrush $c1), ($S * 0.04)), (New-Object Windows.Point $c, $c), ($c * 0.82), ($c * 0.82))
+            $pCh1 = New-Object Windows.Media.Pen (New-OrbBrush $c1), ($S * 0.085); $pCh1.StartLineCap = 'Round'; $pCh1.EndLineCap = 'Round'; $pCh1.LineJoin = 'Round'
+            $pCh2 = New-Object Windows.Media.Pen (New-OrbBrush $c2), ($S * 0.085); $pCh2.StartLineCap = 'Round'; $pCh2.EndLineCap = 'Round'; $pCh2.LineJoin = 'Round'
+            $dc.PushTransform((New-Object Windows.Media.ScaleTransform ($S / 128), ($S / 128)))
+            $dc.DrawGeometry($null, $pCh1, [Windows.Media.Geometry]::Parse('M 36,38 L 62,64 L 36,90'))
+            $dc.DrawGeometry($null, $pCh2, [Windows.Media.Geometry]::Parse('M 64,38 L 90,64 L 64,90'))
+            $dc.Pop()
+        }
+        'gradient-prism' {
+            $lg1 = New-Object Windows.Media.LinearGradientBrush $c1, $c2, 45.0
+            $lg2 = New-Object Windows.Media.LinearGradientBrush $c2, (Get-OrbColor $Color1 ($Light - 0.35)), 135.0
+            $dc.PushTransform((New-Object Windows.Media.ScaleTransform ($S / 128), ($S / 128)))
+            $dc.DrawGeometry($lg1, (New-Object Windows.Media.Pen $white, 2.5), [Windows.Media.Geometry]::Parse('M 64,10 L 116,64 L 64,118 L 12,64 Z'))
+            $dc.DrawGeometry($lg2, $null, [Windows.Media.Geometry]::Parse('M 64,10 L 116,64 L 64,64 Z'))
+            $dc.DrawGeometry((New-OrbBrush ([Windows.Media.Color]::FromArgb(80, 255, 255, 255))), $null, [Windows.Media.Geometry]::Parse('M 64,28 L 94,64 L 64,100 L 34,64 Z'))
+            $dc.Pop()
+        }
         default {
             # Estilos gamer y comic (dibujos originales en una caja de 128x128)
             $dc.PushTransform((New-Object Windows.Media.ScaleTransform ($S / 128), ($S / 128)))
@@ -258,13 +336,72 @@ function Save-OrbPng($bitmap, [string]$Path) {
 
 function Save-OrbSet {
     <# Guarda normal, hover (mas claro) y pressed (mas oscuro). Devuelve las tres rutas. #>
-    param([string]$Style, [string]$Color1, [string]$Color2, [string]$Dir, [string]$Name)
+    param([string]$Style, [string]$Color1, [string]$Color2, [string]$Dir, [string]$Name, [int]$Size = 128)
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
     $out = [ordered]@{}
     foreach ($v in @(@('normal', 0), @('hover', 0.22), @('pressed', -0.25))) {
         $file = Join-Path $Dir ("$Name" + $(if ($v[0] -ne 'normal') { "-$($v[0])" } else { '' }) + '.png')
-        Save-OrbPng (New-OrbImage -Style $Style -Color1 $Color1 -Color2 $Color2 -Light $v[1]) $file
+        Save-OrbPng (New-OrbImage -Style $Style -Color1 $Color1 -Color2 $Color2 -Light $v[1] -Size $Size) $file
         $out[$v[0]] = $file
     }
     $out
+}
+
+function Build-ZKVectorOrbsHD {
+    <# Genera la coleccion curada de 16 Orbs vectoriales HD (64x64 + 128x128 PNG transparente)
+       en catalog\previews\orbs\, assets\orbs\hd\ y catalog\static\startbtn.json. #>
+    param([Parameter(Mandatory)][string]$Root)
+    Add-Type -AssemblyName PresentationCore, WindowsBase
+    $prevDir = Join-Path $Root 'catalog\previews\orbs'
+    $hdDir   = Join-Path $Root 'assets\orbs\hd'
+    $jsonOut = Join-Path $Root 'catalog\static\startbtn.json'
+    New-Item -ItemType Directory -Force -Path $prevDir | Out-Null
+    New-Item -ItemType Directory -Force -Path $hdDir   | Out-Null
+
+    $specs = @(
+        # 8 Logos de Windows 11 en colores de paleta
+        @{ Id = 'hd-win11-orange';  Name = 'Windows 11 · Naranja ZK';  Style = 'win11logo'; C1 = '#FF7A18'; C2 = '#FFB347'; Cat = 'Vector HD · Windows 11'; Desc = 'Logo vectorial Windows 11 en Naranja ZK con transparencia alfa HD.' }
+        @{ Id = 'hd-win11-cyan';    Name = 'Windows 11 · Cian Neón';   Style = 'win11logo'; C1 = '#00E5FF'; C2 = '#7DCFFF'; Cat = 'Vector HD · Windows 11'; Desc = 'Logo vectorial Windows 11 en Cian Neón con transparencia alfa HD.' }
+        @{ Id = 'hd-win11-crimson'; Name = 'Windows 11 · Carmesí HUD'; Style = 'win11logo'; C1 = '#E53935'; C2 = '#FF768E'; Cat = 'Vector HD · Windows 11'; Desc = 'Logo vectorial Windows 11 en Carmesí HUD con transparencia alfa HD.' }
+        @{ Id = 'hd-win11-emerald'; Name = 'Windows 11 · Esmeralda';   Style = 'win11logo'; C1 = '#10B981'; C2 = '#6EE7B7'; Cat = 'Vector HD · Windows 11'; Desc = 'Logo vectorial Windows 11 en Esmeralda con transparencia alfa HD.' }
+        @{ Id = 'hd-win11-violet';  Name = 'Windows 11 · Violeta';     Style = 'win11logo'; C1 = '#8B5CF6'; C2 = '#C4B5FD'; Cat = 'Vector HD · Windows 11'; Desc = 'Logo vectorial Windows 11 en Violeta con transparencia alfa HD.' }
+        @{ Id = 'hd-win11-oled';    Name = 'Windows 11 · Blanco OLED'; Style = 'win11logo'; C1 = '#E5E7EB'; C2 = '#FFFFFF'; Cat = 'Vector HD · Windows 11'; Desc = 'Logo vectorial Windows 11 en Blanco OLED puro con transparencia alfa HD.' }
+        @{ Id = 'hd-win11-gold';    Name = 'Windows 11 · Oro';         Style = 'win11logo'; C1 = '#F59E0B'; C2 = '#FDE68A'; Cat = 'Vector HD · Windows 11'; Desc = 'Logo vectorial Windows 11 en Oro metálico con transparencia alfa HD.' }
+        @{ Id = 'hd-win11-pink';    Name = 'Windows 11 · Rosa';        Style = 'win11logo'; C1 = '#EC4899'; C2 = '#F9A8D4'; Cat = 'Vector HD · Windows 11'; Desc = 'Logo vectorial Windows 11 en Rosa neón con transparencia alfa HD.' }
+        # 8 Orbs geométricos de diseño
+        @{ Id = 'hd-hud-reticle';    Name = 'Cyber HUD Reticle';     Style = 'hud-reticle';    C1 = '#00E5FF'; C2 = '#7AA2F7'; Cat = 'Vector HD · Diseño'; Desc = 'Retícula táctica Cyber HUD con núcleo luminoso en PNG transparente.' }
+        @{ Id = 'hd-neon-ring';      Name = 'Neon Ring';             Style = 'neon-ring';      C1 = '#BB9AF7'; C2 = '#7DCFFF'; Cat = 'Vector HD · Diseño'; Desc = 'Anillo neón de precisión con halo suave sobre fondo transparente.' }
+        @{ Id = 'hd-glass-sphere';   Name = 'Glass Sphere Classic';  Style = 'glass';          C1 = '#3B82F6'; C2 = '#93C5FD'; Cat = 'Vector HD · Diseño'; Desc = 'Esfera de cristal clásica con reflejo especular y logo Windows 11.' }
+        @{ Id = 'hd-dot-matrix';     Name = 'Minimal Dot-Matrix';    Style = 'dot-matrix';     C1 = '#7AA2F7'; C2 = '#9ECE6A'; Cat = 'Vector HD · Diseño'; Desc = 'Matriz geométrica minimalista 3x3 de LEDs en contenedor redondeado.' }
+        @{ Id = 'hd-console-power';  Name = 'Console Power';         Style = 'console-power';  C1 = '#0090FF'; C2 = '#7DCFFF'; Cat = 'Vector HD · Diseño'; Desc = 'Emblema de encendido iluminado estilo consola moderna en HD.' }
+        @{ Id = 'hd-hex-core';       Name = 'Hexagon Core';          Style = 'hex-core';       C1 = '#FF7A18'; C2 = '#FFD60A'; Cat = 'Vector HD · Diseño'; Desc = 'Núcleo hexagonal geométrico de doble tono con bordes nítidos.' }
+        @{ Id = 'hd-double-chevron'; Name = 'Double Chevron';        Style = 'double-chevron'; C1 = '#10B981'; C2 = '#00E5FF'; Cat = 'Vector HD · Diseño'; Desc = 'Doble chevrón táctico >> en anillo oscuro transparente.' }
+        @{ Id = 'hd-gradient-prism'; Name = 'Gradient Prism';        Style = 'gradient-prism'; C1 = '#EC4899'; C2 = '#8B5CF6'; Cat = 'Vector HD · Diseño'; Desc = 'Prisma facetado con degradado bicromático en PNG transparente HD.' }
+    )
+
+    $entries = New-Object System.Collections.Generic.List[object]
+    foreach ($sp in $specs) {
+        $p128 = Join-Path $prevDir "$($sp.Id).png"
+        $p64  = Join-Path $prevDir "$($sp.Id)-64.png"
+        Save-OrbPng (New-OrbImage -Style $sp.Style -Color1 $sp.C1 -Color2 $sp.C2 -Light 0 -Size 128) $p128
+        Save-OrbPng (New-OrbImage -Style $sp.Style -Color1 $sp.C1 -Color2 $sp.C2 -Light 0 -Size 64)  $p64
+        [void](Save-OrbSet -Style $sp.Style -Color1 $sp.C1 -Color2 $sp.C2 -Dir $hdDir -Name $sp.Id -Size 64)
+        $entries.Add([ordered]@{
+            id          = $sp.Id
+            name        = $sp.Name
+            description = $sp.Desc
+            category    = $sp.Cat
+            preview     = "previews/orbs/$($sp.Id).png"
+            apply       = [ordered]@{
+                type    = 'orb'
+                files   = @(
+                    "assets/orbs/hd/$($sp.Id).png",
+                    "assets/orbs/hd/$($sp.Id)-hover.png",
+                    "assets/orbs/hd/$($sp.Id)-pressed.png"
+                )
+            }
+        })
+    }
+    [IO.File]::WriteAllText($jsonOut, (ConvertTo-Json -InputObject $entries.ToArray() -Depth 8), (New-Object Text.UTF8Encoding($false)))
+    $entries.Count
 }

@@ -1,4 +1,4 @@
-# Windhawk.psm1 - instalar Windhawk y gestionar sus mods de forma automatica y oculta.
+﻿# Windhawk.psm1 - instalar Windhawk y gestionar sus mods de forma automatica y oculta.
 # Se usa Windhawk 2.x porque incluye windhawk-cli.exe: los mods se instalan, configuran,
 # respaldan y deshacen por script, sin abrir la ventana de Windhawk.
 
@@ -92,6 +92,10 @@ function Set-WindhawkMod {
         Write-Step "Instalando mod $Id..."
         Invoke-WindhawkCli -Arguments @('mod', 'install', $Id, '--quiet') | Out-Null
         $added = $true
+    } elseif ($Id -in 'windows-11-taskbar-styler','windows-11-start-menu-styler','windows-11-notification-center-styler','windows-11-file-explorer-styler','windows-11-settings-styler','taskbar-clock-customization') {
+        # Actualiza el mod si hay version mas nueva (para que reconozca los temas oficiales recientes como Pills, Raycast, One UI 8.5, etc.)
+        $up = Invoke-WindhawkCli -Arguments @('mod', 'update', $Id, '--quiet') -AllowFailure
+        if ($up.ExitCode -eq 0 -and $up.Output -match 'updated|installed') { Write-Step "Mod $Id actualizado a la ultima version" -Level Ok }
     }
     if ($pairs) { Write-WindhawkModSettings -Id $Id -Settings $Settings }
     Invoke-WindhawkCli -Arguments @('mod', 'enable', $Id, '--quiet') -AllowFailure | Out-Null

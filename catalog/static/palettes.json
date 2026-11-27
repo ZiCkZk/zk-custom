@@ -898,5 +898,257 @@
                                                }
                                   }
                   }
+    },
+    {
+        "id":  "valorant-phoenix",
+        "name":  "Valorant Phoenix",
+        "description":  "Carbón táctico, rojo Valorant y destellos fuego ámbar (estilo DeskAnime).",
+        "apply":  {
+                      "type":  "palette",
+                      "mode":  "dark",
+                      "palette":  {
+                                      "base":  "#0F141A",
+                                      "surface":  "#1B222C",
+                                      "primary":  "#FF4655",
+                                      "secondary":  "#FFB800",
+                                      "highlight":  "#FF7A59",
+                                      "text":  "#ECE8E1",
+                                      "muted":  "#76808F",
+                                      "ansi":  {
+                                                   "black":  "#0F141A",
+                                                   "red":  "#FF4655",
+                                                   "green":  "#2EE59D",
+                                                   "yellow":  "#FFB800",
+                                                   "blue":  "#4CC9F0",
+                                                   "purple":  "#BD5FFF",
+                                                   "cyan":  "#56CFE1",
+                                                   "white":  "#ECE8E1",
+                                                   "brightBlack":  "#76808F",
+                                                   "brightRed":  "#FF5C69",
+                                                   "brightGreen":  "#52F2B4",
+                                                   "brightYellow":  "#FFD166",
+                                                   "brightBlue":  "#72EFDD",
+                                                   "brightPurple":  "#D28CFF",
+                                                   "brightCyan":  "#80FFDB",
+                                                   "brightWhite":  "#FFFFFF"
+                                               }
+                                  }
+                  }
+    },
+    {
+        "id":  "anime-sakura-night",
+        "name":  "Anime Sakura Night",
+        "description":  "Índigo nocturno con rosa cerezo, lavanda y cian suave para setups anime.",
+        "apply":  {
+                      "type":  "palette",
+                      "mode":  "dark",
+                      "palette":  {
+                                      "base":  "#12101E",
+                                      "surface":  "#201B33",
+                                      "primary":  "#FF5C8D",
+                                      "secondary":  "#C77DFF",
+                                      "highlight":  "#64DFDF",
+                                      "text":  "#F4ECF7",
+                                      "muted":  "#7F739C",
+                                      "ansi":  {
+                                                   "black":  "#12101E",
+                                                   "red":  "#FF5C8D",
+                                                   "green":  "#72EFDD",
+                                                   "yellow":  "#FFD166",
+                                                   "blue":  "#74C0FC",
+                                                   "purple":  "#C77DFF",
+                                                   "cyan":  "#64DFDF",
+                                                   "white":  "#F4ECF7",
+                                                   "brightBlack":  "#7F739C",
+                                                   "brightRed":  "#FF85A1",
+                                                   "brightGreen":  "#80FFDB",
+                                                   "brightYellow":  "#FFE08A",
+                                                   "brightBlue":  "#A5D8FF",
+                                                   "brightPurple":  "#E0AAFF",
+                                                   "brightCyan":  "#9BF6FF",
+                                                   "brightWhite":  "#FFFFFF"
+                                               }
+                                  }
+                  }
+    },
+    {
+        "id":  "oled-crimson",
+        "name":  "OLED Carmesí",
+        "description":  "Negro puro para pantallas OLED con acentos carmesí de alto contraste.",
+        "apply":  {
+                      "type":  "palette",
+                      "mode":  "dark",
+                      "palette":  {
+                                      "base":  "#050507",
+                                      "surface":  "#121218",
+                                      "primary":  "#FF2A4B",
+                                      "secondary":  "#FF6B6B",
+                                      "highlight":  "#FFB4A2",
+                                      "text":  "#F3F4F6",
+                                      "muted":  "#6B7280",
+                                      "ansi":  {
+                                                   "black":  "#050507",
+                                                   "red":  "#FF2A4B",
+                                                   "green":  "#34D399",
+                                                   "yellow":  "#FBBF24",
+                                                   "blue":  "#60A5FA",
+                                                   "purple":  "#F472B6",
+                                                   "cyan":  "#22D3EE",
+                                                   "white":  "#F3F4F6",
+                                                   "brightBlack":  "#6B7280",
+                                                   "brightRed":  "#FF4D6D",
+                                                   "brightGreen":  "#6EE7B7",
+                                                   "brightYellow":  "#FDE68A",
+                                                   "brightBlue":  "#93C5FD",
+                                                   "brightPurple":  "#F9A8D4",
+                                                   "brightCyan":  "#67E8F9",
+                                                   "brightWhite":  "#FFFFFF"
+                                               }
+                                  }
+                  }
+    },
+    {
+        "id":  "cyber-violet",
+        "name":  "Cyber Violeta",
+        "description":  "Obsidiana oscura con violeta neón y cian eléctrico futurista.",
+        "apply":  {
+                      "type":  "palette",
+                      "mode":  "dark",
+                      "palette":  {
+                                      "base":  "#0D0916",
+                                      "surface":  "#1B142B",
+                                      "primary":  "#A855F7",
+                                      "secondary":  "#22D3EE",
+                                      "highlight":  "#F472B6",
+                                      "text":  "#EDE9FE",
+                                      "muted":  "#7C6F99",
+                                      "ansi":  {
+                                                   "black":  "#0D0916",
+                                                   "red":  "#FB7185",
+                                                   "green":  "#34D399",
+                                                   "yellow":  "#FACC15",
+                                                   "blue":  "#38BDF8",
+                                                   "purple":  "#A855F7",
+                                                   "cyan":  "#22D3EE",
+                                                   "white":  "#EDE9FE",
+                                                   "brightBlack":  "#7C6F99",
+                                                   "brightRed":  "#FDA4AF",
+                                                   "brightGreen":  "#6EE7B7",
+                                                   "brightYellow":  "#FEF08A",
+                                                   "brightBlue":  "#7DD3FC",
+                                                   "brightPurple":  "#C084FC",
+                                                   "brightCyan":  "#67E8F9",
+                                                   "brightWhite":  "#FFFFFF"
+                                               }
+                                  }
+                  }
+    },
+    {
+        "id":  "emerald-tactical",
+        "name":  "Esmeralda Táctico",
+        "description":  "Pizarra oscura con verde esmeralda y lima neón estilo HUD militar.",
+        "apply":  {
+                      "type":  "palette",
+                      "mode":  "dark",
+                      "palette":  {
+                                      "base":  "#0C1412",
+                                      "surface":  "#162420",
+                                      "primary":  "#10B981",
+                                      "secondary":  "#84CC16",
+                                      "highlight":  "#2DD4BF",
+                                      "text":  "#ECFDF5",
+                                      "muted":  "#64857A",
+                                      "ansi":  {
+                                                   "black":  "#0C1412",
+                                                   "red":  "#F87171",
+                                                   "green":  "#10B981",
+                                                   "yellow":  "#FACC15",
+                                                   "blue":  "#38BDF8",
+                                                   "purple":  "#A78BFA",
+                                                   "cyan":  "#2DD4BF",
+                                                   "white":  "#ECFDF5",
+                                                   "brightBlack":  "#64857A",
+                                                   "brightRed":  "#FCA5A5",
+                                                   "brightGreen":  "#34D399",
+                                                   "brightYellow":  "#BEF264",
+                                                   "brightBlue":  "#7DD3FC",
+                                                   "brightPurple":  "#C4B5FD",
+                                                   "brightCyan":  "#5EEAD4",
+                                                   "brightWhite":  "#FFFFFF"
+                                               }
+                                  }
+                  }
+    },
+    {
+        "id":  "gold-imperial",
+        "name":  "Oro Imperial",
+        "description":  "Negro grafito con acento oro brillante y bronce cálido.",
+        "apply":  {
+                      "type":  "palette",
+                      "mode":  "dark",
+                      "palette":  {
+                                      "base":  "#101012",
+                                      "surface":  "#1C1C21",
+                                      "primary":  "#F5C542",
+                                      "secondary":  "#D97706",
+                                      "highlight":  "#FDE68A",
+                                      "text":  "#F8F5EE",
+                                      "muted":  "#8B8578",
+                                      "ansi":  {
+                                                   "black":  "#101012",
+                                                   "red":  "#EF4444",
+                                                   "green":  "#22C55E",
+                                                   "yellow":  "#F5C542",
+                                                   "blue":  "#60A5FA",
+                                                   "purple":  "#C084FC",
+                                                   "cyan":  "#2DD4BF",
+                                                   "white":  "#F8F5EE",
+                                                   "brightBlack":  "#8B8578",
+                                                   "brightRed":  "#F87171",
+                                                   "brightGreen":  "#4ADE80",
+                                                   "brightYellow":  "#FDE68A",
+                                                   "brightBlue":  "#93C5FD",
+                                                   "brightPurple":  "#D8B4FE",
+                                                   "brightCyan":  "#5EEAD4",
+                                                   "brightWhite":  "#FFFFFF"
+                                               }
+                                  }
+                  }
+    },
+    {
+        "id":  "anime-pastel-light",
+        "name":  "Anime Pastel (claro)",
+        "description":  "Modo claro: lavanda crema con rosa coral y celeste vibrante.",
+        "apply":  {
+                      "type":  "palette",
+                      "mode":  "light",
+                      "palette":  {
+                                      "base":  "#F7F4FA",
+                                      "surface":  "#ECE5F4",
+                                      "primary":  "#EC4899",
+                                      "secondary":  "#38BDF8",
+                                      "highlight":  "#A855F7",
+                                      "text":  "#231B30",
+                                      "muted":  "#7C6F8C",
+                                      "ansi":  {
+                                                   "black":  "#231B30",
+                                                   "red":  "#E11D48",
+                                                   "green":  "#059669",
+                                                   "yellow":  "#D97706",
+                                                   "blue":  "#0284C7",
+                                                   "purple":  "#9333EA",
+                                                   "cyan":  "#0891B2",
+                                                   "white":  "#F7F4FA",
+                                                   "brightBlack":  "#7C6F8C",
+                                                   "brightRed":  "#EC4899",
+                                                   "brightGreen":  "#10B981",
+                                                   "brightYellow":  "#F59E0B",
+                                                   "brightBlue":  "#38BDF8",
+                                                   "brightPurple":  "#A855F7",
+                                                   "brightCyan":  "#06B6D4",
+                                                   "brightWhite":  "#1E162B"
+                                               }
+                                  }
+                  }
     }
 ]

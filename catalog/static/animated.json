@@ -13,6 +13,12 @@
     "apply": { "type": "animated", "style": "waves" } },
   { "id": "starfield", "name": "Viaje estelar", "description": "Estrellas que vienen hacia ti, como viajar por el espacio.", "mock": { "kind": "anim", "style": "starfield" },
     "apply": { "type": "animated", "style": "starfield" } },
+  { "id": "cyber-hud-reticle", "name": "★ Cyber HUD Reticle (Interactivo)", "description": "Retícula táctica HUD con reloj digital en vivo y paralaje que sigue al cursor con tu paleta.", "mock": { "kind": "anim", "style": "cyber-hud-reticle" },
+    "apply": { "type": "animated", "style": "cyber-hud-reticle" } },
+  { "id": "anime-aura-pulse", "name": "★ Anime Aura Pulse (Interactivo)", "description": "Ondas de energía y partículas ascendentes estilo transformación anime adaptadas a tu paleta.", "mock": { "kind": "anim", "style": "anime-aura-pulse" },
+    "apply": { "type": "animated", "style": "anime-aura-pulse" } },
+  { "id": "console-flow-waves", "name": "★ Console Flow Waves (PS5 / XMB)", "description": "Ondas fluidas suaves estilo PS5 / XMB que reaccionan al movimiento del ratón.", "mock": { "kind": "anim", "style": "console-flow-waves" },
+    "apply": { "type": "animated", "style": "console-flow-waves" } },
   { "id": "video", "name": "Mi vídeo o GIF", "description": "Usa un vídeo (MP4, WEBM) o un GIF de tu equipo como fondo animado. Elígelo en Ajustes.", "mock": { "kind": "anim", "style": "video" },
     "apply": { "type": "animated", "style": "video" } }
 ]

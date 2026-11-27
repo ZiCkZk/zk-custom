@@ -1,4 +1,4 @@
-# Core.psm1 - utilidades compartidas por todos los modulos de ZK-Custom
+﻿# Core.psm1 - utilidades compartidas por todos los modulos de ZK-Custom
 
 $script:Ctx = @{ Root = $null; BackupDir = $null; CacheDir = $null; DryRun = $false }
 $script:BackedUp = New-Object System.Collections.Generic.HashSet[string]
@@ -368,6 +368,226 @@ function Restart-Explorer {
         Set-ItemProperty $key -Name AutoRestartShell -Value $restore -Type DWord -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 300
         if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+    }
+}
+
+# ---------- Auditoria y validacion estricta del catalogo ----------
+
+$script:ZKValidBuiltInCache = @{}
+
+function Get-ZKBuiltInThemeSet {
+    param([string]$Root, [string]$SectionKey)
+    $cacheKey = "$Root|$SectionKey"
+    if ($script:ZKValidBuiltInCache.ContainsKey($cacheKey)) { return $script:ZKValidBuiltInCache[$cacheKey] }
+    $fileMap = @{
+        taskbar       = 'catalog\generated\taskbar.json'
+        startmenu     = 'catalog\generated\startmenu.json'
+        notifications = 'catalog\generated\notifications.json'
+        explorer      = 'catalog\generated\explorer.json'
+        settingsapp   = 'catalog\generated\settings.json'
+    }
+    $set = New-Object System.Collections.Generic.HashSet[string]([StringComparer]::OrdinalIgnoreCase)
+    if ($Root -and $fileMap.ContainsKey($SectionKey)) {
+        $fp = Join-Path $Root $fileMap[$SectionKey]
+        if (Test-Path $fp) {
+            try {
+                $raw = Get-Content $fp -Raw -Encoding UTF8 | ConvertFrom-Json
+                $arr = if ($raw -is [Array]) { $raw } elseif ($raw) { @($raw) } else { @() }
+                foreach ($x in $arr) {
+                    if ($x -and $x.id -and $x.id -ne 'none') { [void]$set.Add([string]$x.id) }
+                }
+            } catch { }
+        }
+    }
+    $script:ZKValidBuiltInCache[$cacheKey] = $set
+    $set
+}
+
+function Test-ZKCatalogItemValid {
+    <# Validador estricto de esquema, pertenencia de seccion y aplicabilidad real ("Si no aplica, no se muestra"). #>
+    param(
+        [Parameter(Mandatory)]$Item,
+        [Parameter(Mandatory)][string]$SectionKey,
+        [string]$Root = '',
+        [switch]$ReturnReason
+    )
+    $fail = { param([string]$msg) if ($ReturnReason) { return [pscustomobject]@{ Valid = $false; Reason = $msg } } else { return $false } }
+    $ok   = { if ($ReturnReason) { return [pscustomobject]@{ Valid = $true; Reason = '' } } else { return $true } }
+
+    if (-not $Item) { return (& $fail 'Elemento nulo') }
+    $getP = { param($o, [string]$k)
+        if ($null -eq $o) { return $null }
+        if ($o -is [Collections.IDictionary]) { if ($o.Contains($k)) { return $o[$k] } else { return $null } }
+        $p = $o.PSObject.Properties[$k]; if ($p) { return $p.Value } else { return $null }
+    }
+    $id   = [string](& $getP $Item 'id')
+    $name = [string](& $getP $Item 'name')
+    if (-not $id -or -not $name) { return (& $fail 'Falta id o name') }
+
+    if ($SectionKey -eq 'themes') {
+        $sel = & $getP $Item 'selections'
+        if (-not $sel) { return (& $fail 'Tema sin bloque selections') }
+        $cnt = if ($sel -is [Collections.IDictionary]) { $sel.Count } else { @($sel.PSObject.Properties).Count }
+        if ($cnt -lt 1) { return (& $fail 'Tema con selections vacio') }
+        return (& $ok)
+    }
+
+    $apply = & $getP $Item 'apply'
+    if (-not $apply) { return (& $fail 'Falta bloque apply') }
+    $atype = [string](& $getP $apply 'type')
+    if (-not $atype -or $atype -eq 'github-ref') { return (& $fail "Tipo apply no ejecutable: '$atype'") }
+
+    $mod = [string](& $getP $apply 'mod')
+    $settings = & $getP $apply 'settings'
+    $sKeys = @()
+    if ($settings) {
+        $sKeys = if ($settings -is [Collections.IDictionary]) { @($settings.Keys) } else { @($settings.PSObject.Properties | ForEach-Object { $_.Name }) }
+    }
+
+    $expectedStyler = @{
+        taskbar       = @{ Mod = 'windows-11-taskbar-styler';             TargetRx = 'Taskbar\.|SystemTray\.|Rectangle#BackgroundFill|Rectangle#BackgroundStroke|Grid#RootGrid|TaskListButton|ExperienceToggleButton|TaskbarFrame' }
+        startmenu     = @{ Mod = 'windows-11-start-menu-styler';          TargetRx = 'StartMenu\.|Border#AcrylicBorder|Grid#AcrylicOverlay|StartDocked|NavigationPane|AllApps|SearchBox|TopLevelSuggestions' }
+        notifications = @{ Mod = 'windows-11-notification-center-styler'; TargetRx = 'NotificationCenter|CalendarCenter|ActionCenter|PageContent|QuickActions|ControlCenter' }
+        explorer      = @{ Mod = 'windows-11-file-explorer-styler';       TargetRx = 'NavigationBar|CommandBar|FileExplorer|TabView|ShellTab|ItemsView|TitleBar|MainWindow|RootGrid|DetailsPane|AddressBand|CaptionButton|CloseButton|MinimizeButton|MaximizeButton' }
+        settingsapp   = @{ Mod = 'windows-11-settings-styler';            TargetRx = 'SplitView|RootSplitView|ContentRoot|ContentGrid|Settings' }
+    }
+
+    if ($expectedStyler.ContainsKey($SectionKey)) {
+        $exp = $expectedStyler[$SectionKey]
+        if ($atype -eq 'windhawk-remove') {
+            if ($mod -ne $exp.Mod) { return (& $fail "Mod incorrecto '$mod' para $SectionKey") }
+            return (& $ok)
+        }
+        if ($atype -notin 'windhawk','windhawk-hud') { return (& $fail "Tipo '$atype' invalido para $SectionKey") }
+        if ($mod -ne $exp.Mod) { return (& $fail "Cruce de seccion: mod '$mod' no pertenece a $SectionKey") }
+        if (-not $settings -or $sKeys.Count -eq 0) { return (& $fail 'Sin settings de Windhawk') }
+
+        $themeVal = [string](& $getP $settings 'theme')
+        $csTargets = @($sKeys | Where-Object { $_ -match '^controlStyles\[\d+\]\.target$' } | ForEach-Object { [string](& $getP $settings $_) } | Where-Object { $_ })
+        $csStyles  = @($sKeys | Where-Object { $_ -match '^controlStyles\[\d+\]\.styles\[\d+\]$' } | ForEach-Object { [string](& $getP $settings $_) } | Where-Object { $_ })
+
+        if ($themeVal) {
+            if ($Root) {
+                $builtIn = Get-ZKBuiltInThemeSet -Root $Root -SectionKey $SectionKey
+                if ($builtIn.Count -gt 0 -and -not $builtIn.Contains($themeVal)) {
+                    return (& $fail "Tema '$themeVal' no existe compilado en $($exp.Mod) y no trae controlStyles XAML propios")
+                }
+            }
+            return (& $ok)
+        }
+        # Sin theme integrado: debe traer controlStyles XAML validos que apunten a selectores REALES de esta seccion
+        if ($csTargets.Count -eq 0 -or $csStyles.Count -eq 0) {
+            return (& $fail "Sin theme valido ni controlStyles XAML ejecutables en $SectionKey")
+        }
+        $matchedTarget = @($csTargets | Where-Object { $_ -match $exp.TargetRx }).Count
+        if ($matchedTarget -eq 0) {
+            return (& $fail "Selectores XAML ($($csTargets[0])) no pertenecen a la seccion $SectionKey")
+        }
+        return (& $ok)
+    }
+
+    switch ($SectionKey) {
+        'palette' {
+            if ($atype -ne 'palette') { return (& $fail "Tipo '$atype' invalido para palette") }
+            $pl = & $getP $apply 'palette'
+            foreach ($rk in 'base','surface','primary','secondary','highlight','text') {
+                if (-not (& $getP $pl $rk)) { return (& $fail "Paleta incompleta (falta $rk)") }
+            }
+            return (& $ok)
+        }
+        'wallpaper' {
+            if ($atype -eq 'wallpaper-local') { return (& $ok) }
+            if ($atype -ne 'wallpaper') { return (& $fail "Tipo '$atype' invalido para wallpaper") }
+            $u = [string](& $getP $apply 'url')
+            if ($u -notmatch '^https?://') { return (& $fail 'Wallpaper sin URL valida') }
+            return (& $ok)
+        }
+        'startbtn' {
+            if ($atype -in 'windhawk','windhawk-remove') {
+                if ($mod -ne 'taskbar-start-button-colorizer') { return (& $fail "Mod '$mod' invalido para startbtn") }
+                return (& $ok)
+            }
+            if ($atype -eq 'orb') { return (& $ok) }
+            if ($atype -eq 'orb-da') {
+                $u = [string](& $getP $apply 'url')
+                if ($u -notmatch '^https?://') { return (& $fail 'Orb DeviantArt sin URL valida') }
+                return (& $ok)
+            }
+            return (& $fail "Tipo '$atype' invalido para startbtn")
+        }
+        'clock' {
+            if ($atype -eq 'windhawk-remove' -and $mod -eq 'taskbar-clock-customization') { return (& $ok) }
+            if ($atype -ne 'windhawk' -or $mod -ne 'taskbar-clock-customization') { return (& $fail "Mod '$mod' invalido para clock") }
+            if (-not (& $getP $settings 'TopLine') -and -not (& $getP $settings 'TimeFormat')) { return (& $fail 'Reloj sin TopLine ni TimeFormat') }
+            return (& $ok)
+        }
+        'lockclock' {
+            if ($atype -eq 'windhawk-remove' -and $mod -eq 'lock-screen-clock-styler') { return (& $ok) }
+            if ($atype -ne 'windhawk' -or $mod -ne 'lock-screen-clock-styler') { return (& $fail "Mod '$mod' invalido para lockclock") }
+            if (-not (& $getP $settings 'clockStyle')) { return (& $fail 'LockClock sin clockStyle') }
+            return (& $ok)
+        }
+        'effects' {
+            if ($atype -eq 'windhawk-remove' -and $mod -eq 'translucent-windows') { return (& $ok) }
+            if ($atype -ne 'windhawk' -or $mod -ne 'translucent-windows') { return (& $fail "Mod '$mod' invalido para effects") }
+            if (-not (& $getP $settings 'BackgroundEffects.type')) { return (& $fail 'Effect sin BackgroundEffects.type') }
+            return (& $ok)
+        }
+        'corners' {
+            if ($atype -in 'windhawk','windhawk-remove' -and $mod -eq 'custom-corner-radius') { return (& $ok) }
+            return (& $fail "Mod '$mod' invalido para corners")
+        }
+        'borders' {
+            if ($atype -eq 'windhawk-multi') { return (& $ok) }
+            if ($atype -in 'windhawk','windhawk-remove' -and $mod -in 'win11-accent-border','invisible-borders') { return (& $ok) }
+            return (& $fail "Mod '$mod' invalido para borders")
+        }
+        'menus' {
+            if ($atype -in 'windhawk','windhawk-remove' -and $mod -eq 'explorer-translucent-menus') { return (& $ok) }
+            return (& $fail "Mod '$mod' invalido para menus")
+        }
+        'tbsize' {
+            if ($atype -in 'windhawk','windhawk-remove' -and $mod -eq 'taskbar-icon-size') { return (& $ok) }
+            return (& $fail "Mod '$mod' invalido para tbsize")
+        }
+        'trail' {
+            if ($atype -in 'windhawk','windhawk-remove' -and $mod -eq 'cursor-trail') { return (& $ok) }
+            return (& $fail "Mod '$mod' invalido para trail")
+        }
+        'selection' {
+            if ($atype -in 'windhawk','windhawk-remove' -and $mod -eq 'rounded-selection-rectangle') { return (& $ok) }
+            return (& $fail "Mod '$mod' invalido para selection")
+        }
+        'icons' {
+            if ($atype -eq 'windhawk-remove' -and $mod -eq 'icon-resource-redirect') { return (& $ok) }
+            if ($atype -eq 'windhawk' -and $mod -eq 'icon-resource-redirect' -and (& $getP $settings 'iconTheme')) { return (& $ok) }
+            return (& $fail "Icono invalido (mod='$mod')")
+        }
+        'cursors' {
+            if ($atype -eq 'cursor-none') { return (& $ok) }
+            if ($atype -eq 'cursor-pack') {
+                $srcC = [string](& $getP $apply 'source')
+                if ($srcC -eq 'url' -and ([string](& $getP $apply 'url') -match '^https?://')) { return (& $ok) }
+                if ($srcC -eq 'github' -and (& $getP $apply 'repo') -and (& $getP $apply 'asset')) { return (& $ok) }
+                return (& $fail 'cursor-pack incompleto')
+            }
+            if ($atype -in 'windhawk','windhawk-remove' -and $mod -eq 'mouse-cursor-themes') { return (& $ok) }
+            return (& $fail "Cursor invalido (type='$atype', mod='$mod')")
+        }
+        'fonts' {
+            if ($atype -eq 'font-none') { return (& $ok) }
+            if ($atype -eq 'font' -and (& $getP $apply 'family')) {
+                $srcF = [string](& $getP $apply 'source')
+                if ($srcF -eq 'url' -and ([string](& $getP $apply 'url') -match '^https?://')) { return (& $ok) }
+                if ($srcF -eq 'github' -and (& $getP $apply 'repo') -and (& $getP $apply 'asset')) { return (& $ok) }
+            }
+            return (& $fail "Fuente invalida (type='$atype')")
+        }
+        'battery'  { if ($atype -eq 'battery')  { return (& $ok) } else { return (& $fail "Tipo '$atype' invalido para battery") } }
+        'animated' { if ($atype -eq 'animated') { return (& $ok) } else { return (& $fail "Tipo '$atype' invalido para animated") } }
+        'daynight' { if ($atype -eq 'daynight') { return (& $ok) } else { return (& $fail "Tipo '$atype' invalido para daynight") } }
+        'sounds'   { if ($atype -eq 'sounds')   { return (& $ok) } else { return (& $fail "Tipo '$atype' invalido para sounds") } }
+        default    { return (& $ok) }
     }
 }
 

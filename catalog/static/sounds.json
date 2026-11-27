@@ -1,0 +1,17 @@
+[
+  { "id": "none", "name": "Sonidos de Windows", "description": "Mantiene el esquema de sonidos actual de Windows.",
+    "mock": { "kind": "sound", "scheme": "none", "label": "Windows 11", "bars": [0.35, 0.55, 0.75, 0.50, 0.65, 0.40, 0.55, 0.30] },
+    "apply": { "type": "sounds", "scheme": "none" } },
+  { "id": "cyber-hud", "name": "Cyber HUD", "description": "Sonidos tácticos secos y futuristas en notificaciones y alertas (100% reversible).",
+    "mock": { "kind": "sound", "scheme": "cyber-hud", "label": "CYBER HUD", "color": "#00E5FF", "bars": [0.25, 0.90, 0.45, 0.95, 0.60, 0.85, 0.35, 0.70] },
+    "apply": { "type": "sounds", "scheme": "cyber-hud" } },
+  { "id": "console", "name": "Consola (PS5 / Switch)", "description": "Tonos suaves de navegación y notificaciones estilo consola moderna.",
+    "mock": { "kind": "sound", "scheme": "console", "label": "CONSOLA", "color": "#7AA2F7", "bars": [0.40, 0.65, 0.80, 0.90, 0.75, 0.60, 0.50, 0.35] },
+    "apply": { "type": "sounds", "scheme": "console" } },
+  { "id": "minimal", "name": "Minimalista Silencioso", "description": "Silencia clics y avisos molestos dejando solo alertas críticas y conexión USB.",
+    "mock": { "kind": "sound", "scheme": "minimal", "label": "MINIMAL", "color": "#9ECE6A", "bars": [0.15, 0.22, 0.38, 0.20, 0.15, 0.25, 0.18, 0.12] },
+    "apply": { "type": "sounds", "scheme": "minimal" } },
+  { "id": "retro", "name": "Retro Clásico", "description": "Esquema nostálgico con sonidos clásicos de Windows (Chimes, Ding, Chord, Tada).",
+    "mock": { "kind": "sound", "scheme": "retro", "label": "RETRO 98/XP", "color": "#E0AF68", "bars": [0.55, 0.85, 0.40, 0.75, 0.95, 0.50, 0.80, 0.60] },
+    "apply": { "type": "sounds", "scheme": "retro" } }
+]

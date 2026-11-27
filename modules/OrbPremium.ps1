@@ -1,4 +1,4 @@
-# OrbPremium.ps1 - orbs "premium" (rediseno): esfera 3D con reflejo, borde luminoso,
+﻿# OrbPremium.ps1 - orbs "premium" (rediseno): esfera 3D con reflejo, borde luminoso,
 # halo, sombra y un icono blanco. Dibujos originales en una caja de 256x256.
 # Necesita OrbArt.ps1 cargado antes (Get-OrbColor, New-OrbBrush, Add-OrbLogo).
 
@@ -103,80 +103,179 @@ function Add-PremiumGlyph($dc, [string]$Glyph, $c1, $c2, [switch]$Shadow) {
 }
 
 function New-PremiumOrb {
-    param([string]$Glyph, [string]$Color1, [string]$Color2, [double]$Light = 0, [int]$Size = 256)
+    param([string]$Glyph, [string]$Color1, [string]$Color2, [double]$Light = 0, [int]$Size = 256, [string]$Shape = 'sphere')
     $c1 = Get-OrbColor $Color1 $Light; $c2 = Get-OrbColor $Color2 $Light
     $dark = Get-OrbColor $Color1 ($Light - 0.62)
     $dv = New-Object Windows.Media.DrawingVisual; $dc = $dv.RenderOpen()
     $dc.PushTransform((New-Object Windows.Media.ScaleTransform ($Size / 256), ($Size / 256)))
-    # Halo de color y sombra
-    $halo = New-Object Windows.Media.RadialGradientBrush ([Windows.Media.Color]::FromArgb(120, $c1.R, $c1.G, $c1.B)), ([Windows.Media.Color]::FromArgb(0, $c1.R, $c1.G, $c1.B))
-    $dc.DrawEllipse($halo, $null, (New-Object Windows.Point 128, 128), 127, 127)
-    $dc.DrawEllipse((New-OrbBrush ([Windows.Media.Color]::FromArgb(90, 0, 0, 0))), $null, (New-Object Windows.Point 128, 138), 101, 101)
-    # Esfera
-    $sp = New-Object Windows.Media.RadialGradientBrush
-    $sp.GradientOrigin = New-Object Windows.Point 0.36, 0.28; $sp.Center = New-Object Windows.Point 0.45, 0.42; $sp.RadiusX = 0.7; $sp.RadiusY = 0.7
-    $sp.GradientStops.Add((New-Object Windows.Media.GradientStop $c2, 0.0))
-    $sp.GradientStops.Add((New-Object Windows.Media.GradientStop $c1, 0.5))
-    $sp.GradientStops.Add((New-Object Windows.Media.GradientStop $dark, 1.0))
-    $rim = New-Object Windows.Media.Pen (New-Object Windows.Media.LinearGradientBrush (Get-OrbColor $Color2 ($Light + 0.35)), $dark, 90.0), 4
-    $dc.DrawEllipse($sp, $rim, (New-Object Windows.Point 128, 128), 100, 100)
-    # Luz de rebote abajo
-    $bounce = New-Object Windows.Media.RadialGradientBrush ([Windows.Media.Color]::FromArgb(130, $c2.R, $c2.G, $c2.B)), ([Windows.Media.Color]::FromArgb(0, $c2.R, $c2.G, $c2.B))
-    $dc.DrawEllipse($bounce, $null, (New-Object Windows.Point 128, 198), 70, 24)
+    $P = { param($d) [Windows.Media.Geometry]::Parse($d) }
+    $halo = New-Object Windows.Media.RadialGradientBrush ([Windows.Media.Color]::FromArgb(115, $c1.R, $c1.G, $c1.B)), ([Windows.Media.Color]::FromArgb(0, $c1.R, $c1.G, $c1.B))
+    $dc.DrawEllipse($halo, $null, (New-Object Windows.Point 128, 128), 126, 126)
+
+    switch ($Shape) {
+        'hex' {
+            # Hexagono tactico oscuro con borde neon brillante (Valorant / Cyberpunk)
+            $hexG = & $P 'M 128,22 L 220,75 L 220,181 L 128,234 L 36,181 L 36,75 Z'
+            $bgH = New-Object Windows.Media.LinearGradientBrush ([Windows.Media.Color]::FromRgb(22, 24, 34)), ([Windows.Media.Color]::FromRgb(10, 12, 18)), 90.0
+            $penH = New-Object Windows.Media.Pen (New-Object Windows.Media.LinearGradientBrush $c2, $c1, 45.0), 10
+            $dc.DrawGeometry($bgH, $penH, $hexG)
+            $innerH = & $P 'M 128,38 L 206,83 L 206,173 L 128,218 L 50,173 L 50,83 Z'
+            $dc.DrawGeometry($null, (New-Object Windows.Media.Pen (New-OrbBrush ([Windows.Media.Color]::FromArgb(75, $c2.R, $c2.G, $c2.B))), 2), $innerH)
+        }
+        'diamond' {
+            # Rombo angular HUD Gaming
+            $diaG = & $P 'M 128,18 L 238,128 L 128,238 L 18,128 Z'
+            $bgD = New-Object Windows.Media.LinearGradientBrush ([Windows.Media.Color]::FromRgb(18, 20, 28)), $dark, 135.0
+            $penD = New-Object Windows.Media.Pen (New-Object Windows.Media.LinearGradientBrush $c1, $c2, 90.0), 9
+            $dc.DrawGeometry($bgD, $penD, $diaG)
+        }
+        'ring' {
+            # Aro neon minimalista OLED (centro oscuro limpio)
+            $bgR = New-OrbBrush ([Windows.Media.Color]::FromArgb(220, 10, 11, 16))
+            $penR = New-Object Windows.Media.Pen (New-Object Windows.Media.LinearGradientBrush $c1, $c2, 45.0), 14
+            $dc.DrawEllipse($bgR, $penR, (New-Object Windows.Point 128, 128), 96, 96)
+        }
+        'squircle' {
+            # Cuadrado redondeado de cristal moderno (Glass / Anime / macOS)
+            $bgS = New-Object Windows.Media.LinearGradientBrush $c1, $dark, 135.0
+            $penS = New-Object Windows.Media.Pen (New-OrbBrush ([Windows.Media.Color]::FromArgb(190, 255, 255, 255))), 4
+            $dc.DrawRoundedRectangle($bgS, $penS, (New-Object Windows.Rect 28, 28, 200, 200), 54, 54)
+            $glS = New-Object Windows.Media.LinearGradientBrush ([Windows.Media.Color]::FromArgb(120, 255, 255, 255)), ([Windows.Media.Color]::FromArgb(0, 255, 255, 255)), 90.0
+            $dc.DrawRoundedRectangle($glS, $null, (New-Object Windows.Rect 38, 36, 180, 74), 38, 38)
+        }
+        'shield' {
+            # Escudo emblema RPG / Gaming
+            $shG = & $P 'M 128,22 L 216,56 L 204,154 C 194,196 164,222 128,236 C 92,222 62,196 52,154 L 40,56 Z'
+            $bgSh = New-Object Windows.Media.LinearGradientBrush ([Windows.Media.Color]::FromRgb(26, 28, 38)), $dark, 90.0
+            $penSh = New-Object Windows.Media.Pen (New-Object Windows.Media.LinearGradientBrush $c2, $c1, 90.0), 9
+            $dc.DrawGeometry($bgSh, $penSh, $shG)
+        }
+        default {
+            # Esfera 3D clasica con reflejo
+            $dc.DrawEllipse((New-OrbBrush ([Windows.Media.Color]::FromArgb(90, 0, 0, 0))), $null, (New-Object Windows.Point 128, 138), 101, 101)
+            $sp = New-Object Windows.Media.RadialGradientBrush
+            $sp.GradientOrigin = New-Object Windows.Point 0.36, 0.28; $sp.Center = New-Object Windows.Point 0.45, 0.42; $sp.RadiusX = 0.7; $sp.RadiusY = 0.7
+            $sp.GradientStops.Add((New-Object Windows.Media.GradientStop $c2, 0.0))
+            $sp.GradientStops.Add((New-Object Windows.Media.GradientStop $c1, 0.5))
+            $sp.GradientStops.Add((New-Object Windows.Media.GradientStop $dark, 1.0))
+            $rim = New-Object Windows.Media.Pen (New-Object Windows.Media.LinearGradientBrush (Get-OrbColor $Color2 ($Light + 0.35)), $dark, 90.0), 4
+            $dc.DrawEllipse($sp, $rim, (New-Object Windows.Point 128, 128), 100, 100)
+            $bounce = New-Object Windows.Media.RadialGradientBrush ([Windows.Media.Color]::FromArgb(130, $c2.R, $c2.G, $c2.B)), ([Windows.Media.Color]::FromArgb(0, $c2.R, $c2.G, $c2.B))
+            $dc.DrawEllipse($bounce, $null, (New-Object Windows.Point 128, 198), 70, 24)
+        }
+    }
     # Icono con sombra suave
     $dc.PushTransform((New-Object Windows.Media.TranslateTransform 0, 5))
     Add-PremiumGlyph $dc $Glyph $c1 $c2 -Shadow
     $dc.Pop()
     Add-PremiumGlyph $dc $Glyph $c1 $c2
-    # Reflejo de cristal
-    $gl = New-Object Windows.Media.LinearGradientBrush ([Windows.Media.Color]::FromArgb(185, 255, 255, 255)), ([Windows.Media.Color]::FromArgb(0, 255, 255, 255)), 90.0
-    $dc.DrawEllipse($gl, $null, (New-Object Windows.Point 128, 80), 70, 40)
+    if ($Shape -eq 'sphere') {
+        $gl = New-Object Windows.Media.LinearGradientBrush ([Windows.Media.Color]::FromArgb(185, 255, 255, 255)), ([Windows.Media.Color]::FromArgb(0, 255, 255, 255)), 90.0
+        $dc.DrawEllipse($gl, $null, (New-Object Windows.Point 128, 80), 70, 40)
+    }
     $dc.Pop(); $dc.Close()
     $rtb = New-Object Windows.Media.Imaging.RenderTargetBitmap $Size, $Size, 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
     $rtb.Render($dv); $rtb.Freeze(); $rtb
 }
 
+function Test-ZKOrbImageValid {
+    <# Validacion estricta de Orbs: SOLO acepta imagenes cuadradas (1:1, tolerancia +-10%) con >=12% de pixeles
+       transparentes reales, o tiras verticales clasicas de 3 estados (1:3, ej. 54x162, 64x192).
+       Rechaza capturas panoramicas/rectangulares (width > height * 1.15). #>
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [switch]$ReturnReason
+    )
+    $fail = { param([string]$m) if ($ReturnReason) { return [pscustomobject]@{ Valid = $false; Reason = $m } } else { return $false } }
+    $ok   = { param([string]$k) if ($ReturnReason) { return [pscustomobject]@{ Valid = $true; Kind = $k; Reason = '' } } else { return $true } }
+    if (-not (Test-Path -LiteralPath $Path)) { return (& $fail 'Archivo no existe') }
+    Add-Type -AssemblyName System.Drawing
+    $bmp = $null
+    try {
+        $bmp = New-Object System.Drawing.Bitmap($Path)
+        $w = [double]$bmp.Width; $h = [double]$bmp.Height
+        if ($w -lt 16 -or $h -lt 16) { return (& $fail "Resolucion demasiado pequena (${w}x${h})") }
+        if ($w -gt ($h * 1.15)) { return (& $fail "Imagen panoramica/rectangular (${w}x${h}) rechazada como orb") }
+        $ratioHW = $h / $w
+        if ($ratioHW -ge 2.65 -and $ratioHW -le 3.35) {
+            return (& $ok 'strip-3state')
+        }
+        if ($ratioHW -lt 0.90 -or $ratioHW -gt 1.10) {
+            return (& $fail "Relacion de aspecto invalida (${w}x${h}): debe ser 1:1 (+-10%) o tira 1:3")
+        }
+        # Verificar >= 12% de canal alfa transparente real (muestreo uniforme rapido)
+        $stepX = [Math]::Max(1, [int]($bmp.Width / 24))
+        $stepY = [Math]::Max(1, [int]($bmp.Height / 24))
+        $total = 0; $transp = 0
+        for ($y = 0; $y -lt $bmp.Height; $y += $stepY) {
+            for ($x = 0; $x -lt $bmp.Width; $x += $stepX) {
+                $total++
+                if ($bmp.GetPixel($x, $y).A -lt 40) { $transp++ }
+            }
+        }
+        $pct = if ($total -gt 0) { [Math]::Round(($transp / [double]$total) * 100.0, 1) } else { 0.0 }
+        if ($pct -lt 12.0) { return (& $fail "Sin transparencia real suficiente ($pct% < 12%)") }
+        return (& $ok 'square-alpha')
+    } catch {
+        return (& $fail "No se pudo leer la imagen: $($_.Exception.Message)")
+    } finally {
+        if ($bmp) { $bmp.Dispose() }
+    }
+}
+
+function Convert-ZKOrbBmpToPng {
+    <# Convierte un orb .bmp clasico con fondo solido magenta (#FF00FF) o negro puro (#000000) a .png transparente
+       respetando sus 3 estados verticales. #>
+    param([Parameter(Mandatory)][string]$BmpPath, [Parameter(Mandatory)][string]$OutPngPath)
+    Add-Type -AssemblyName System.Drawing
+    $src = New-Object System.Drawing.Bitmap($BmpPath)
+    $dst = New-Object System.Drawing.Bitmap($src.Width, $src.Height, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    try {
+        $c0 = $src.GetPixel(0, 0)
+        $isMagenta = ($c0.R -ge 245 -and $c0.G -le 15 -and $c0.B -ge 245)
+        $isBlack   = ($c0.R -le 10 -and $c0.G -le 10 -and $c0.B -le 10)
+        for ($y = 0; $y -lt $src.Height; $y++) {
+            for ($x = 0; $x -lt $src.Width; $x++) {
+                $px = $src.GetPixel($x, $y)
+                if ($isMagenta -and $px.R -ge 240 -and $px.G -le 20 -and $px.B -ge 240) {
+                    $dst.SetPixel($x, $y, [Drawing.Color]::FromArgb(0, 0, 0, 0))
+                } elseif ($isBlack -and $px.R -le 10 -and $px.G -le 10 -and $px.B -le 10) {
+                    $dst.SetPixel($x, $y, [Drawing.Color]::FromArgb(0, 0, 0, 0))
+                } else {
+                    $dst.SetPixel($x, $y, [Drawing.Color]::FromArgb(255, $px.R, $px.G, $px.B))
+                }
+            }
+        }
+        New-Item -ItemType Directory -Force -Path (Split-Path $OutPngPath -Parent) | Out-Null
+        $dst.Save($OutPngPath, [Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $src.Dispose(); $dst.Dispose()
+    }
+    $OutPngPath
+}
+
 function ConvertTo-OrbSet {
-    <# Convierte cualquier imagen en orb con 3 estados (normal / hover / pressed) a 256 px.
-       - Tiras verticales de 3 o 4 estados (formato clasico de orbs de Windows 7): se separan.
-       - Modo auto: si la imagen tiene fondo transparente se respeta su forma; si no, se mete en una esfera con aro y reflejo. #>
-    param([string]$Source, [string]$Dir, [string]$Name, [ValidateSet('auto', 'sphere', 'plain')][string]$Mode = 'auto')
+    <# Convierte UNICAMENTE un orb real valido (cuadrado 1:1 transparente o tira vertical 1:3 de 3 estados)
+       a 3 archivos PNG (normal / hover / pressed) de 256 px. Sin encapsulado artificial en esfera. #>
+    param([string]$Source, [string]$Dir, [string]$Name, [string]$Mode = 'plain')
+    $v = Test-ZKOrbImageValid -Path $Source -ReturnReason
+    if (-not $v.Valid) { throw "Orb rechazado: $($v.Reason)" }
     $bi = New-Object Windows.Media.Imaging.BitmapImage
     $bi.BeginInit(); $bi.CacheOption = 'OnLoad'; $bi.UriSource = [uri]$Source; $bi.EndInit(); $bi.Freeze()
     $src = New-Object Windows.Media.Imaging.FormatConvertedBitmap $bi, ([Windows.Media.PixelFormats]::Pbgra32), $null, 0
     $W = $src.PixelWidth; $H = $src.PixelHeight
-    # Fotogramas: tira vertical de estados o imagen unica
     $frames = @()
-    $n = if ($H -ge $W * 3.5 -and $H -le $W * 4.5) { 4 } elseif ($H -ge $W * 2.5 -and $H -le $W * 3.5) { 3 } else { 1 }
+    $n = if ($H -ge $W * 2.65 -and $H -le $W * 3.35) { 3 } else { 1 }
     for ($i = 0; $i -lt $n; $i++) { $fh = [int]($H / $n); $frames += , (New-Object Windows.Media.Imaging.CroppedBitmap $src, (New-Object Windows.Int32Rect 0, ($i * $fh), $W, $fh)) }
-    # Fondo transparente? (se miran las 4 esquinas del primer fotograma)
-    $f0 = $frames[0]; $fw = $f0.PixelWidth; $fh0 = $f0.PixelHeight; $px = New-Object byte[] 4; $transp = 0
-    foreach ($c in @(@(0, 0), @(($fw - 1), 0), @(0, ($fh0 - 1)), @(($fw - 1), ($fh0 - 1)))) { $f0.CopyPixels((New-Object Windows.Int32Rect $c[0], $c[1], 1, 1), $px, 4, 0); if ($px[3] -lt 40) { $transp++ } }
-    $style = if ($Mode -eq 'auto') { if ($transp -ge 3) { 'plain' } else { 'sphere' } } else { $Mode }
     function Draw-Frame($img, [double]$tint) {
         $dv = New-Object Windows.Media.DrawingVisual; $dc = $dv.RenderOpen()
-        if ($style -eq 'sphere') {
-            $halo = New-Object Windows.Media.RadialGradientBrush ([Windows.Media.Color]::FromArgb(110, 255, 255, 255)), ([Windows.Media.Color]::FromArgb(0, 255, 255, 255))
-            $dc.DrawEllipse($halo, $null, (New-Object Windows.Point 128, 128), 127, 127)
-            $clip = New-Object Windows.Media.EllipseGeometry (New-Object Windows.Point 128, 128), 104, 104
-            $dc.PushClip($clip)
-            $s = [Math]::Max(208 / $img.PixelWidth, 208 / $img.PixelHeight); $w2 = $img.PixelWidth * $s; $h2 = $img.PixelHeight * $s
-            $dc.DrawImage($img, (New-Object Windows.Rect (128 - $w2 / 2), (128 - $h2 / 2), $w2, $h2))
-            if ($tint -ne 0) { $dc.DrawRectangle((New-OrbBrush $(if ($tint -gt 0) { [Windows.Media.Color]::FromArgb([byte](255 * $tint), 255, 255, 255) } else { [Windows.Media.Color]::FromArgb([byte](-255 * $tint), 0, 0, 0) })), $null, (New-Object Windows.Rect 0, 0, 256, 256)) }
-            $gl = New-Object Windows.Media.LinearGradientBrush ([Windows.Media.Color]::FromArgb(150, 255, 255, 255)), ([Windows.Media.Color]::FromArgb(0, 255, 255, 255)), 90.0
-            $dc.DrawEllipse($gl, $null, (New-Object Windows.Point 128, 78), 72, 40)
+        $s = [Math]::Min(236 / $img.PixelWidth, 236 / $img.PixelHeight); $w2 = $img.PixelWidth * $s; $h2 = $img.PixelHeight * $s
+        $r = New-Object Windows.Rect (128 - $w2 / 2), (128 - $h2 / 2), $w2, $h2
+        $dc.DrawImage($img, $r)
+        if ($tint -ne 0) {
+            $dc.PushOpacityMask((New-Object Windows.Media.ImageBrush $img -Property @{ Viewport = (New-Object Windows.Rect ($r.X / 256), ($r.Y / 256), ($r.Width / 256), ($r.Height / 256)); ViewportUnits = 'RelativeToBoundingBox'; Stretch = 'Fill' }))
+            $dc.DrawRectangle((New-OrbBrush $(if ($tint -gt 0) { [Windows.Media.Color]::FromArgb([byte](255 * $tint), 255, 255, 255) } else { [Windows.Media.Color]::FromArgb([byte](-255 * $tint), 0, 0, 0) })), $null, (New-Object Windows.Rect 0, 0, 256, 256))
             $dc.Pop()
-            $dc.DrawEllipse($null, (New-Object Windows.Media.Pen (New-OrbBrush ([Windows.Media.Color]::FromArgb(200, 255, 255, 255))), 4), (New-Object Windows.Point 128, 128), 104, 104)
-        } else {
-            # Forma propia: se ajusta al cuadro con margen y se aclara/oscurece para los estados
-            $s = [Math]::Min(236 / $img.PixelWidth, 236 / $img.PixelHeight); $w2 = $img.PixelWidth * $s; $h2 = $img.PixelHeight * $s
-            $r = New-Object Windows.Rect (128 - $w2 / 2), (128 - $h2 / 2), $w2, $h2
-            $dc.DrawImage($img, $r)
-            if ($tint -ne 0) {
-                $dc.PushOpacityMask((New-Object Windows.Media.ImageBrush $img -Property @{ Viewport = (New-Object Windows.Rect ($r.X / 256), ($r.Y / 256), ($r.Width / 256), ($r.Height / 256)); ViewportUnits = 'RelativeToBoundingBox'; Stretch = 'Fill' }))
-                $dc.DrawRectangle((New-OrbBrush $(if ($tint -gt 0) { [Windows.Media.Color]::FromArgb([byte](255 * $tint), 255, 255, 255) } else { [Windows.Media.Color]::FromArgb([byte](-255 * $tint), 0, 0, 0) })), $null, (New-Object Windows.Rect 0, 0, 256, 256))
-                $dc.Pop()
-            }
         }
         $dc.Close()
         $rtb = New-Object Windows.Media.Imaging.RenderTargetBitmap 256, 256, 96, 96, ([Windows.Media.PixelFormats]::Pbgra32); $rtb.Render($dv); $rtb
@@ -192,14 +291,225 @@ function ConvertTo-OrbSet {
     $out
 }
 
+function Import-ZKOrbPacksFromFolder {
+    <# Escanea assets\orbs\packs\ (.zip, .7z o subcarpetas), extrae .png/.bmp seguros, convierte .bmp magenta/negro
+       a .png transparente y agrega los orbs validos a assets\orbs\library\ («Mis orbs»). #>
+    param([Parameter(Mandatory)][string]$Root)
+    $packsDir = Join-Path $Root 'assets\orbs\packs'
+    $libDir   = Join-Path $Root 'assets\orbs\library'
+    New-Item -ItemType Directory -Force -Path $packsDir | Out-Null
+    New-Item -ItemType Directory -Force -Path $libDir | Out-Null
+    $added = 0; $rejected = 0
+
+    # 1. Extraer archivos comprimidos .zip/.7z encontrados en packs\
+    $archives = @(Get-ChildItem -LiteralPath $packsDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension.ToLowerInvariant() -in '.zip','.7z' })
+    foreach ($arc in $archives) {
+        $exDir = Join-Path $packsDir ($arc.BaseName -replace '[^\w\-]+', '-')
+        if (Get-Command Expand-ZKSafeArchive -ErrorAction SilentlyContinue) {
+            [void](Expand-ZKSafeArchive -ArchivePath $arc.FullName -DestDir $exDir)
+        } else {
+            New-Item -ItemType Directory -Force -Path $exDir | Out-Null
+            try { & tar.exe -xf $arc.FullName -C $exDir 2>$null } catch { }
+            Remove-Item -LiteralPath $arc.FullName -Force -ErrorAction SilentlyContinue
+        }
+    }
+    # 2. Procesar todos los .png y .bmp en packs\ (y subcarpetas)
+    $imgs = @(Get-ChildItem -LiteralPath $packsDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension.ToLowerInvariant() -in '.png','.bmp' })
+    foreach ($img in $imgs) {
+        $slug = (($img.BaseName -replace '[^\w\-]+', '-').Trim('-'))
+        if (-not $slug) { $slug = 'orb-' + [Guid]::NewGuid().ToString('N').Substring(0, 6) }
+        if (Test-Path (Join-Path $libDir "$slug.png")) { continue }
+        $workPath = $img.FullName
+        $tmpPng = $null
+        try {
+            if ($img.Extension.ToLowerInvariant() -eq '.bmp') {
+                $tmpPng = Join-Path $env:TEMP ("zk-orb-bmp-$slug.png")
+                [void](Convert-ZKOrbBmpToPng -BmpPath $img.FullName -OutPngPath $tmpPng)
+                $workPath = $tmpPng
+            }
+            if (Test-ZKOrbImageValid -Path $workPath) {
+                [void](ConvertTo-OrbSet -Source $workPath -Dir $libDir -Name $slug)
+                $added++
+            } else {
+                $rejected++
+            }
+        } catch { $rejected++ }
+        finally { if ($tmpPng) { Remove-Item $tmpPng -Force -ErrorAction SilentlyContinue } }
+    }
+    [pscustomobject]@{ Added = $added; Rejected = $rejected; PacksDir = $packsDir }
+}
+
+function Invoke-ZKPurgeGenericOrbs {
+    <# Purga de assets\orbs\ cualquier orb generico o derivado de capturas rectangulares (sin transparencia o nombre de escritorio). #>
+    param([Parameter(Mandatory)][string]$Root)
+    $purged = 0
+    $orbsRoot = Join-Path $Root 'assets\orbs'
+    if (Test-Path $orbsRoot) {
+        foreach ($f in @(Get-ChildItem -LiteralPath $orbsRoot -Recurse -Filter '*.png' -File -ErrorAction SilentlyContinue)) {
+            $badName = ($f.BaseName -match 'Desktop|Forest-desk|Final-preview|Page-\d+|Catfight|paleta-flame|paleta-neon|paleta-star|Assist-Trophies|Aero-Xtreme|Application|Mutagenic|Darcy-Adams|Game-Boy')
+            $invalid = $badName -or (-not (Test-ZKOrbImageValid -Path $f.FullName))
+            if ($invalid) {
+                Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
+                $purged++
+            }
+        }
+    }
+    $purged
+}
+
+function Invoke-ZKPurgeDeviantArtOrbs {
+    <# Limpieza estricta de cualquier resto de DeviantArt u orbs con proporciones invalidas
+       en imported-catalog.json, assets\orbs\ y cache\. #>
+    param([Parameter(Mandatory)][string]$Root)
+    $purgedFiles = 0; $purgedEntries = 0
+
+    # 1. Purgar entradas de DeviantArt / orb-da de catalog\generated\imported-catalog.json (tanto en sections.startbtn como en raiz)
+    $impPath = Join-Path $Root 'catalog\generated\imported-catalog.json'
+    if (Test-Path -LiteralPath $impPath) {
+        try {
+            $raw = Get-Content -LiteralPath $impPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            $changedImp = $false
+            $filterDa = {
+                param($arr)
+                @($arr | Where-Object {
+                    $txt = ("$($_.id) $($_.name) $($_.description) $($_.category) $($_.reference)").ToLowerInvariant()
+                    $atype = if ($_.apply -and $_.apply.type) { [string]$_.apply.type } else { '' }
+                    ($atype -ne 'orb-da') -and ($txt -notmatch 'deviantart|orb artístico deviantart|orb artistico deviantart')
+                })
+            }
+            if ($raw -and $raw.PSObject.Properties['startbtn']) {
+                $before = @($raw.startbtn); $kept = & $filterDa $before
+                if ($kept.Count -ne $before.Count) { $purgedEntries += ($before.Count - $kept.Count); $raw.startbtn = @($kept); $changedImp = $true }
+            }
+            if ($raw -and $raw.PSObject.Properties['sections'] -and $raw.sections -and $raw.sections.PSObject.Properties['startbtn']) {
+                $beforeS = @($raw.sections.startbtn); $keptS = & $filterDa $beforeS
+                if ($keptS.Count -ne $beforeS.Count) { $purgedEntries += ($beforeS.Count - $keptS.Count); $raw.sections.startbtn = @($keptS); $changedImp = $true }
+            }
+            if ($changedImp) {
+                [IO.File]::WriteAllText($impPath, (ConvertTo-Json $raw -Depth 10), (New-Object Text.UTF8Encoding($false)))
+            }
+        } catch { }
+    }
+
+    # 2. Purgar archivos en assets\orbs\ (respetando assets\orbs\hd\ y assets\orbs\packs\) que sean de DeviantArt o no cumplan 1:1 (+-5% con alfa) o 1:3
+    $orbsRoot = Join-Path $Root 'assets\orbs'
+    $hdDir    = Join-Path $orbsRoot 'hd'
+    $packsDir = Join-Path $orbsRoot 'packs'
+    if (Test-Path -LiteralPath $orbsRoot) {
+        foreach ($f in @(Get-ChildItem -LiteralPath $orbsRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.png','.jpg','.jpeg','.bmp','.webp' })) {
+            if ($f.FullName -like "$hdDir*" -or $f.FullName -like "$packsDir*") { continue }
+            $isDa = ($f.BaseName -match '(?i)^da-|deviant|Desktop|Forest-desk|Final-preview|Page-\d+')
+            $ok = $false
+            if (-not $isDa) {
+                try {
+                    Add-Type -AssemblyName System.Drawing
+                    $bmp = New-Object System.Drawing.Bitmap($f.FullName)
+                    try {
+                        $w = [double]$bmp.Width; $h = [double]$bmp.Height
+                        $ratio = if ($h -gt 0) { $w / $h } else { 0 }
+                        $isSq    = ($ratio -ge 0.95 -and $ratio -le 1.05)
+                        $isStrip = ($ratio -ge 0.30 -and $ratio -le 0.37)
+                        if ($isStrip) { $ok = $true }
+                        elseif ($isSq) { $ok = Test-ZKOrbImageValid -Path $f.FullName }
+                    } finally { $bmp.Dispose() }
+                } catch { $ok = $false }
+            }
+            if (-not $ok) {
+                Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
+                $purgedFiles++
+            }
+        }
+    }
+
+    # 3. Purgar restos de DeviantArt en cache\
+    $cacheDir = Join-Path $Root 'cache'
+    if (Test-Path -LiteralPath $cacheDir) {
+        foreach ($cf in @(Get-ChildItem -LiteralPath $cacheDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '(?i)deviant|orb-da' })) {
+            Remove-Item -LiteralPath $cf.FullName -Force -ErrorAction SilentlyContinue
+            $purgedFiles++
+        }
+    }
+    [pscustomobject]@{ PurgedFiles = $purgedFiles; PurgedEntries = $purgedEntries }
+}
+
+function Import-ZKVSThemesOrbPack {
+    <# Procesa un paquete de orbs extraido de vsthemes.org/en/icon/startorb/ (convierte .bmp con fondo solido a alfa .png,
+       valida 1:1 o 1:3 y clasifica automaticamente entre Pack Tematico Multicolor -> 1 familia agrupada vs Mega Pack -> tarjetas individuales). #>
+    param(
+        [Parameter(Mandatory)][string]$SourceDir,
+        [Parameter(Mandatory)][string]$PackName,
+        [Parameter(Mandatory)][string]$Root
+    )
+    $safePack = ($PackName -replace '[^\w\-]+', '-').Trim('-')
+    if (-not $safePack) { $safePack = 'vst-orbs-' + (Get-Date -Format 'HHmmss') }
+    $libDir = Join-Path $Root "assets\orbs\library\$safePack"
+    New-Item -ItemType Directory -Force -Path $libDir | Out-Null
+
+    $imgs = @(Get-ChildItem -LiteralPath $SourceDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension.ToLowerInvariant() -in '.png', '.bmp' })
+    $validFiles = New-Object System.Collections.Generic.List[object]
+    $rejected = 0
+    foreach ($img in $imgs) {
+        $base = ($img.BaseName -replace '[^\w\-]+', '-').Trim('-')
+        if (-not $base) { $base = 'orb-' + [Guid]::NewGuid().ToString('N').Substring(0, 6) }
+        $tmpPng = $null
+        try {
+            $checkPath = $img.FullName
+            if ($img.Extension.ToLowerInvariant() -eq '.bmp') {
+                $tmpPng = Join-Path $libDir "$base.png"
+                [void](Convert-ZKOrbBmpToPng -BmpPath $img.FullName -OutPngPath $tmpPng)
+                $checkPath = $tmpPng
+            }
+            if (-not (Test-ZKOrbImageValid -Path $checkPath)) {
+                if ($tmpPng -and (Test-Path -LiteralPath $tmpPng)) { Remove-Item -LiteralPath $tmpPng -Force -ErrorAction SilentlyContinue }
+                $rejected++
+                continue
+            }
+            $dst = Join-Path $libDir "$base.png"
+            if ($checkPath -ne $dst) { Copy-Item -LiteralPath $checkPath -Destination $dst -Force }
+            $validFiles.Add([pscustomobject]@{ Name = $img.BaseName; File = $dst; Rel = "assets/orbs/library/$safePack/$base.png" })
+        } catch { $rejected++ }
+    }
+
+    # Regla de agrupacion inteligente:
+    # - Multicolor Theme Pack: <= 24 orbs y (nombre menciona colores O comparten color/base) -> 1 familia con variantes
+    # - Mega Pack (> 24 orbs o nombres heterogeneos de distintos temas) -> tarjetas individuales
+    $colorRx = '(?i)\b(red|blue|green|yellow|purple|pink|orange|cyan|white|black|gold|silver|violet|teal|amber|crimson|dark|light|rojo|azul|verde|amarillo|morado|rosa|naranja|blanco|negro)\b'
+    $colorHits = @($validFiles | Where-Object { $_.Name -match $colorRx }).Count
+    $isMulticolor = ($validFiles.Count -ge 2 -and $validFiles.Count -le 24) -and (($PackName -match '(?i)color|colores|pack|edition') -or ($colorHits -ge [Math]::Ceiling($validFiles.Count * 0.5)))
+    $mode = if ($isMulticolor) { 'MulticolorFamily' } else { 'MegaPack' }
+
+    $cards = New-Object System.Collections.Generic.List[object]
+    foreach ($vf in $validFiles) {
+        $varLabel = if ($vf.Name -match $colorRx) { $Matches[1] } else { $vf.Name }
+        $cards.Add([ordered]@{
+            id          = "vst-orb-$safePack-$(($vf.Name -replace '[^\w]+','-').Trim('-').ToLowerInvariant())"
+            name        = if ($isMulticolor) { "$PackName $varLabel" } else { $vf.Name }
+            description = "Orb importado de VSThemes ($PackName)."
+            category    = 'VSThemes'
+            family      = if ($isMulticolor) { $PackName } else { $vf.Name }
+            variant     = if ($isMulticolor) { $varLabel } else { 'Estándar' }
+            preview     = $vf.File
+            apply       = [ordered]@{ type = 'orb'; files = @($vf.Rel) }
+        })
+    }
+
+    [pscustomobject]@{
+        PackName = $PackName
+        Mode     = $mode
+        Count    = $cards.Count
+        Rejected = $rejected
+        Cards    = $cards.ToArray()
+    }
+}
+
 function Save-PremiumOrbSet {
     <# Guarda normal, hover (mas claro) y pressed (mas oscuro) a 256 px. #>
-    param([string]$Glyph, [string]$Color1, [string]$Color2, [string]$Dir, [string]$Name, [int]$Size = 256)
+    param([string]$Glyph, [string]$Color1, [string]$Color2, [string]$Dir, [string]$Name, [int]$Size = 256, [string]$Shape = 'sphere')
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
     $out = [ordered]@{}
     foreach ($v in @(@('normal', 0), @('hover', 0.18), @('pressed', -0.22))) {
         $file = Join-Path $Dir ("$Name" + $(if ($v[0] -ne 'normal') { "-$($v[0])" } else { '' }) + '.png')
-        Save-OrbPng (New-PremiumOrb -Glyph $Glyph -Color1 $Color1 -Color2 $Color2 -Light $v[1] -Size $Size) $file
+        Save-OrbPng (New-PremiumOrb -Glyph $Glyph -Color1 $Color1 -Color2 $Color2 -Light $v[1] -Size $Size -Shape $Shape) $file
         $out[$v[0]] = $file
     }
     $out

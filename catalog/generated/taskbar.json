@@ -4,6 +4,7 @@
         "name":  "Sin estilo",
         "description":  "Se deja la barra de tareas como viene en Windows.",
         "preview":  null,
+        "previewLarge":  null,
         "previewApprox":  false,
         "reference":  null,
         "apply":  {
@@ -17,6 +18,7 @@
         "name":  "Translucent Taskbar",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FTranslucentTaskbar%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FTranslucentTaskbar%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/TranslucentTaskbar",
         "apply":  {
@@ -26,14 +28,14 @@
                       "settings":  {
                                        "theme":  "TranslucentTaskbar"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FTranslucentTaskbar%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "DockLike",
         "name":  "Dock Like",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FDockLike%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FDockLike%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/DockLike",
         "apply":  {
@@ -43,14 +45,14 @@
                       "settings":  {
                                        "theme":  "DockLike"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FDockLike%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "SimplyTransparent",
         "name":  "Simply Transparent",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FSimplyTransparent%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FSimplyTransparent%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/SimplyTransparent",
         "apply":  {
@@ -60,14 +62,14 @@
                       "settings":  {
                                        "theme":  "SimplyTransparent"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FSimplyTransparent%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Squircle",
         "name":  "Squircle",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FSquircle%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FSquircle%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Squircle",
         "apply":  {
@@ -77,14 +79,14 @@
                       "settings":  {
                                        "theme":  "Squircle"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FSquircle%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Matter",
         "name":  "Matter",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FMatter%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FMatter%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Matter",
         "apply":  {
@@ -94,14 +96,14 @@
                       "settings":  {
                                        "theme":  "Matter"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FMatter%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "WinXP",
         "name":  "Win XP",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWinXP%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWinXP%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/WinXP",
         "apply":  {
@@ -111,14 +113,14 @@
                       "settings":  {
                                        "theme":  "WinXP"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWinXP%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "WinXP_variant_Zune",
         "name":  "Win XP (Zune)",
         "description":  "Tema de la comunidad para la barra de tareas. Es una variante: la captura es la del tema original.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWinXP%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWinXP%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  true,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/WinXP",
         "apply":  {
@@ -128,14 +130,14 @@
                       "settings":  {
                                        "theme":  "WinXP_variant_Zune"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWinXP%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Bubbles",
         "name":  "Bubbles",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FBubbles%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FBubbles%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Bubbles",
         "apply":  {
@@ -145,14 +147,14 @@
                       "settings":  {
                                        "theme":  "Bubbles"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FBubbles%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "RosePine",
         "name":  "Rose Pine",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FRosePine%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FRosePine%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/RosePine",
         "apply":  {
@@ -162,14 +164,14 @@
                       "settings":  {
                                        "theme":  "RosePine"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FRosePine%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "WinVista",
         "name":  "Win Vista",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWinVista%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWinVista%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/WinVista",
         "apply":  {
@@ -179,14 +181,14 @@
                       "settings":  {
                                        "theme":  "WinVista"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWinVista%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "CleanSlate",
         "name":  "Clean Slate",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FCleanSlate%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FCleanSlate%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/CleanSlate",
         "apply":  {
@@ -196,14 +198,14 @@
                       "settings":  {
                                        "theme":  "CleanSlate"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FCleanSlate%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Lucent",
         "name":  "Lucent (Accented Bar)",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLucent%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLucent%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Lucent",
         "apply":  {
@@ -213,14 +215,14 @@
                       "settings":  {
                                        "theme":  "Lucent"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLucent%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Lucent_variant_Light",
         "name":  "Lucent (Light Bar)",
         "description":  "Tema de la comunidad para la barra de tareas. Es una variante: la captura es la del tema original.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLucent%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLucent%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  true,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Lucent",
         "apply":  {
@@ -230,14 +232,14 @@
                       "settings":  {
                                        "theme":  "Lucent_variant_Light"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLucent%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "SunValley",
         "name":  "Sun Valley",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FSunValley%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FSunValley%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/SunValley",
         "apply":  {
@@ -247,14 +249,14 @@
                       "settings":  {
                                        "theme":  "SunValley"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FSunValley%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "21996Taskbar",
         "name":  "Sun Valley (Legacy)",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2F21996Taskbar%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2F21996Taskbar%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/21996Taskbar",
         "apply":  {
@@ -264,14 +266,14 @@
                       "settings":  {
                                        "theme":  "21996Taskbar"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2F21996Taskbar%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "BottomDensy",
         "name":  "Bottom Densy",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FBottomDensy%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FBottomDensy%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/BottomDensy",
         "apply":  {
@@ -281,14 +283,14 @@
                       "settings":  {
                                        "theme":  "BottomDensy"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FBottomDensy%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "BottomDensy_variant_NoInd",
         "name":  "Bottom Densy (No Ind)",
         "description":  "Tema de la comunidad para la barra de tareas. Es una variante: la captura es la del tema original.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FBottomDensy%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FBottomDensy%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  true,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/BottomDensy",
         "apply":  {
@@ -298,14 +300,14 @@
                       "settings":  {
                                        "theme":  "BottomDensy_variant_NoInd"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FBottomDensy%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "TaskbarXII",
         "name":  "Taskbar XII",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FTaskbarXII%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FTaskbarXII%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/TaskbarXII",
         "apply":  {
@@ -315,14 +317,14 @@
                       "settings":  {
                                        "theme":  "TaskbarXII"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FTaskbarXII%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "xdark",
         "name":  "Xdark",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2Fxdark%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2Fxdark%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/xdark",
         "apply":  {
@@ -332,14 +334,14 @@
                       "settings":  {
                                        "theme":  "xdark"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2Fxdark%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Windows7",
         "name":  "Windows7",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWindows7%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWindows7%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Windows7",
         "apply":  {
@@ -349,14 +351,14 @@
                       "settings":  {
                                        "theme":  "Windows7"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWindows7%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Aeris",
         "name":  "Aeris",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FAeris%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FAeris%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Aeris",
         "apply":  {
@@ -366,14 +368,14 @@
                       "settings":  {
                                        "theme":  "Aeris"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FAeris%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Plasma",
         "name":  "Plasma",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FPlasma%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FPlasma%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Plasma",
         "apply":  {
@@ -383,14 +385,14 @@
                       "settings":  {
                                        "theme":  "Plasma"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FPlasma%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "WindowGlass",
         "name":  "Window Glass",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/WindowGlass",
         "apply":  {
@@ -400,14 +402,14 @@
                       "settings":  {
                                        "theme":  "WindowGlass"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "WindowGlass_variant_Split",
         "name":  "Window Glass (Split)",
         "description":  "Tema de la comunidad para la barra de tareas. Es una variante: la captura es la del tema original.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  true,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/WindowGlass",
         "apply":  {
@@ -417,14 +419,14 @@
                       "settings":  {
                                        "theme":  "WindowGlass_variant_Split"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "WindowGlass_variant_FullLength",
         "name":  "Window Glass (Full-Length)",
         "description":  "Tema de la comunidad para la barra de tareas. Es una variante: la captura es la del tema original.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  true,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/WindowGlass",
         "apply":  {
@@ -434,14 +436,14 @@
                       "settings":  {
                                        "theme":  "WindowGlass_variant_FullLength"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FWindowGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Surface",
         "name":  "Surface",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FSurface%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FSurface%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Surface",
         "apply":  {
@@ -451,14 +453,14 @@
                       "settings":  {
                                        "theme":  "Surface"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FSurface%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Oversimplified\u0026Accentuated",
         "name":  "Oversimplified\u0026Accentuated",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FOversimplified%2526Accentuated%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FOversimplified%2526Accentuated%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Oversimplified\u0026Accentuated",
         "apply":  {
@@ -468,14 +470,14 @@
                       "settings":  {
                                        "theme":  "Oversimplified\u0026Accentuated"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FOversimplified%2526Accentuated%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Luminosity_variant_Dock",
         "name":  "Luminosity (Dock)",
         "description":  "Tema de la comunidad para la barra de tareas. Es una variante: la captura es la del tema original.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLuminosity%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLuminosity%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  true,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Luminosity",
         "apply":  {
@@ -485,14 +487,14 @@
                       "settings":  {
                                        "theme":  "Luminosity_variant_Dock"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLuminosity%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Luminosity_variant_Classic",
         "name":  "Luminosity (Classic)",
         "description":  "Tema de la comunidad para la barra de tareas. Es una variante: la captura es la del tema original.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLuminosity%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLuminosity%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  true,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Luminosity",
         "apply":  {
@@ -502,14 +504,14 @@
                       "settings":  {
                                        "theme":  "Luminosity_variant_Classic"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLuminosity%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Luminosity_variant_Compact",
         "name":  "Luminosity (Compact)",
         "description":  "Tema de la comunidad para la barra de tareas. Es una variante: la captura es la del tema original.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLuminosity%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLuminosity%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  true,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Luminosity",
         "apply":  {
@@ -519,14 +521,14 @@
                       "settings":  {
                                        "theme":  "Luminosity_variant_Compact"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLuminosity%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "LayerMicaUI",
         "name":  "Layer Mica UI",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLayerMicaUI%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLayerMicaUI%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/LayerMicaUI",
         "apply":  {
@@ -536,14 +538,14 @@
                       "settings":  {
                                        "theme":  "LayerMicaUI"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLayerMicaUI%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Fluid",
         "name":  "Fluid",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FFluid%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FFluid%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Fluid",
         "apply":  {
@@ -553,14 +555,14 @@
                       "settings":  {
                                        "theme":  "Fluid"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FFluid%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "TintedGlass",
         "name":  "Tinted Glass",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FTintedGlass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FTintedGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/TintedGlass",
         "apply":  {
@@ -570,14 +572,14 @@
                       "settings":  {
                                        "theme":  "TintedGlass"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FTintedGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "TaskbarToStatusbar",
         "name":  "Taskbar To Statusbar",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FTaskbarToStatusbar%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FTaskbarToStatusbar%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/TaskbarToStatusbar",
         "apply":  {
@@ -587,14 +589,14 @@
                       "settings":  {
                                        "theme":  "TaskbarToStatusbar"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FTaskbarToStatusbar%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "UltraWideFriendly",
         "name":  "Ultra Wide Friendly",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FUltraWideFriendly%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FUltraWideFriendly%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/UltraWideFriendly",
         "apply":  {
@@ -604,14 +606,14 @@
                       "settings":  {
                                        "theme":  "UltraWideFriendly"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FUltraWideFriendly%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "LiquidGlass2",
         "name":  "Liquid Glass",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLiquidGlass2%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLiquidGlass2%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/LiquidGlass2",
         "apply":  {
@@ -621,14 +623,14 @@
                       "settings":  {
                                        "theme":  "LiquidGlass2"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLiquidGlass2%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "LiquidGlass",
         "name":  "Liquid Glass (Legacy)",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLiquidGlass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLiquidGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/LiquidGlass",
         "apply":  {
@@ -638,14 +640,14 @@
                       "settings":  {
                                        "theme":  "LiquidGlass"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLiquidGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "LiquidGlass_variant_Alternate",
         "name":  "Liquid Glass (Legacy - Alternate)",
         "description":  "Tema de la comunidad para la barra de tareas. Es una variante: la captura es la del tema original.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLiquidGlass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLiquidGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  true,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/LiquidGlass",
         "apply":  {
@@ -655,14 +657,14 @@
                       "settings":  {
                                        "theme":  "LiquidGlass_variant_Alternate"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FLiquidGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Borderless",
         "name":  "Borderless",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FBorderless%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FBorderless%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/Borderless",
         "apply":  {
@@ -672,14 +674,14 @@
                       "settings":  {
                                        "theme":  "Borderless"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FBorderless%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "Command_Center",
         "name":  "Command Center",
         "description":  "Tema de la comunidad para la barra de tareas. Sin captura oficial: pulsa «Ver ejemplos» para buscar imágenes.",
         "preview":  null,
+        "previewLarge":  null,
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide",
         "apply":  {
@@ -696,6 +698,7 @@
         "name":  "Fluent Glass",
         "description":  "Tema de la comunidad para la barra de tareas.",
         "preview":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FFluentGlass%2Fscreenshot.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FFluentGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82",
         "previewApprox":  false,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide/tree/main/Themes/FluentGlass",
         "apply":  {
@@ -705,14 +708,14 @@
                       "settings":  {
                                        "theme":  "FluentGlass"
                                    }
-                  },
-        "previewLarge":  "https://wsrv.nl/?url=cdn.jsdelivr.net%2Fgh%2Framensoftware%2Fwindows-11-taskbar-styling-guide%40main%2FThemes%2FFluentGlass%2Fscreenshot.png\u0026w=1280\u0026output=jpg\u0026q=82"
+                  }
     },
     {
         "id":  "OS26_Liquid_Glass_variant_ClearMacDock",
         "name":  "OS26 Liquid Glass (Clear Mac Dock)",
         "description":  "Tema de la comunidad para la barra de tareas. Es una variante: la captura es la del tema original. Sin captura oficial: pulsa «Ver ejemplos» para buscar imágenes.",
         "preview":  null,
+        "previewLarge":  null,
         "previewApprox":  true,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide",
         "apply":  {
@@ -729,6 +732,7 @@
         "name":  "OS26 Liquid Glass variant Clear Mac Dock Compact",
         "description":  "Tema de la comunidad para la barra de tareas. Es una variante: la captura es la del tema original. Sin captura oficial: pulsa «Ver ejemplos» para buscar imágenes.",
         "preview":  null,
+        "previewLarge":  null,
         "previewApprox":  true,
         "reference":  "https://github.com/ramensoftware/windows-11-taskbar-styling-guide",
         "apply":  {
