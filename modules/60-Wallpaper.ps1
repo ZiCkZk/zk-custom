@@ -1,4 +1,4 @@
-# 60-Wallpaper.ps1 - fondo de escritorio (imagen propia o de la galeria) y, opcional, pantalla de bloqueo
+﻿# 60-Wallpaper.ps1 - fondo de escritorio (imagen propia o de la galeria) y, opcional, pantalla de bloqueo
 param($Config, $Root)
 
 $w = $Config.wallpaper

@@ -22,6 +22,17 @@ function Get-ZKFolderStats {
     }
 }
 
+function Test-ZKRestorableBackupDir {
+    <# $true si la carpeta de backups\ tiene algo que Restore.ps1 pueda deshacer (mismos marcadores que Restore.ps1). #>
+    param([string]$Dir)
+    if (-not $Dir -or -not (Test-Path -LiteralPath $Dir)) { return $false }
+    foreach ($m in '*.reg', 'missing-keys.txt', 'windhawk-before.zip', 'windhawk-added-mods.txt', 'created-files.txt',
+                   'notepadpp-config.xml', 'folders-before.json', 'animated-set.txt', 'daynight-task.txt', 'battery-task.txt') {
+        if (Get-ChildItem -LiteralPath $Dir -Filter $m -File -ErrorAction SilentlyContinue | Select-Object -First 1) { return $true }
+    }
+    $false
+}
+
 function Get-ZKDeepCleanReport {
     <# Calcula en tiempo real tamaño (MB) y cantidad de elementos de caché, temas nunca usados,
        recursos importados huérfanos y copias de seguridad antiguas. #>
@@ -61,9 +72,27 @@ function Get-ZKDeepCleanReport {
     $unusedAssetFiles = New-Object System.Collections.Generic.List[string]
     $unusedAssetBytes = 0L
     if (Test-Path -LiteralPath $impAssetsDir) {
+        # «En uso» = lo nombra config.json O alguna tarjeta del catálogo (paquetes de VSThemes importados que aún no has elegido)
+        $refRaw = $cfgRaw
+        foreach ($ix in 'catalog\generated\vsthemes-index.json', 'catalog\generated\imported-catalog.json') { $ixp = Join-Path $Root $ix; if (Test-Path -LiteralPath $ixp) { $refRaw += "`n" + (Get-Content -LiteralPath $ixp -Raw -Encoding UTF8 -ErrorAction SilentlyContinue) } }
+        $cfgNorm = if ($refRaw) { ($refRaw -replace '\\\\', '/' -replace '\\', '/').ToLowerInvariant() } else { '' }
         foreach ($af in @(Get-ChildItem -LiteralPath $impAssetsDir -Recurse -File -ErrorAction SilentlyContinue)) {
             $relFwd = $af.FullName.Substring($Root.Length).TrimStart('\') -replace '\\', '/'
-            if (-not $cfgRaw -or ($cfgRaw -notmatch [regex]::Escape($af.Name) -and $cfgRaw -notmatch [regex]::Escape($relFwd))) {
+            # En uso si config.json nombra el archivo o CUALQUIER carpeta que lo contiene (packs de cursores por localDir,
+            # DLL de iconos por ruta absoluta, etc.)
+            $inUse = $false
+            if ($cfgNorm) {
+                if ($cfgNorm.Contains($af.Name.ToLowerInvariant())) { $inUse = $true }
+                else {
+                    $relDir = ($relFwd -replace '/[^/]+$', '').ToLowerInvariant()
+                    # Solo carpetas de pack (assets/imported/<tipo>/<pack>...): la de tipo marcaria en uso todos los packs
+                    while ($relDir -and @($relDir -split '/').Count -ge 4) {
+                        if ($cfgNorm.Contains($relDir + '"') -or $cfgNorm.Contains($relDir + '/')) { $inUse = $true; break }
+                        $relDir = $relDir -replace '/?[^/]+$', ''
+                    }
+                }
+            }
+            if (-not $inUse) {
                 $unusedAssetFiles.Add($af.FullName)
                 $unusedAssetBytes += $af.Length
             }
@@ -89,7 +118,10 @@ function Get-ZKDeepCleanReport {
     # 4. Copias de seguridad antiguas (backups\)
     $backupsDir = Join-Path $Root 'backups'
     $allBackups = @(Get-ChildItem -LiteralPath $backupsDir -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
-    $oldBackups = if ($allBackups.Count -gt 1) { @($allBackups | Select-Object -Skip 1) } else { @() }
+    # Se conserva la copia RESTAURABLE mas reciente (una carpeta de simulacion con solo install.log no cuenta)
+    $restorableBackups = @($allBackups | Where-Object { Test-ZKRestorableBackupDir $_.FullName })
+    $keepBackup = if ($restorableBackups.Count) { $restorableBackups[0] } else { $null }
+    $oldBackups = @($allBackups | Where-Object { -not $keepBackup -or $_.FullName -ne $keepBackup.FullName })
     $oldBakBytes = 0L; $allBakBytes = 0L
     foreach ($b in $allBackups) {
         $bs = Get-ZKFolderStats -Path $b.FullName
@@ -125,7 +157,8 @@ function Get-ZKDeepCleanReport {
             OldMB      = [Math]::Round($oldBakBytes / 1MB, 2)
             OldDirs    = @($oldBackups | ForEach-Object { $_.FullName })
             AllDirs    = @($allBackups | ForEach-Object { $_.FullName })
-            LatestDir  = if ($allBackups.Count -gt 0) { $allBackups[0].FullName } else { $null }
+            LatestDir  = if ($keepBackup) { $keepBackup.FullName } else { $null }
+            RestorableCount = $restorableBackups.Count
         }
         TotalReclaimableMB = [Math]::Round($totalReclaimable / 1MB, 2)
     }
@@ -188,13 +221,23 @@ function Invoke-ZKDeepClean {
             if (Test-Path -LiteralPath $impJsonPath) {
                 try {
                     $impData = Get-Content -LiteralPath $impJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                    $keepUsed = { param($items) @(@($items) | Where-Object { $_ -and $_.id -and $cfgRaw -and ($cfgRaw -match [regex]::Escape([string]$_.id)) }) }
                     $cleanObj = [ordered]@{}
-                    foreach ($prop in $impData.PSObject.Properties) {
-                        if ($prop.Name -eq '_meta') { $cleanObj['_meta'] = $prop.Value; continue }
-                        $keptItems = @($prop.Value | Where-Object { $_ -and $_.id -and $cfgRaw -and ($cfgRaw -match [regex]::Escape([string]$_.id)) })
-                        $cleanObj[$prop.Name] = $keptItems
+                    if ($impData.PSObject.Properties['sections']) {
+                        # Esquema actual: { version, lastAutoRun, themeCursor, sections: { <seccion>: [items] } }
+                        # Los metadatos se conservan tal cual; solo se filtran las listas de cada seccion.
+                        foreach ($prop in $impData.PSObject.Properties) { if ($prop.Name -ne 'sections') { $cleanObj[$prop.Name] = $prop.Value } }
+                        $secs = [ordered]@{}
+                        if ($impData.sections) { foreach ($sp in $impData.sections.PSObject.Properties) { $secs[$sp.Name] = & $keepUsed $sp.Value } }
+                        $cleanObj['sections'] = $secs
+                    } else {
+                        # Esquema antiguo: secciones en la raiz
+                        foreach ($prop in $impData.PSObject.Properties) {
+                            if ($prop.Name -in '_meta', 'version', 'lastAutoRun', 'themeCursor') { $cleanObj[$prop.Name] = $prop.Value; continue }
+                            $cleanObj[$prop.Name] = & $keepUsed $prop.Value
+                        }
                     }
-                    [IO.File]::WriteAllText($impJsonPath, (ConvertTo-Json $cleanObj -Depth 10), (New-Object Text.UTF8Encoding($false)))
+                    [IO.File]::WriteAllText($impJsonPath, (ConvertTo-Json $cleanObj -Depth 12), (New-Object Text.UTF8Encoding($false)))
                 } catch { }
             }
         }
@@ -234,22 +277,41 @@ function Invoke-ZKFactoryReset {
     $steps = New-Object System.Collections.Generic.List[string]
     $rep = Get-ZKDeepCleanReport -Root $Root
 
-    # 1. Revertir cambios aplicados en Windows con Restore.ps1 si hay respaldos
+    # 1. Revertir TODAS las aplicaciones en Windows (de la mas nueva a la mas antigua) con Restore.ps1 -All.
+    #    Si la restauracion falla, se aborta: borrar backups\ sin haber revertido dejaria los cambios sin vuelta atras.
     $restoreScript = Join-Path $Root 'Restore.ps1'
-    if ($rep.Backups.LatestDir -and (Test-Path -LiteralPath $restoreScript)) {
+    if ($rep.Backups.RestorableCount -gt 0 -and (Test-Path -LiteralPath $restoreScript)) {
         if ($DryRun) {
-            $steps.Add("[DryRun] Ejecutaría Restore.ps1 -BackupDir `"$($rep.Backups.LatestDir)`"")
+            $steps.Add("[DryRun] Ejecutaría Restore.ps1 -All -Force ($($rep.Backups.RestorableCount) copia(s) restaurable(s))")
         } else {
+            $restoreCode = 1
             try {
-                & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $restoreScript -BackupDir $rep.Backups.LatestDir | Out-Null
-                $steps.Add("Restore.ps1 ejecutado desde $($rep.Backups.LatestDir)")
-            } catch {
-                $steps.Add("Aviso Restore.ps1: $($_.Exception.Message)")
+                & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $restoreScript -All -Force | Out-Null
+                $restoreCode = $LASTEXITCODE
+            } catch { $steps.Add("Aviso Restore.ps1: $($_.Exception.Message)") }
+            if ($restoreCode -ne 0) {
+                $steps.Add("Restore.ps1 terminó con código $($restoreCode): reinicio de fábrica cancelado, backups\ y config.json se conservan intactos")
+                return [pscustomobject]@{
+                    DryRun              = $false
+                    Aborted             = $true
+                    ThemesJsonPreserved = (Test-Path -LiteralPath (Join-Path $Root 'catalog\static\themes.json'))
+                    Steps               = $steps.ToArray()
+                }
             }
+            $steps.Add("Restore.ps1 -All ejecutado ($($rep.Backups.RestorableCount) copia(s) revertidas)")
         }
     } else {
         $steps.Add('Sin cambios previos aplicados en Windows (Restore.ps1 omitido)')
     }
+
+    # 1b. Procesos y tareas de ZK-Custom que pudieran quedar huérfanos (por ejemplo, un monitor de batería relanzado a
+    #     mano después de aplicar): de fábrica no queda nada en segundo plano
+    if (-not $DryRun) {
+        Get-Process -Name 'ZK-BatteryBar' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        foreach ($tn in 'ZK-Custom Bateria inalambrica', 'ZK-Custom-UpdateGuard') {
+            if (Get-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue) { try { Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction Stop; $steps.Add("Tarea '$tn' quitada") } catch { } }
+        }
+    } else { $steps.Add('[DryRun] Detendría ZK-BatteryBar y quitaría sus tareas programadas') }
 
     # 2. Eliminar config.json y vaciar cache\, backups\, assets\imported\, profiles\custom-themes\
     $cfgPath = Join-Path $Root 'config.json'
@@ -272,17 +334,18 @@ function Invoke-ZKFactoryReset {
         if (Test-Path -LiteralPath $impJson) { Remove-Item -LiteralPath $impJson -Force -ErrorAction SilentlyContinue }
         # Recrear config.json limpio de fábrica para que Wizard.ps1 abra sin errores
         $cleanCfg = [ordered]@{
-            meta        = [ordered]@{ name = 'ZK-Custom'; version = (Get-Date -Format 'yyyy.MM.dd') }
+            meta        = [ordered]@{ name = 'Por defecto'; version = '1.0'; minBuild = 22000 }
+            palette     = [ordered]@{ base = '#1A1B26'; surface = '#24283B'; primary = '#7AA2F7'; secondary = '#BB9AF7'; highlight = '#7DCFFF'; text = '#C0CAF5' }
             modules     = [ordered]@{ Theme = $false; Tweaks = $false; Taskbar = $false; Windhawk = $false; Cursors = $false; Fonts = $false; Wallpaper = $false; Terminal = $false; Animated = $false; DayNight = $false; Folders = $false; BatteryMonitor = $false; Sounds = $false }
             wizard      = [ordered]@{ selections = [ordered]@{}; options = [ordered]@{} }
-            windhawk    = [ordered]@{ mods = @() }
+            windhawk    = [ordered]@{ mods = @(); files = @() }
             taskbar     = [ordered]@{ alignment = 'center'; hideSearch = $false; hideTaskView = $false; hideWidgets = $false }
-            terminal    = [ordered]@{}
-            wallpaper   = [ordered]@{}
-            theme       = [ordered]@{}
+            terminal    = [ordered]@{ font = 'Cascadia Mono'; fontSize = 11; opacity = 92 }
+            wallpaper   = [ordered]@{ file = $null; url = $null; style = 'Fill'; lockScreen = $false }
+            theme       = [ordered]@{ darkMode = $true; transparency = $true }
             tweaks      = [ordered]@{}
-            animated    = [ordered]@{}
-            battery     = [ordered]@{}
+            animated    = [ordered]@{ style = 'none' }
+            battery     = [ordered]@{ enabled = $false; style = 'compact' }
             performance = [ordered]@{}
         }
         [IO.File]::WriteAllText($cfgPath, (ConvertTo-Json $cleanCfg -Depth 10), (New-Object Text.UTF8Encoding($false)))
@@ -313,6 +376,7 @@ function Invoke-ZKFactoryReset {
 
     [pscustomobject]@{
         DryRun                = [bool]$DryRun
+        Aborted               = $false
         ThemesJsonPreserved   = (Test-Path -LiteralPath (Join-Path $Root 'catalog\static\themes.json'))
         Steps                 = $steps.ToArray()
     }

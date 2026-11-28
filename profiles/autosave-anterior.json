@@ -1,53 +1,38 @@
 {
     "name":  "Respaldo automático anterior",
-    "created":  "2026-11-27 16:09:56",
+    "created":  "2026-11-28 00:23:32",
     "config":  {
                    "meta":  {
-                                "name":  "Tokyo Night",
-                                "version":  "2026.11.27"
+                                "name":  "Por defecto",
+                                "version":  "1.0",
+                                "minBuild":  22000
                             },
+                   "palette":  {
+                                   "base":  "#1A1B26",
+                                   "surface":  "#24283B",
+                                   "primary":  "#7AA2F7",
+                                   "secondary":  "#BB9AF7",
+                                   "highlight":  "#7DCFFF",
+                                   "text":  "#C0CAF5"
+                               },
                    "modules":  {
-                                   "Theme":  true,
+                                   "Theme":  false,
                                    "Tweaks":  false,
                                    "Taskbar":  false,
-                                   "Windhawk":  true,
-                                   "Cursors":  true,
-                                   "Fonts":  true,
-                                   "Wallpaper":  true,
-                                   "Terminal":  true,
-                                   "Animated":  true,
-                                   "DayNight":  true,
+                                   "Windhawk":  false,
+                                   "Cursors":  false,
+                                   "Fonts":  false,
+                                   "Wallpaper":  false,
+                                   "Terminal":  false,
+                                   "Animated":  false,
+                                   "DayNight":  false,
                                    "Folders":  false,
-                                   "BatteryMonitor":  true,
-                                   "Sounds":  true
+                                   "BatteryMonitor":  false,
+                                   "Sounds":  false
                                },
                    "wizard":  {
                                   "selections":  {
-                                                     "palette":  "tokyo-night",
-                                                     "wallpaper":  "tokyo-night/wallpapers/night/abstract/lockscreen_00_2560x1440.png",
-                                                     "taskbar":  "TranslucentTaskbar",
-                                                     "startmenu":  "TranslucentStartMenu",
-                                                     "notifications":  "TranslucentShell",
-                                                     "explorer":  "Translucent Explorer11",
-                                                     "settingsapp":  "Densy",
-                                                     "effects":  "acrylic-blur",
-                                                     "corners":  "square",
-                                                     "menus":  "acrylic",
-                                                     "icons":  "All White Icons",
-                                                     "cursors":  "bibata-modern-ice",
-                                                     "trail":  "neon-blue",
-                                                     "selection":  "rounded",
-                                                     "clock":  "seconds",
-                                                     "fonts":  "jetbrains-mono-nf",
-                                                     "startbtn":  "accent",
-                                                     "themes":  "tokyo-cyber",
-                                                     "daynight":  "tokyo",
-                                                     "animated":  "aurora",
-                                                     "tbsize":  "compact",
-                                                     "battery":  "compact",
-                                                     "borders":  "accent",
-                                                     "lockclock":  "pixel",
-                                                     "sounds":  "cyber-hud"
+
                                                  },
                                   "options":  {
                                                   "trail":  {
@@ -57,22 +42,19 @@
 
                                                               },
                                                   "tbsize":  {
-                                                                 "height":  38,
-                                                                 "icon":  20
+
                                                              },
                                                   "startbtn":  {
 
                                                                },
                                                   "selection":  {
-                                                                    "radius":  8,
-                                                                    "opacity":  25,
-                                                                    "border":  1
+
                                                                 },
                                                   "menus":  {
-                                                                "tint":  40
+
                                                             },
                                                   "corners":  {
-                                                                  "custom":  -1
+
                                                               },
                                                   "lockclock":  {
 
@@ -89,312 +71,25 @@
                                                   "settingsapp":  {
 
                                                                   },
-                                                  "battery":  {
-                                                                  "backdrop":  true,
-                                                                  "pollSeconds":  60
-                                                              },
                                                   "profiles":  {
 
                                                                },
+                                                  "battery":  {
+
+                                                              },
                                                   "themes":  {
 
-                                                             },
-                                                  "palette":  {
-
-                                                              },
-                                                  "wallpaper":  {
-
-                                                                },
-                                                  "effects":  {
-
-                                                              },
-                                                  "icons":  {
-
-                                                            },
-                                                  "cursors":  {
-
-                                                              },
-                                                  "clock":  {
-                                                                "builder":  {
-                                                                                "enabled":  true,
-                                                                                "linesCount":  2,
-                                                                                "alignment":  "Derecha",
-                                                                                "separator":  " · ",
-                                                                                "city":  "Madrid",
-                                                                                "lines":  [
-                                                                                              {
-                                                                                                  "hour":  true,
-                                                                                                  "h12":  false,
-                                                                                                  "seconds":  true,
-                                                                                                  "dateMode":  "Ninguna",
-                                                                                                  "cpu":  false,
-                                                                                                  "ram":  false,
-                                                                                                  "gpu":  false,
-                                                                                                  "net":  false,
-                                                                                                  "battery":  false,
-                                                                                                  "weather":  false,
-                                                                                                  "media":  false,
-                                                                                                  "font":  "Segoe UI Variable Text",
-                                                                                                  "fontSize":  12,
-                                                                                                  "bold":  true,
-                                                                                                  "color":  ""
-                                                                                              },
-                                                                                              {
-                                                                                                  "hour":  false,
-                                                                                                  "h12":  false,
-                                                                                                  "seconds":  false,
-                                                                                                  "dateMode":  "Texto",
-                                                                                                  "cpu":  false,
-                                                                                                  "ram":  false,
-                                                                                                  "gpu":  false,
-                                                                                                  "net":  false,
-                                                                                                  "battery":  false,
-                                                                                                  "weather":  false,
-                                                                                                  "media":  false,
-                                                                                                  "font":  "Segoe UI Variable Text",
-                                                                                                  "fontSize":  10,
-                                                                                                  "bold":  false,
-                                                                                                  "color":  ""
-                                                                                              },
-                                                                                              {
-                                                                                                  "hour":  false,
-                                                                                                  "h12":  false,
-                                                                                                  "seconds":  false,
-                                                                                                  "dateMode":  "Ninguna",
-                                                                                                  "cpu":  true,
-                                                                                                  "ram":  true,
-                                                                                                  "gpu":  false,
-                                                                                                  "net":  false,
-                                                                                                  "battery":  false,
-                                                                                                  "weather":  false,
-                                                                                                  "media":  false,
-                                                                                                  "font":  "Cascadia Mono",
-                                                                                                  "fontSize":  10,
-                                                                                                  "bold":  false,
-                                                                                                  "color":  ""
-                                                                                              }
-                                                                                          ]
-                                                                            }
-                                                            },
-                                                  "fonts":  {
-
-                                                            },
-                                                  "borders":  {
-
-                                                              },
-                                                  "daynight":  {
-
-                                                               },
-                                                  "animated":  {
-
-                                                               },
-                                                  "sounds":  {
-
                                                              }
-                                              }
+                                              },
+                                  "lowResources":  false
                               },
                    "windhawk":  {
                                     "mods":  [
-                                                 {
-                                                     "id":  "taskbar-clock-customization",
-                                                     "name":  "Taskbar Clock Customization",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "ShowSeconds":  1,
-                                                                      "TimeFormat":  "HH\u0027:\u0027mm\u0027:\u0027ss",
-                                                                      "DateFormat":  "dd/MM/yyyy",
-                                                                      "TopLine":  "%time%",
-                                                                      "BottomLine":  "%date%",
-                                                                      "TooltipLine":  "-"
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "windows-11-taskbar-styler",
-                                                     "name":  "Windows 11 Taskbar Styler",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "theme":  "TranslucentTaskbar"
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "taskbar-icon-size",
-                                                     "name":  "Taskbar height and icon size",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "TaskbarHeight":  38,
-                                                                      "IconSize":  20,
-                                                                      "TaskbarButtonWidth":  38
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "taskbar-start-button-colorizer",
-                                                     "name":  "Start button colorizer",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "color":  "accent",
-                                                                      "size":  100
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "windows-11-start-menu-styler",
-                                                     "name":  "Windows 11 Start Menu Styler",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "theme":  "TranslucentStartMenu"
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "windows-11-notification-center-styler",
-                                                     "name":  "Windows 11 Notification Center Styler",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "theme":  "TranslucentShell"
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "windows-11-file-explorer-styler",
-                                                     "name":  "Windows 11 File Explorer Styler",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "theme":  "Translucent Explorer11"
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "windows-11-settings-styler",
-                                                     "name":  "Windows 11 Settings Styler",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "theme":  "Densy"
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "translucent-windows",
-                                                     "name":  "Translucent Windows",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "RenderingMod.ThemeBackground":  1,
-                                                                      "RenderingMod.SysColors":  0,
-                                                                      "RenderingMod.AccentColorControls":  1,
-                                                                      "BackgroundEffects.type":  "acrylicblur",
-                                                                      "BackgroundEffects.AccentBlurBehind":  "3A232323",
-                                                                      "FlyoutsEffects":  1,
-                                                                      "RuledPrograms[0].target":  "notepad++.exe",
-                                                                      "RuledPrograms[0].RenderingMod.ThemeBackground":  0,
-                                                                      "RuledPrograms[0].RenderingMod.AccentColorControls":  0,
-                                                                      "RuledPrograms[0].BackgroundEffects.type":  "none",
-                                                                      "RuledPrograms[0].BackgroundEffects.AccentBlurBehind":  "3A232323",
-                                                                      "RuledPrograms[1].target":  "ZK-Custom.exe",
-                                                                      "RuledPrograms[1].RenderingMod.ThemeBackground":  0,
-                                                                      "RuledPrograms[1].RenderingMod.AccentColorControls":  0,
-                                                                      "RuledPrograms[1].BackgroundEffects.type":  "none",
-                                                                      "RuledPrograms[1].BackgroundEffects.AccentBlurBehind":  "3A232323",
-                                                                      "RuledPrograms[2].target":  "ZK-BatteryBar.exe",
-                                                                      "RuledPrograms[2].RenderingMod.ThemeBackground":  0,
-                                                                      "RuledPrograms[2].RenderingMod.AccentColorControls":  0,
-                                                                      "RuledPrograms[2].BackgroundEffects.type":  "none",
-                                                                      "RuledPrograms[2].BackgroundEffects.AccentBlurBehind":  "3A232323",
-                                                                      "RuledPrograms[3].target":  "opera.exe",
-                                                                      "RuledPrograms[3].RenderingMod.ThemeBackground":  0,
-                                                                      "RuledPrograms[3].RenderingMod.AccentColorControls":  0,
-                                                                      "RuledPrograms[3].BackgroundEffects.type":  "acrylicblur",
-                                                                      "RuledPrograms[3].BackgroundEffects.AccentBlurBehind":  "3A232323",
-                                                                      "RuledPrograms[4].target":  "chrome.exe",
-                                                                      "RuledPrograms[4].RenderingMod.ThemeBackground":  0,
-                                                                      "RuledPrograms[4].RenderingMod.AccentColorControls":  0,
-                                                                      "RuledPrograms[4].BackgroundEffects.type":  "acrylicblur",
-                                                                      "RuledPrograms[4].BackgroundEffects.AccentBlurBehind":  "3A232323",
-                                                                      "RuledPrograms[5].target":  "msedge.exe",
-                                                                      "RuledPrograms[5].RenderingMod.ThemeBackground":  0,
-                                                                      "RuledPrograms[5].RenderingMod.AccentColorControls":  0,
-                                                                      "RuledPrograms[5].BackgroundEffects.type":  "acrylicblur",
-                                                                      "RuledPrograms[5].BackgroundEffects.AccentBlurBehind":  "3A232323",
-                                                                      "RuledPrograms[6].target":  "brave.exe",
-                                                                      "RuledPrograms[6].RenderingMod.ThemeBackground":  0,
-                                                                      "RuledPrograms[6].RenderingMod.AccentColorControls":  0,
-                                                                      "RuledPrograms[6].BackgroundEffects.type":  "acrylicblur",
-                                                                      "RuledPrograms[6].BackgroundEffects.AccentBlurBehind":  "3A232323",
-                                                                      "RuledPrograms[7].target":  "vivaldi.exe",
-                                                                      "RuledPrograms[7].RenderingMod.ThemeBackground":  0,
-                                                                      "RuledPrograms[7].RenderingMod.AccentColorControls":  0,
-                                                                      "RuledPrograms[7].BackgroundEffects.type":  "acrylicblur",
-                                                                      "RuledPrograms[7].BackgroundEffects.AccentBlurBehind":  "3A232323",
-                                                                      "RuledPrograms[8].target":  "firefox.exe",
-                                                                      "RuledPrograms[8].RenderingMod.ThemeBackground":  0,
-                                                                      "RuledPrograms[8].RenderingMod.AccentColorControls":  0,
-                                                                      "RuledPrograms[8].BackgroundEffects.type":  "acrylicblur",
-                                                                      "RuledPrograms[8].BackgroundEffects.AccentBlurBehind":  "3A232323"
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "custom-corner-radius",
-                                                     "name":  "Custom Corner Radius",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "radius":  0,
-                                                                      "smallRadius":  0
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "win11-accent-border",
-                                                     "name":  "Windows 11 Accent Window Border",
-                                                     "enabled":  true
-                                                 },
-                                                 {
-                                                     "id":  "invisible-borders",
-                                                     "name":  "Invisible Window Borders",
-                                                     "enabled":  false
-                                                 },
-                                                 {
-                                                     "id":  "explorer-translucent-menus",
-                                                     "name":  "Explorer Translucent Menus",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "backgroundEffect":  "acrylic",
-                                                                      "tintOpacity":  35,
-                                                                      "roundedCorners":  true
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "icon-resource-redirect",
-                                                     "name":  "Resource Redirect",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "iconTheme":  "All White Icons|themes/icons/niivu/All%20White%20Icons.zip"
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "cursor-trail",
-                                                     "name":  "Cursor Trail",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "style":  "simple_line",
-                                                                      "simpleLineOptions.color.values":  "7AA2F7,BB9AF7",
-                                                                      "simpleLineOptions.width.values":  "3,1",
-                                                                      "simpleLineOptions.timeBased.tail_duration":  500
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "rounded-selection-rectangle",
-                                                     "name":  "Rounded Selection Rectangle",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "CornerRadius":  8,
-                                                                      "FillOpacity":  25,
-                                                                      "BorderWidth":  1
-                                                                  }
-                                                 },
-                                                 {
-                                                     "id":  "lock-screen-clock-styler",
-                                                     "name":  "Lock Screen Clock Styler",
-                                                     "enabled":  true,
-                                                     "settings":  {
-                                                                      "clockStyle":  "pixel",
-                                                                      "showSeconds":  true,
-                                                                      "timeFormat":  "24h",
-                                                                      "glassOpacity":  45
-                                                                  }
-                                                 }
-                                             ]
+
+                                             ],
+                                    "files":  [
+
+                                              ]
                                 },
                    "taskbar":  {
                                    "alignment":  "center",
@@ -403,96 +98,33 @@
                                    "hideWidgets":  false
                                },
                    "terminal":  {
-                                    "font":  "JetBrainsMono Nerd Font"
+                                    "font":  "Cascadia Mono",
+                                    "fontSize":  11,
+                                    "opacity":  92
                                 },
                    "wallpaper":  {
                                      "file":  null,
-                                     "url":  "https://raw.githubusercontent.com/tokyo-night/wallpapers/main/night/abstract/lockscreen_00_2560x1440.png",
-                                     "size":  96427,
-                                     "name":  "Night lockscreen 00"
+                                     "url":  null,
+                                     "style":  "Fill",
+                                     "lockScreen":  false
                                  },
                    "theme":  {
-                                 "darkMode":  true
+                                 "darkMode":  true,
+                                 "transparency":  true
                              },
                    "tweaks":  {
 
                               },
                    "animated":  {
-                                    "style":  "aurora",
-                                    "file":  null,
-                                    "hideLively":  true,
-                                    "screensaver":  false,
-                                    "saverMinutes":  10
+                                    "style":  "none"
                                 },
                    "battery":  {
-                                   "enabled":  true,
-                                   "style":  "compact",
-                                   "backdrop":  false,
-                                   "lowThreshold":  15,
-                                   "showCharging":  true,
-                                   "dimIdle":  true,
-                                   "multiMonitor":  true,
-                                   "pollSeconds":  60,
-                                   "lowResources":  false
+                                   "enabled":  false,
+                                   "style":  "compact"
                                },
                    "performance":  {
                                        "lowResources":  false,
                                        "disableAutoExpand":  false
-                                   },
-                   "palette":  {
-                                   "base":  "#1A1B26",
-                                   "surface":  "#24283B",
-                                   "primary":  "#7AA2F7",
-                                   "secondary":  "#BB9AF7",
-                                   "highlight":  "#7DCFFF",
-                                   "text":  "#C0CAF5",
-                                   "muted":  "#565F89",
-                                   "ansi":  {
-                                                "black":  "#15161E",
-                                                "red":  "#F7768E",
-                                                "green":  "#9ECE6A",
-                                                "yellow":  "#E0AF68",
-                                                "blue":  "#7AA2F7",
-                                                "purple":  "#BB9AF7",
-                                                "cyan":  "#7DCFFF",
-                                                "white":  "#A9B1D6",
-                                                "brightBlack":  "#565F89",
-                                                "brightRed":  "#F7768E",
-                                                "brightGreen":  "#9ECE6A",
-                                                "brightYellow":  "#E0AF68",
-                                                "brightBlue":  "#7AA2F7",
-                                                "brightPurple":  "#BB9AF7",
-                                                "brightCyan":  "#7DCFFF",
-                                                "brightWhite":  "#C0CAF5"
-                                            }
-                               },
-                   "cursors":  {
-                                   "source":  "github",
-                                   "repo":  "ful1e5/Bibata_Cursor",
-                                   "asset":  "^Bibata-Modern-Ice-Windows\\.zip$",
-                                   "variant":  "Regular"
-                               },
-                   "fonts":  [
-                                 {
-                                     "family":  "JetBrainsMono Nerd Font",
-                                     "source":  "github",
-                                     "repo":  "ryanoasis/nerd-fonts",
-                                     "asset":  "^JetBrainsMono\\.zip$",
-                                     "filter":  "^JetBrainsMonoNerdFont-.*\\.(ttf|otf)$"
-                                 }
-                             ],
-                   "daynight":  {
-                                    "enabled":  true,
-                                    "day":  "catppuccin-latte",
-                                    "night":  "tokyo-night",
-                                    "dayHour":  7,
-                                    "nightHour":  19
-                                },
-                   "folders":  {
-
-                               },
-                   "sounds":  {
-                                  "scheme":  "cyber-hud"
-                              }
+                                   }
                }
 }

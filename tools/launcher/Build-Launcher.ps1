@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     Genera el icono y compila ZK-Custom.exe con el compilador de C# que trae Windows (.NET Framework 4).

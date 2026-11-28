@@ -1,4 +1,4 @@
-# NotepadPP.ps1 - Notepad++ personalizado con su propio motor de temas (lo llama 70-Terminal.ps1).
+﻿# NotepadPP.ps1 - Notepad++ personalizado con su propio motor de temas (lo llama 70-Terminal.ps1).
 # Translucent Windows no puede tocar Notepad++ (sus colores rompen pestanas y margen, y el cristal borra el texto),
 # asi que la personalizacion se hace por dentro:
 #   - Tema de sintaxis "ZK-Custom.xml" generado desde la paleta (fondo, texto, acentos, comentarios, pestanas,

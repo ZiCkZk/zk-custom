@@ -1,102 +1,534 @@
-# ZK-Custom — Technical Architecture & AI Session Context
+# ZK-Custom — Contexto técnico para desarrolladores y sesiones de IA
 
-> **Purpose:** Single source of truth for future developers and AI coding sessions working on `d:\ZiCk\Proyectos\Zk-Custom`. Read this document before making any architectural or code changes.
-
----
-
-## 1. Non-Negotiable Engineering Rules
-
-1. **Zero System Damage & Zero External Executables:**
-   - NEVER modify `System32`, install `.msstyles` patchers (`SecureUxTheme`, `UltraUXThemePatcher`, `StartAllBack`), or execute/retain `.exe`, `.dll`, or `.msstyles` files from external downloads.
-   - All visual changes MUST go strictly through **Windhawk** (`windhawk-cli`), **Lively Wallpaper**, **HKCU** registry keys (backed up to `backups\<timestamp>\`), or clean Win32 resource DLLs compiled locally from `.ico` files via Windows' own `csc.exe`.
-2. **UTF-8 with BOM on PowerShell 5.1 Scripts:**
-   - PowerShell 5.1 reads `.ps1` / `.psm1` files without BOM as Windows-1252 (ANSI), corrupting Spanish accents (`á, é, í, ó, ú, ñ, «, »`).
-   - **Every modified `.ps1` and `.psm1` file MUST be saved as UTF-8 with BOM (`0xEF 0xBB 0xBF`).**
-   - JSON files MUST be saved as UTF-8 without BOM (`New-Object Text.UTF8Encoding($false)`).
-3. **Zero WPF UI Thread Blocking:**
-   - Network requests, `msedge.exe --headless --dump-dom`, archive extraction (`tar.exe`), catalog rebuilds, and AI theme generation MUST run in background `Runspace` / `RunspacePool` jobs monitored by `DispatcherTimer`, never synchronously on the WPF UI thread.
-4. **Strict Security Whitelist for Archive Extraction:**
-   - `Expand-ZKSafeArchive` (`modules\CatalogExpanderAgent.psm1`) extracts using `tar.exe`, keeps ONLY `.png`, `.bmp`, `.cur`, `.ani`, `.inf`, `.ico`, `.jpg`, `.mp4`, `.webm`, `.wav`, and immediately deletes the source archive plus any `.exe`, `.dll`, or `.msstyles`.
-5. **Frozen Subsystem — Wireless Battery Monitor:**
-   - `tools\battery\ZK-BatteryBar.cs`, `tools\battery\ZK-BatteryBar.exe`, `tools\battery\Build-BatteryBar.ps1`, `modules\38-BatteryMonitor.ps1`, and `catalog\static\battery.json` are production-verified and frozen. Do not modify unless explicitly requested.
+> **Léelo entero antes de tocar código.** Es la fuente de verdad sobre:
+> - la arquitectura;
+> - los contratos entre módulos;
+> - las reglas que no se pueden romper;
+> - los fallos reales ya corregidos (no los reintroduzcas).
+>
+> La guía de uso para el usuario final está en [README.md](README.md).
+>
+> Ruta del proyecto: `D:\ZiCk\Proyectos\Zk-Custom`. Rama principal: `main`. Remoto: `origin` (GitHub).
 
 ---
 
-## 2. Repository Map & Module Responsibilities
+## 0. Cómo trabajar en este repositorio (protocolo para IA)
 
-### Root Entry Points
-| File | Role |
-| :--- | :--- |
-| `ZK-Custom.exe` / `Wizard.cmd` | Launches `Wizard.ps1` with `-STA` and elevation. |
-| `Wizard.ps1` | Main WPF application (~4,800 lines): 29 sections, live desktop preview (`Render-Desktop`), family grouping, interactive Clock Builder, 2-tab Start Menu, Sound Board, Deep Clean UI, async agents, and `-SelfTest` (9 automated suites). |
-| `Install.cmd` / `Install.ps1` | Headless applier reading `config.json`, running `Compat.psm1`, backing up state, executing enabled modules in numeric order (`10-*` to `75-*`), managing single `Restart-Explorer` + Lively relaunch, and registering UpdateGuard. Supports `-DryRun`. |
-| `Restore.ps1` | Full rollback from `backups\<timestamp>\`: stops `explorer.exe` cleanly BEFORE `Restore-Windhawk` (prevents `0xc0000005` crash), restores HKCU `.reg`, removes created files/tasks/UpdateGuard, restarts Explorer. |
-| `config.json` | Active user state & selections. Auto-regenerated cleanly by `Wizard.ps1` if missing (e.g., after factory reset). |
-
-### Core Modules (`modules\`)
-| Module | Exports / Purpose |
-| :--- | :--- |
-| `Core.psm1` | `Initialize-ZKCustom`, `Set-RegValue`, `Backup-RegistryKey`, `Read-CursorInf`, `Restart-Explorer`, `Test-ZKCatalogItemValid` (strict Phase 0 catalog validator: rejects broken/uncompiled/mismatched Windhawk items). |
-| `Compat.psm1` | `Get-ZKSystemProfile` (auto low-resource detection), `Repair-ZKConfig` (in-memory safety fixer: 3-line clock `TaskbarHeight >= 48`, strips undeclared `controlStyles*` from `taskbar-clock-customization`, browser contrast rules preserving glass while disabling `ThemeBackground`/`AccentColorControls` on `opera.exe`/`chrome.exe`/`msedge.exe`/`brave.exe`/`vivaldi.exe`/`firefox.exe`, translucent battery pill, Start Menu/Explorer PNG dark scrim, LowResources cleanup), `Get-ZKTranslucentSettings`, `Get-ZKGlassRules`. |
-| `Windhawk.psm1` | `Install-Windhawk`, `Set-WindhawkMod`, `Backup-Windhawk`, `Restore-Windhawk`, `Hide-Windhawk`, `Restart-ShellHosts`. |
-| `CatalogExpanderAgent.psm1` | `Expand-ZKSafeArchive`, `Invoke-ZKVSThemesCrawl` (Edge headless + 24h cache in `cache\vsthemes\`, hybrid pages `1–8` into `catalog\generated\vsthemes-index.json` across 7 categories), `Ensure-ZKVSThemeItemReady` (on-demand hydration + conversion), `Get-ZKVSThemesIndexItems`, `Test-ZKVSThemesAutoSyncNeeded`, `Start-ZKCatalogSyncJob` / `Test-*` / `Get-*`, `Import-ZKVSThemesSoundPack`, `Import-ZKWindhawkGuideThemes`. |
-| `SearchAgents.psm1` | `Resolve-SearchIntent`, `Start-ZKSmartSearch`, `Start-ZKSectionWebSearch`, `Get-ZKSectionSearchCapabilities`. **DeviantArt is permanently disconnected**; allowed web sources are Wallhaven, GitHub, and VSThemes. |
-| `ThemeComposerAgent.psm1` | `Invoke-ZKComposeThemeCore`, `Start-ZKThemeComposerJob`, `Start-ZKThemeBatchJob`, `ConvertFrom-ZKVSThemeToWindhawk` (translates `vsthemes.org/en/themes/windows11/` entries into 100% native Windhawk themes), `Get-ZKContrastRatio` (WCAG >= 4.5:1), `Get-ZKImageDominantColors`. Never modifies `catalog\static\themes.json`. |
-| `OrbArt.ps1` | Vector orb renderer (`New-OrbImage`, `Save-OrbSet`, `New-FolderImage`, `Save-IcoFile`) + `Build-ZKVectorOrbsHD` (generates 16 curated HD transparent orbs at `64x64` & `128x128` into `catalog\previews\orbs\`, `assets\orbs\hd\`, `catalog\static\startbtn.json`). |
-| `OrbPremium.ps1` | `Test-ZKOrbImageValid` (`1:1` ±10% with ≥12% alpha OR `1:3` vertical strip; rejects panoramic screenshots), `Convert-ZKOrbBmpToPng` (`#FF00FF` magenta / `#000000` black -> transparent alpha), `Import-ZKOrbPacksFromFolder` (auto-scans `assets\orbs\packs\`), `Import-ZKVSThemesOrbPack` (`MulticolorFamily` vs `MegaPack`), `Invoke-ZKPurgeGenericOrbs`, `Invoke-ZKPurgeDeviantArtOrbs`. |
-| `IconTools.ps1` | Native Win32 icon/cursor extraction (`Get-IconBitmap`, `Test-IconResource`, `Get-CursorBitmap`) + `Build-ZKIconPackDll` (compiles clean Win32 resource `.dll` via `csc.exe` + `BeginUpdateResource`/`UpdateResource` mapping standard shell icon IDs `3, 4, 8, 15, 31, 32, 109, 184, 113`). |
-| `10-Theme.ps1` .. `75-DayNight.ps1` | Ordered apply modules. Key highlights:<br>- `22-Sounds.ps1`: `ConvertTo-ZKNormalizedWav` (PCM 44.1 kHz / 16-bit at 90% peak), `Get-ZKSoundSchemeMap` (7 events), writes both `.Current` and active scheme subkey in `HKCU:\AppEvents\Schemes`.<br>- `30-Windhawk.ps1`: `Resolve-ZKModPaletteTokens` resolves `{primary}`, `{secondary}`, `{highlight}`, `{text}`, `{base}` before calling `Set-WindhawkMod`.<br>- `40-Cursors.ps1`: `New-ZKAutoCursorInf` auto-generates `zk-auto.inf` (15 standard roles) when a pack lacks `.inf`; supports `localDir`.<br>- `62-Animated.ps1`: Lively Wallpaper HTML templates + `.mp4`/`.webm` video support. |
-| `90-DeepClean.ps1` | `Get-ZKDeepCleanReport` (real-time MB/count across Cache, UnusedThemes, UnusedImports, Backups), `Invoke-ZKDeepClean` (`-DryRun` supported), `Invoke-ZKFactoryReset` (runs `Restore.ps1` if backups exist, recreates clean `config.json`, preserves `catalog\static\themes.json`, rebuilds index, relaunches `Wizard.ps1`). |
-
-### Catalog & Tools
-- `catalog\Build-Catalog.ps1`: Generates Windhawk/wallpaper catalogs (`-IndexOnly` rebuilds `search-index.json`, HD vector orbs, local orb packs, and purges DeviantArt offline).
-- `catalog\Build-FontPreviews.ps1`: Loads `.ttf`/`.otf` into memory via `System.Drawing.Text.PrivateFontCollection.AddFontFile()` and renders uniform terminal cards (`catalog\previews\fonts\v3\*.png`) with real text + Nerd Font glyphs (`\uF121`, `\uF303`, `\uF07C`, `\uF418`, `\uF013`). Supports `-Offline`.
-- `tools\Watch-WindowsUpdate.ps1`: UpdateGuard (`-Simulate`, `-Register`, `-Unregister`).
-- `tools\Switch-DayNight.ps1`: Scheduled Day/Night palette switcher.
+1. **Antes de cambiar nada:**
+   - Ejecuta la batería de pruebas y anota el resultado base:
+     `powershell -STA -ExecutionPolicy Bypass -File .\Wizard.ps1 -SelfTest` (debe dar `ExitCode 0` y 14 `[PASS]`).
+   - El SelfTest está aislado en `cache\selftest\`: **no** toca `profiles\autosave-anterior.json` ni `backups\` (TEST 11 lo verifica con hash).
+2. **Al editar `.ps1` / `.psm1`:**
+   - Guarda siempre en **UTF-8 con BOM**.
+   - Si editas con Python, **no uses cadenas no-raw con barras invertidas**. Ya ocurrió que `\v`, `\b` y `\a` se convirtieron en caracteres de control dentro de rutas y regex y rompieron el código en silencio.
+   - Tras editar, comprueba que no hay caracteres de control (el TEST 10h revisa BOM + sintaxis, y el escaneo de control chars se documenta en §9).
+3. **Al terminar:**
+   - Vuelve a ejecutar el SelfTest y `Install.cmd -DryRun`. Ambos con `ExitCode 0`.
+   - Si añades un comportamiento nuevo, **añade su prueba** al SelfTest (nuevo `TEST N` antes del bloque `} finally {` final de `if ($SelfTest)` en `Wizard.ps1`).
+4. **Nunca:**
+   - ejecutes `Restore.ps1`, `Install.ps1` sin `-DryRun` ni el «reinicio de fábrica» como prueba en la máquina del usuario: cambian su Windows de verdad;
+   - lances sincronizaciones reales de vsthemes.org en bucle (ver §6.5).
+5. **Comandos sin definir y botones sin acción:** TEST 11b analiza el AST de `Wizard.ps1`. Todo comando invocado debe existir y todo botón de `$OptSpecs` debe tener rama en el `switch` de botones (si no, cae en `default { Select-LocalWallpaper }`).
 
 ---
 
-## 3. Critical Platform & PowerShell 5.1 Gotchas (Learned from Real Bugs)
+## 1. Reglas inquebrantables
 
-1. **`OrderedDictionary` Integer Key Trap:**
-   - Never use `[int]` keys on `[ordered]@{}` (`System.Collections.Specialized.OrderedDictionary`)! Indexing `$od[3]` performs a **positional lookup** (throws `ArgumentOutOfRangeException` or `ArgumentException`). Always prefix or stringify keys (`"k_$key"`, `"3"`).
-2. **`ConvertFrom-Json` Array Wrapping:**
-   - `@(Get-Content file.json -Raw | ConvertFrom-Json)` can wrap a PS 5.1 array inside a 1-element array, and `ConvertTo-Json $arr` can emit `{"value": [...]}`. Always unwrap `$arr = if ($raw -is [Array]) { $raw } else { @($raw) }` and serialize with `ConvertTo-Json -InputObject $arr -Depth 8`.
-3. **Dot-Sourcing Scripts with `param($Config, $Root)`:**
-   - Dot-sourcing `. .\modules\22-Sounds.ps1` without arguments binds `$Root = $null` in the caller's scope! Always pass `-Config $null -Root $Root` when dot-sourcing installer modules from `Wizard.ps1` or agents.
-4. **Windhawk `taskbar-clock-customization` Declared Settings:**
-   - NEVER emit `controlStyles*` or `resourceVariables*` on `taskbar-clock-customization` (those belong to `windows-11-taskbar-styler`).
-   - On Windows 11, `MiddleLine` is Windows 10 ONLY. Real 3-line clocks on Windows 11 use `%newline%` inside `BottomLine` + `TimeStyle.LineHeight = 11`, `DateStyle.LineHeight = 11`, `TextSpacing = -2`, and `DataCollection.UpdateInterval` in **seconds** (`1` or `2`, not `1000`).
-5. **WPF Color Conversion & File Locks:**
-   - Always use `ConvertTo-ZKSafeColor` / `ConvertTo-ZKSafeBrush` in `Wizard.ps1` (never raw `[Windows.Media.ColorConverter]::ConvertFromString` on untrusted strings).
-   - Format XAML decimal opacities with `[Globalization.CultureInfo]::InvariantCulture` (Spanish Windows formats floats with commas).
-   - Expand `%APPDATA%` with `[Environment]::ExpandEnvironmentVariables(...)` before inserting into XAML `ImageBrush`.
-   - When regenerating PNG previews while `ZK-Custom` may be open, write via `MemoryStream` -> `[IO.File]::WriteAllBytes` (and versioned folders like `previews\fonts\v3\` if previous files are locked by WPF).
-6. **Headless `Compress-Archive` Console Bug:**
-   - In non-interactive/redirected shells, `Compress-Archive` can throw Win32 `0x5` (`Write-Progress`). Prefer `[System.IO.Compression.ZipFile]::CreateFromDirectory(...)`.
-7. **Wizard UI Theme & Family Grouping:**
-   - `Update-UiTheme` ALWAYS calls `Set-UiTheme (Get-WindowsPalette)` so the ZK-Custom UI matches the live Windows dark/light mode and accent color on every run.
-   - `$GroupedFamilySteps` (`explorer`, `notifications`, `taskbar`, `startmenu`, `effects`, `borders`, `icons`, `cursors`, `lockclock`, `startbtn`) collapses multi-variant families into 1 card (`N variantes` badge) with variant pills + `syncPalette = $true` in *Ajustes*.
-   - `Render-Desktop` displays the real high-res preview IN PLACE for both hovered AND selected items (plus styled Explorer title buttons and PNG watermarks).
+| # | Regla | Dónde se aplica / prueba |
+|---|---|---|
+| 1 | **UTF-8 con BOM** en todo `.ps1`/`.psm1`. PS 5.1 lee los archivos sin BOM como ANSI y corrompe las tildes. Los JSON van en **UTF-8 sin BOM** (`New-Object Text.UTF8Encoding($false)`). | TEST 10h |
+| 2 | **Cero daños al sistema.** Nunca se toca `System32` ni `uxtheme.dll` ni se instalan parches `.msstyles`. Los iconos se cambian con el mod *icon-resource-redirect* de Windhawk apuntando a DLL propias. | — |
+| 3 | **Cero binarios externos.** Ningún `.exe`/`.dll`/`.msstyles`/script de un paquete descargado se conserva ni se ejecuta. Única excepción: `assets\imported\icons\<pack>\zk-icons-*.dll`, compiladas localmente con `csc.exe`. `Find-ZKUnsafeBinaries` (Core) audita `assets\` y `cache\`. | TEST 10g |
+| 4 | **WPF nunca se bloquea.** Red, extracción, compilación, generación de temas o miniaturas van en otro runspace (`Start-ZKUiJob`, `Start-ZKCatalogSyncJob`, `Start-ZKThemeComposerJob`, `Start-ZKSmartSearch`) y se recogen con un `DispatcherTimer`. | — |
+| 5 | **Reversibilidad.** Todo cambio en HKCU, fuentes, sonidos, tareas o Windhawk se respalda en `backups\<fecha>\` y se revierte con `Restore.ps1`. | TEST 10a |
+| 6 | **Datos del usuario intocables.** Ninguna limpieza borra archivos del usuario por **nombre o formato**. La purga de orbs solo borra `da-*`/`deviant*`. La limpieza profunda considera «en uso» lo que nombra `config.json` **o** cualquier tarjeta del catálogo. Las importaciones trabajan **sobre una copia** del archivo descargado. | TEST 10f, 12h |
+| 7 | **Cero tarjetas muertas.** Cada tarjeta se valida contra su sección (`Test-ZKCatalogItemValid`) al cargarse, y cada `apply.type` tiene rama en `Set-SelectionCore`. | TEST 10i |
+| 8 | **Respeto a vsthemes.org.** Se cumple su `robots.txt`, todas las solicitudes pasan por el presupuesto diario y la pausa creciente, y no se usan técnicas de evasión anti-bot (§6.5). | TEST 11c, 13 |
+| 9 | **Los mods de Windhawk nunca se escriben con `explorer.exe` en marcha.** Se aplican en el único reinicio del Explorador (§5.3). | TEST 14a |
+| 10 | **Subsistema de batería**: tocar `ZK-BatteryBar.cs` solo si el usuario lo pide; tras cambiarlo, compilar (`csc`) para comprobar. | TEST 11f |
 
 ---
 
-## 4. Verification Contract (Must Pass Before Any Commit)
+## 2. Mapa del repositorio
 
-Run both commands and require **`ExitCode: 0`**:
+### 2.1 Puntos de entrada
 
-```powershell
-powershell -NoProfile -STA -ExecutionPolicy Bypass -File .\Wizard.ps1 -SelfTest
-.\Install.cmd -DryRun
+| Archivo | Función |
+|---|---|
+| `ZK-Custom.exe` | Lanzador compilado desde `tools\launcher\Launcher.cs` (abre `Wizard.ps1` con `-STA` y elevación). |
+| `Wizard.cmd` / `Wizard.ps1` | Aplicación WPF (~5 700 líneas). Interfaz, vista previa, agentes, pruebas (`-SelfTest`). |
+| `Install.cmd` / `Install.ps1` | Aplicador sin interfaz. Lee `config.json` (o `-ConfigPath`), pasa `Compat`, respalda y ejecuta los módulos `NN-*.ps1` en orden numérico. Parámetros: `-ConfigPath -Only -BackupDir -SkipRestorePoint -NoExplorerRestart -DryRun`. **Sale con código 1** si falla algún módulo. En `-DryRun` el registro va a `cache\dryrun\<fecha>\` (nunca a `backups\`) y no consulta GitHub. |
+| `Restore.ps1` | Reversión. Parámetros: `-BackupDir`, `-All` (todas las copias restaurables, de la más nueva a la más antigua), `-Force` (desatendido). Elige automáticamente la última copia **restaurable** (ignora carpetas con solo `install.log`). Si se autoeleva, espera y devuelve el código del proceso elevado. Orden: Windhawk (con Explorador cerrado) → claves nuevas borradas → `.reg` reimportados → archivos creados → Notepad++ → carpetas → Lively → tareas Día/Noche y batería → UpdateGuard → avisos al sistema → reinicio del Explorador. |
+| `config.json` | Estado del usuario (§4). Se regenera limpio si falta. |
+
+### 2.2 Módulos (`modules\`)
+
+Los **módulos de aplicación** se ejecutan desde `Install.ps1` como `& .\modules\NN-Nombre.ps1 -Config $Config -Root $Root`. Solo se ejecutan si `config.modules.<Nombre>` es verdadero o si están en `-Only`.
+
+| Módulo | Qué hace |
+|---|---|
+| `10-Theme.ps1` | Modo oscuro/claro, transparencias, color de acento. |
+| `15-Tweaks.ps1` | Detalles visuales del registro. |
+| `20-Apps.ps1` | Apps auxiliares por winget. |
+| `22-Sounds.ps1` | `ConvertTo-ZKNormalizedWav` (PCM 44,1 kHz/16 bits, pico 90 %) y `Get-ZKSoundSchemeMap` (7 eventos). Escribe `.Current` y el esquema activo en `HKCU:\AppEvents\Schemes`. En `-DryRun` no normaliza (no escribe archivos). |
+| `25-Taskbar.ps1` | Alineación, búsqueda, vista de tareas y widgets (Windows bloquea `TaskbarDa` por registro en algunas compilaciones: aviso, no error). |
+| `30-Windhawk.ps1` | `Resolve-ZKModPaletteTokens` sustituye `{primary}` `{secondary}` `{highlight}` `{text}` `{base}`. Copia los `windhawk.files` y respalda Windhawk. **Encola** todos los mods en `$global:ZKPendingMods` y el de iconos en `$global:ZKPendingIcon` (§5.3). |
+| `38-BatteryMonitor.ps1` | Genera `%APPDATA%\ZK-Custom\battery.json`, registra la tarea `ZK-Custom Bateria inalambrica` y arranca `ZK-BatteryBar.exe`. Si `battery.enabled=false`, detiene el proceso y quita la tarea. |
+| `40-Cursors.ps1` | Packs de GitHub, URL o carpeta local (`localDir`). `New-ZKAutoCursorInf` genera `zk-auto.inf` (15 roles) si falta el `.inf`. Copia a `C:\Windows\Cursors\<esquema>`. |
+| `50-Fonts.ps1` | Instala Nerd Fonts por usuario. |
+| `55-Folders.ps1` | Carpetas de colores (`desktop.ini`, respaldo en `folders-before.json`). |
+| `60-Wallpaper.ps1` | Fondo por URL (con caché) o archivo; opcionalmente en la pantalla de bloqueo (`PersonalizationCSP`). |
+| `62-Animated.ps1` | Lively Wallpaper. `Get-LivelyCu` busca `Livelycu.exe` y, si no está (**Lively 2.x ya no lo trae**), `Lively.exe`, que acepta los mismos comandos (`setwp`, `closewp`). Plantillas HTML o vídeo. Salvapantallas opcional. |
+| `70-Terminal.ps1`, `NotepadPP.ps1` | Esquema de Windows Terminal y tema de Notepad++ con la paleta. |
+| `75-DayNight.ps1` | Tarea programada que ejecuta `tools\Switch-DayNight.ps1`. |
+| `90-DeepClean.ps1` | `Get-ZKDeepCleanReport`, `Invoke-ZKDeepClean` (`Cache`/`UnusedThemes`/`UnusedImports`/`OldBackups`/`AllBackups`/`Total`, con `-DryRun`), `Invoke-ZKFactoryReset` y `Test-ZKRestorableBackupDir`. **No es un módulo de aplicación aunque empiece por número.** |
+
+**Bibliotecas:**
+
+| Archivo | Exporta / contenido clave |
+|---|---|
+| `Core.psm1` | Contexto (`Initialize-ZKCustom`, `Get-ZKContext`), registro con respaldo (`Set-RegValue`, `Remove-RegValue`, `Backup-RegistryKey`, `Register-CreatedFile`), descargas verificadas (`Save-Download`, `Get-GitHubReleaseAsset`), `Expand-ToCache` (purga ejecutables tras extraer), `Restart-Explorer -WhileStopped`, `Read-CursorInf`, `ConvertTo-Hashtable` (**ver §8.1**), `Find-ZKUnsafeBinaries`, `Test-ZKCatalogItemValid` (validador estricto por sección). |
+| `Compat.psm1` | `Repair-ZKConfig` (corrige en memoria combinaciones problemáticas; reglas en §5.2), `Get-ZKSystemProfile` (detección de bajos recursos), `Get-ZKTranslucentSettings`, `Get-ZKGlassRules`, `Get-ZKProp`/`Set-ZKProp` (acceso uniforme a hashtable o PSCustomObject). |
+| `Windhawk.psm1` | `Get-WindhawkInfo`, `Install-Windhawk` (SHA-256 de GitHub; no deja el instalador en caché), `Invoke-WindhawkCli`, `Set-WindhawkMod`, `Write-WindhawkModSettings` (omite claves no declaradas, §5.3), `Invoke-PendingWindhawkChanges`, `Invoke-PendingIconChange`, `Hide-Windhawk`, `Backup/Restore-Windhawk`, `Restart-ShellHosts`, `Restore-SystemColors`, `Clear-IconCache`. |
+| `CatalogExpanderAgent.psm1` | Catálogo importado (`imported-catalog.json`), `Expand-ZKSafeArchive` (lista blanca + comprimidos anidados), todo el pipeline de VSThemes (§6) y `Start-ZKCatalogSyncJob`. |
+| `SearchAgents.psm1` | `Resolve-SearchIntent` (polaridad, acabado, color, ánimos), `Start-ZKSmartSearch` (RunspacePool: Local por Delta-E + Wallhaven + GitHub + VSThemes; **DeviantArt desconectado para siempre**), `Get-ZKSmartSearchResult`, conversores de color (`ConvertFrom-ZKHexToRgb`…). |
+| `ThemeComposerAgent.psm1` | Composición de temas (§7), WCAG (`Get-ZKContrastRatio` ≥ 4,5:1), temas propios (`Save/Rename/Copy/Remove-ZKCustomTheme`), temas oficiales ocultos, `Save-ZKSessionAutosave -Path`, `Get-ZKImageDominantColors`, `Get-ZKImageAccentHex`, `Get-ZKUserOwnedCandidates`, `Start-ZKThemeComposerJob`, `Start-ZKThemeBatchJob`, `ConvertFrom-ZKVSThemeToWindhawk`. |
+| `OrbArt.ps1`, `OrbPremium.ps1` | Orbs vectoriales (`Build-ZKVectorOrbsHD`, 16 HD), validación (`Test-ZKOrbImageValid`, `Test-ZKOrbStripShape`), `ConvertTo-OrbSet` (3 estados a 256 px, **sin esfera artificial**), `Convert-ZKOrbBmpToPng`, `Import-ZKVSThemesOrbPack`, `Import-ZKOrbPacksFromFolder`, `Invoke-ZKPurgeDeviantArtOrbs` (solo `da-*`/`deviant*`). |
+| `IconTools.ps1` | `Get-IconBitmap`, `Test-IconResource`, `Build-ZKIconPackDll` (`.ico` → DLL), `Read-ZKResFile`/`Write-ZKResFile`, `Build-ZKIconDllsFrom7tsp` (§6.4). |
+| `AnimatedPreview.ps1` | `Build-ZKAnimatedPreviews` (captura con Edge de cada plantilla HTML con la paleta, modo `#preview`), `Get-ZKAnimatedPreviewPath`, `Save-ZKVideoThumbnail` (miniatura del Explorador vía `IShellItemImageFactory`). |
+
+### 2.3 Catálogo (`catalog\`)
+
+- **`static\*.json`** (curados a mano, en git):
+  - **Paletas y temas:** `palettes` (32), `themes` (22, **nunca se modifica desde código**), `extreme-archetypes` (8 arquetipos + estilos de botones de título).
+  - **Botón Inicio:** `startbtn` (16 orbs HD), `startbutton` (logo de color).
+  - **Reloj y bloqueo:** `clock` (19), `lockclock` (14; **solo claves declaradas por `lock-screen-clock-styler` 0.6**: `clockStyle timeFormat showSeconds glassOpacity clockFontSize verticalOffset clockAlignment hideDefaultWidgets hideDefaultClock showDateCapsule showBatteryStatus`; `clockAlignment ∈ auto|center|bottomLeft|left|right`).
+  - **Ventanas y barra:** `effects`, `corners`, `borders`, `menus`, `selection`, `trail`, `taskbarsize`.
+  - **Ratón, fuentes y sonido:** `cursors` (37), `fonts` (23), `sounds` (5).
+  - **Fondos animados y otros:** `animated` (11), `battery`, `daynight`, `tweaks`.
+  - **Presets y arte:** `hud-presets` (presets HUD por sección), `startmenu-art` (11).
+  - **Agentes y VSThemes:** `agent-sources` (fuentes de los agentes), `vsthemes-seed` (72 fichas reales de VSThemes).
+- **`generated\*.json`** (regenerables):
+  - `Build-Catalog.ps1` genera desde los repos oficiales de Windhawk `taskbar`, `startmenu`, `notifications`, `explorer`, `settings`, `icons`, `cursorsmod` y `wallpapers` (600), además de `search-index.json` (índice cromático).
+  - `imported-catalog.json` lo escriben los agentes y `vsthemes-index.json` el crawler.
+  - **Las entradas generadas NO llevan `family`/`variant`**: la agrupación la hace solo el asistente (§3.3).
+- **Scripts:**
+  - `Build-Catalog.ps1` (`-IndexOnly` solo reconstruye el índice, los orbs HD y los packs locales).
+  - `Build-FontPreviews.ps1` (`PrivateFontCollection`, texto + glifos Nerd Font, en `previews\fonts\v3\`).
+  - `Build-IconPreviews.ps1`, `Build-CursorPreviews.ps1`, `Build-StartMenuArtGallery.ps1`.
+  - Mantenimiento: `Evaluate-StableOptions.ps1`, `Expand-CatalogContent.ps1`, `Import-RealCommunity.ps1`, `Upgrade-RealAssets.ps1` (sus bucles de orbs de DeviantArt están desconectados).
+- `animated\template.html`: plantilla de Lively. Variables `%STYLE% %BASE% %SURFACE% %PRIMARY% %SECONDARY% %HIGHLIGHT% %TEXT%`. Con `#preview` en la URL (`ZK_PREVIEW`), simula ~4 s antes de capturar. Lively nunca usa ese modo.
+
+### 2.4 Herramientas (`tools\`)
+
+- **`battery\ZK-BatteryBar.cs` + `Build-BatteryBar.ps1`:** monitor nativo (WinForms).
+  - **Qué consulta:** propiedades SetupAPI (Bluetooth/BLE), HID de Logitech/Razer/SteelSeries/Corsair/Sony y XInput.
+  - **Qué no abre:** lee el fabricante de la **ruta** del dispositivo y no abre los de marcas no soportadas.
+  - **Recompilar:** el script detiene la instancia, avisa si falta elevación y la relanza con los mismos argumentos.
+  - **Si el `.exe` está bloqueado por una instancia elevada:** compilar con otro nombre y renombrar (Windows permite renombrar un ejecutable en uso). El anterior queda como `*.old.exe` (ignorado por git).
+- **`Watch-WindowsUpdate.ps1` (UpdateGuard):**
+  - **Opciones:** `-Register`, `-Unregister`, `-Simulate`.
+  - **Tarea:** se registra con `RunLevel Highest` para el usuario actual, para que no pida UAC en cada inicio de sesión.
+  - **Reaplicación:** vuelve a aplicar con `Install.ps1` en un proceso aparte y lee su código de salida.
+- `Switch-DayNight.ps1`: cambio de paleta programado.
+- `launcher\`: compila `ZK-Custom.exe`.
+
+### 2.5 Datos en disco
+
+| Ruta | En git | Contenido |
+|---|---|---|
+| `backups\<yyyyMMdd-HHmmss>[-etiqueta]\` | no (solo `.gitkeep`) | Ver §5.5. |
+| `profiles\` | sí (salvo netstate) | Perfiles del usuario, `autosave-anterior.json`, `custom-themes\` (temas propios + `manifest.json`), `hidden-official-themes.json`, `vsthemes-netstate.json` (ignorado). |
+| `assets\orbs\hd\`, `assets\orbs\packs\` | parcial | Orbs HD generados. Packs locales que se importan solos. |
+| `assets\orbs\library\` | no | «Mis orbs»: archivos sueltos y packs en subcarpetas con `_pack.json` (`{name, mode: MulticolorFamily|MegaPack}`). |
+| `assets\imported\` | no | Packs de VSThemes convertidos (`icons\<pack>\zk-icons-*.dll` + `preview.png`, `cursors\<pack>\`, `wallpapers\`). |
+| `assets\thumbs\` | no | Miniaturas **persistentes** (`$ThumbDir`): genéricas (hash de URL), `vsthemes\<id>.png`, `animated\<estilo>-<hashPaleta>.png`. |
+| `assets\sounds\normalized\`, `assets\sounds\imported\` | parcial | WAV normalizados y packs importados. |
+| `cache\` | no | Temporales: `vsthemes\` (listados 24 h, sitemaps 7 días, `robots.txt`, `downloads\`), `dryrun\`, `selftest\`, `wizard-config.json` (la config enviada en el último Aplicar), `wizard-error.log`. Se puede vaciar. |
+
+---
+
+## 3. Arquitectura del asistente (`Wizard.ps1`)
+
+### 3.1 Arranque
+
+1. **Elevación:** se autoeleva si no es administrador (salvo `-SelfTest`).
+2. **Rutas:** `$CacheDir`, `$SelfTestDir` (`cache\selftest`) y `$AutosavePath` (en `-SelfTest` apunta a `cache\selftest\`). Además se guarda la huella `$SelfTestGuard` (hash del autosave real y lista de `backups\`).
+3. **`$ThumbDir = assets\thumbs`:** migra lo que quede en `cache\thumbs`.
+4. **Módulos:** importa `Core`, `Compat`, `Windhawk`, `SearchAgents`, `CatalogExpanderAgent` y `ThemeComposerAgent`; carga con *dot-source* `OrbArt`, `OrbPremium`, `IconTools`, `90-DeepClean` y `AnimatedPreview`.
+5. **Orbs:** ejecuta `Invoke-ZKPurgeDeviantArtOrbs` (solo restos de DeviantArt), `Build-ZKVectorOrbsHD` si falta `startbtn.json` e `Import-ZKOrbPacksFromFolder`.
+6. **Interfaz:** construye `$Steps` (31 secciones, §3.2), `$OptSpecs` (ajustes por sección), el XAML y `$UI`.
+7. **Monitor de batería huérfano:** si `battery.enabled` no es verdadero y `ZK-BatteryBar` está en marcha, se detiene y se quita su tarea.
+8. **`$DailySyncTimer`:** cada 30 min comprueba si toca sincronizar VSThemes. Además, al arrancar se muestra el aviso de pausa si lo hay y se lanza la sincronización si `Test-ZKVSThemesAutoSyncNeeded` (no en Bajos recursos ni en SelfTest).
+
+### 3.2 Secciones (`$Steps`)
+
+| Key | Título | Grupo | Kind |
+|---|---|---|---|
+| profiles | Mis perfiles | Inicio | profiles |
+| themes | Temas listos | Inicio | themes |
+| assistant | Asistente IA | Inicio | assistant |
+| palette | Paleta de colores | Colores | — |
+| daynight | Día y noche | Colores | — |
+| wallpaper | Fondo de pantalla | Escritorio | — |
+| animated | Fondo animado | Escritorio | — |
+| taskbar | Barra de tareas | Escritorio | — |
+| tbsize | Tamaño de la barra | Escritorio | — |
+| startbtn | Botón Inicio | Escritorio | — |
+| clock | Reloj de la barra | Escritorio | clock |
+| battery | Batería inalámbrica | Escritorio | — |
+| startmenu | Menú Inicio | Escritorio | — |
+| notifications | Notificaciones | Escritorio | — |
+| explorer | Explorador | Ventanas | — |
+| settingsapp | App Configuración | Ventanas | — |
+| effects | Efectos de ventana | Ventanas | — |
+| corners | Esquinas | Ventanas | — |
+| borders | Bordes de ventana | Ventanas | — |
+| menus | Menús contextuales | Ventanas | — |
+| icons | Iconos | Iconos y ratón | — |
+| cursors | Cursores | Iconos y ratón | — |
+| folders | Carpetas de colores | Iconos y ratón | folders |
+| trail | Estela del ratón | Iconos y ratón | — |
+| selection | Rectángulo de selección | Iconos y ratón | — |
+| lockclock | Reloj de bloqueo | Pantalla de bloqueo | — |
+| fonts | Fuente de la terminal | Terminal | — |
+| sounds | Esquema de sonidos | Detalles | — |
+| tweaks | Detalles visuales | Detalles | tweaks |
+| summary | Resumen | — | summary |
+| deepclean | Limpieza profunda | Sistema | deepclean |
+
+**Cómo se dibuja cada Kind:**
+- **Lista de tarjetas:** las secciones sin Kind usan `ListBox Items`. `themes` y `profiles` también, pero con lógica propia.
+- **Paneles propios:** `clock` (`ClockPanel`), `deepclean` (`DeepCleanPanel`), `assistant` (`AssistantPanel`/`AssistantHost`, dibujado por `Build-AssistantPanel`), `tweaks`/`folders` (`TweaksPanel`) y `summary` (`Summary`).
+- **Menú Inicio:** tiene dos pestañas (`StartMenuTabs`: diseño / arte PNG en `StartMenuArtPanel`).
+- **Cambio de sección:** `Show-Step` conmuta visibilidades y llama al constructor correspondiente.
+
+### 3.3 Tarjetas: de dónde salen (`Get-StepItems`)
+
+`Get-StepItems $step` construye y **cachea** en `$State.AllItems[$step.Key]` (para invalidar: `$State.AllItems.Remove('<key>')`), en este orden:
+
+1. **Catálogo:** cada archivo de `$step.Catalog`. Cada entrada pasa por **`Test-ZKStepCardValid`** (llama a `Test-ZKCatalogItemValid`; lo inválido no se muestra y se cuenta en `$State.RejectedCards`).
+2. **Presets HUD** (`hud-presets.json`) en taskbar, startmenu, explorer y notifications.
+3. **Botón Inicio:** `Get-LibraryOrbItems` añade «Mis orbs», incluidas las subcarpetas de packs. Ids `lib-<ruta relativa con />`. Si el pack es `MulticolorFamily`, cada orb lleva `family`/`variant`.
+4. **Temas:** sugerencias (`$State.SuggestedThemes`) arriba y «Mis temas» (`Get-ZKCustomThemes`) abajo, ocultando los oficiales que el usuario escondió.
+5. **Importados:** `imported-catalog.json` (★ Nuevo) en wallpaper, taskbar, startmenu, notifications, explorer, startbtn, icons, cursors y fonts.
+6. **VSThemes:** `Get-ZKVSThemesIndexItems` (índice + semilla, insignia `VSThemes`) en startbtn, icons, cursors, animated, wallpaper y sounds.
+7. **Familias:** `Group-ZKFamilyCards` en las secciones de `$GroupedFamilySteps` (`explorer notifications taskbar startmenu effects borders icons cursors lockclock startbtn`). Agrupa por `Raw.family` si existe o por `Get-ZKItemFamilyInfo` (heurística por nombre e id) en un `ZK.Card` con `Variants` e insignia «N variantes». El representante es la variante elegida o, con `syncPalette` (por defecto `$true`), `Select-ZKBestVariantForPalette`.
+8. **Fondos animados:** `Set-ZKAnimatedCardPreviews` asigna las capturas reales y genera en segundo plano las que falten (**usa `Get-Palette $null`**; ver §8.6).
+
+`Find-Item <key> <id>` busca en la lista y dentro de `Variants`.
+
+### 3.4 Elegir una tarjeta (`Set-Selection` → `Set-SelectionCore`)
+
+`Set-SelectionCore` actúa según `Raw.apply.type`. Tabla completa de tipos y lo que hace cada uno:
+
+| apply.type | Efecto en `$State.Config` |
+|---|---|
+| `palette` | `palette`, `theme.darkMode`, módulos Theme y Terminal. |
+| `windhawk` | `Set-WindhawkEntry mod settings` (ajustes por `Get-ModSettings`; arte PNG en Menú Inicio; extras del Explorador). |
+| `windhawk-hud` | Preset HUD con tokens de paleta resueltos. |
+| `windhawk-remove` | Desactiva el mod (o lo deja sin tema y con los colores del usuario en los *stylers*). |
+| `windhawk-multi` | Varios mods a la vez (bordes). |
+| `cursor-pack` / `cursor-none` / `cursor-local` | `cursors` (`source`/`repo`/`asset`/`variant` o `localDir`/`name`); desactiva `mouse-cursor-themes`. |
+| `font` / `font-none` | `fonts[]`, `terminal.font`. |
+| `wallpaper` | Fondo por URL (Wallhaven o galería). |
+| `wallpaper-local` | Con `file`: `wallpaper.file` (imports de VSThemes); sin él, la tarjeta de imagen propia. |
+| `animated` | `animated` (`style`, `file` si viene del payload). |
+| `daynight`, `battery`, `sounds` | Sus bloques de configuración. |
+| `orb` | `Get-OrbFiles` + `Set-OrbEntry` → mod `start-button-replacer` + `windhawk.files` (copia a `%APPDATA%\ZK-Custom\orbs\`). |
+| `icon-dll` | `icon-resource-redirect` con `iconTheme=''` y `redirectionResourcePaths[i].original/redirect` (una o varias DLL; ver §6.4). |
+| `vsthemes-pending` | `Start-ZKVSThemeHydration`: no cambia la configuración; abre la ficha y vigila Descargas (§6.3). |
+
+Al final guarda `wizard.selections[<key>] = <id>`.
+
+**Botones de Ajustes:** `$OptSpecs` con `T='button'`; cada `K` tiene su rama en el `switch` de `$btn.Add_Click` (`importVst`, `saveSuggested`, `composeFromSel`, `renameTheme`, `duplicateTheme`, `deleteTheme`, `factoryReset`, `manageSources`…).
+
+### 3.5 Vista previa
+
+- **Motor:** `Render-Desktop $sel $focus $scale` dibuja el escritorio simulado. `Update-Preview` calcula los *overrides*: tarjeta bajo el ratón, temas, y en la sección **assistant** «Tu combinación» (`$State.SearchSeeds`) más `$State.AsstPreview`.
+- **Panel del botón Inicio:** en *Botón Inicio* se dibuja un panel con los 3 estados del orb, `hoverScale`/`hoverRotation` y su tamaño (si `orbSize` falta, 34).
+
+### 3.6 Trabajo en segundo plano (no bloquear WPF)
+
+| Mecanismo | Uso |
+|---|---|
+| `Start-ZKUiJob <nombre> <script> <args> <onDone> <context>` + `$ZKJobTimer` (350 ms) | Utilidad general. `onDone($res, $err, $ctx)` se ejecuta en el hilo de la interfaz. `Test-ZKUiJobRunning` evita duplicados. Lo usan: hidratación/importación de VSThemes, reinicio de fábrica, arte PNG del Menú Inicio, guardar/duplicar temas y previas de fondos animados. |
+| `$AgentTimer` (220 ms) | Recoge `$State.ExpandJob`, `$State.ThemeJob` (composición o lote) y `$State.SyncJob` (sincronización de catálogo). Con `$State.AsstGoToTheme` lleva a *Temas listos* con el tema nuevo elegido. |
+| `$AsstTimer` / `$AsstThumbTimer` | Búsqueda del Asistente IA y reintentos de miniaturas. |
+| `$VstWatchTimer` (1,2 s) | Vigila la carpeta de Descargas tras abrir una ficha de VSThemes (§6.3). |
+| `$DailySyncTimer` (30 min) | Sincronización diaria de VSThemes. |
+| `$Timer` (600 ms) | Sigue el proceso de `Install.ps1`/`Restore.ps1` lanzado por «Aplicar» o «Deshacer» y lee su registro. |
+
+**Regla:** dentro de un runspace hay que importar de nuevo los módulos (`Import-Module …\Core.psm1` y los que se necesiten) y llamar a `Add-Type` si hace falta. Las funciones del script `Wizard.ps1` **no existen** allí.
+
+### 3.7 Aplicar y deshacer
+
+- **«Aplicar a mi PC»:** `Start-Run`.
+  1. Escribe `cache\wizard-config.json` con `windhawk.applyOnly` (solo los mods que cambiaron desde la última aplicación).
+  2. Lanza `Install.ps1 -ConfigPath … -BackupDir backups\<fecha>-<etiqueta> -Only <módulos pendientes>`, más `-SkipRestorePoint` tras el primer punto y `-NoExplorerRestart` si ninguna sección lo pide.
+  3. En `-SelfTest` el `BackupDir` va a `cache\selftest\backups`.
+- **«Deshacer último cambio»:** `Restore.ps1 -BackupDir <última de esta sesión>`.
+- **Restablecer de fábrica:** `Start-ZKFactoryResetAsync` ejecuta `Invoke-ZKFactoryReset -Relaunch` en un runspace (§5.6).
+
+---
+
+## 4. `config.json`
+
+```text
+meta        { name, version, minBuild }
+palette     { base, surface, primary, secondary, highlight, text, muted?, ansi? }   # hex #RRGGBB
+modules     { Theme, Tweaks, Taskbar, Windhawk, Cursors, Fonts, Wallpaper, Terminal, Animated, DayNight, Folders, BatteryMonitor, Sounds }  # bool
+wizard      { selections: { <stepKey>: <cardId> }, options: { <stepKey>: { <optKey>: valor } } }
+windhawk    { mods: [ { id, name, enabled, settings: { clave plana: valor } } ], files: [ { from (relativa), to (%APPDATA%\...) } ], applyOnly?: [ids] }
+taskbar     { alignment: center|left, hideSearch, hideTaskView, hideWidgets }
+terminal    { font, fontSize, opacity }
+wallpaper   { file | url, size, name, style: Fill|Fit|Stretch|Center|Span|Tile, lockScreen }
+theme       { darkMode, transparency }
+animated    { style: none|<plantilla>|video, file, hideLively, screensaver, saverMinutes }
+battery     { enabled, style, backdrop, lowThreshold, showCharging, dimIdle, multiMonitor, pollSeconds, lowResources }
+performance { lowResources, disableAutoExpand }
+cursors     { source: github|url, repo, asset, variant } | { localDir, name }
+fonts       [ { family, source, repo|url, asset } ]
+daynight    { enabled, day, night, dayHour, nightHour }
+sounds      { scheme }
+compat?     { noGlassApps: [], untouchedApps: [] }
 ```
 
-### Current 9 Automated SelfTest Suites in `Wizard.ps1 -SelfTest`
-- **TEST 1:** `Compat.psm1` (battery pill on transparent taskbar, Start Menu PNG dark scrim, LowResources rules).
-- **TEST 2:** `SearchAgents.psm1` (intent resolution, global & per-section RunspacePool search).
-- **TEST 3:** `ThemeComposerAgent.psm1` (additive custom themes, WCAG contrast >= 4.5:1, `themes.json` SHA-256 unchanged, session autosave).
-- **TEST 4:** Expanded catalogs (32 palettes, 22+ themes, responsive layout, LowResources toggle).
-- **TEST 5:** Phase 0–4 strict audit (0 duplicates, 0 invalid items, Explorer PNG scrim, `agent-sources.json`, 8 archetypes, 3 Lively templates, `22-Sounds.ps1`, `Watch-WindowsUpdate.ps1 -Simulate`).
-- **TEST 6:** Async catalog sync + `Expand-ZKSafeArchive` whitelist, Orbs `1:1`/`1:3` + BMP magenta conversion, 3-line Clock (`%newline%`, no `controlStyles*`, `Compat.psm1` 48px), 2-tab Start Menu, family grouping + `syncPalette`.
-- **TEST 7:** 0 DeviantArt entries in `startbtn`, 16 HD Vector Orbs, `ConvertTo-ZKSafeBrush` resilience, `90-DeepClean.ps1 -DryRun` + factory reset preserving `themes.json`.
-- **TEST 8:** `PrivateFontCollection` font previews, global family counts across all 10 grouped sections, 14 lockclock styles, dynamic clock palette modes (`desktop`/`app`/`custom`), WAV 90% normalization + `Import-ZKVSThemesSoundPack`.
-- **TEST 9:** VSThemes full integrator (`Build-ZKIconPackDll` via `csc.exe` + Win32 `Test-IconResource`, `New-ZKAutoCursorInf` + `Read-CursorInf`, `Import-ZKVSThemesOrbPack` `MulticolorFamily` vs `MegaPack`, `ConvertFrom-ZKVSThemeToWindhawk`).
+Los ajustes de Windhawk son **planos** (`controlStyles[0].target`, `RuledPrograms[3].BackgroundEffects.type`…), en el mismo formato que `windhawk-cli mod settings`.
+
+---
+
+## 5. Aplicación (`Install.ps1`) en detalle
+
+### 5.1 Secuencia
+
+1. Autoelevación (salvo `-DryRun`) → `BackupDir` → `Start-Transcript` (`install.log`).
+2. Importa `Core` y `Windhawk`. Pone a `$null` `$global:ZKPendingIcon` y `$global:ZKPendingMods`.
+3. Comprueba la compilación mínima → `Compat.psm1 › Repair-ZKConfig` (si corrige algo, añade módulos y mods a `-Only`/`applyOnly`).
+4. Punto de restauración (`New-SafeRestorePoint`) salvo `-SkipRestorePoint`.
+5. Módulos `NN-*.ps1` en orden (salvo `90-DeepClean`, que solo define funciones). Un error en un módulo se registra como `[XX]` y cuenta en `$failed`.
+6. **Reinicio único del Explorador** si `-not $NoExplorerRestart -or $ZKPendingIcon -or $ZKPendingMods`. Detiene Lively antes, llama a `Restart-Explorer -WhileStopped { Invoke-PendingWindhawkChanges }` (con `AutoRestartShell=0`) y relanza Lively.
+7. Registra UpdateGuard. Sale con `exit 1` si `$failed`.
+
+### 5.2 `Compat.psm1 › Repair-ZKConfig` (reglas)
+
+- **Bajos recursos:**
+  - Sin `translucent-windows` y con menús sólidos.
+  - Sin estela, con colores sólidos en los *stylers* (incluido `#AARRGGBB`) y sin PNG superpuestos.
+  - Sin fondo animado ni transparencias.
+  - Batería cada 120 s y sin sondeo automático.
+- **Explorador transparente** (`Translucent Explorer11`, `MicaBar`, `MicaTabless`) sin cristal detrás: activa `translucent-windows`.
+- **Mica antes de 22621:** pasa a acrílico.
+- **Menús transparentes:** tinte mínimo del 40 %.
+- **Cristal con transparencias de Windows apagadas:** las enciende.
+- **`translucent-windows`:** reglas por proceso (sin intervención: `notepad++.exe ZK-Custom.exe ZK-BatteryBar.exe`; navegadores con cristal pero `ThemeBackground=0` y `AccentColorControls=0`).
+- **Iconos más grandes que la barra:** se reducen.
+- **Reloj de 3 líneas:** barra de al menos 48 px y fuera las claves `controlStyles*`/`resourceVariables*` del mod de reloj.
+- **Esquinas:** como máximo 20 px.
+- **Mods incompatibles:** `win11-accent-border` contra `invisible-borders`, y `start-button-replacer` contra `taskbar-start-button-colorizer`.
+- **Paneles con texto:** tinte de al menos `#4D` / `TintOpacity` 0,3.
+- **Batería sobre barra transparente:** píldora (`backdrop`).
+- **PNG en Menú Inicio o Explorador:** velo oscuro detrás.
+
+Funciona igual con hashtables (asistente) y PSCustomObject (`config.json`). Ver §8.1.
+
+### 5.3 Windhawk: reglas aprendidas
+
+- **Mods con el Explorador cerrado.** `30-Windhawk.ps1` no escribe mods: los deja en `$global:ZKPendingMods` (`Installed`, `AddedFile`, `RestoreColors`, `Mods=[{Id, Enabled, Settings resueltos}]`). `Invoke-PendingWindhawkChanges` los aplica con el Explorador cerrado, después el pack de iconos (`Invoke-PendingIconChange` + `Clear-IconCache`) y luego `Restart-ShellHosts`. **Motivo:** escribir ~15 mods en caliente con una ventana del Explorador abierta lo tumbaba con `Exception Processing Message 0xc0000005 - Unexpected parameters`. En `-DryRun` se ejecutan en línea (solo imprimen).
+- **`Write-WindhawkModSettings`** escribe **todos** los valores por defecto (`mod settings defaults --json`) más los deseados, para que no queden restos.
+  - **Primero** omite, con aviso `[!!]`, las claves que la versión instalada del mod no declara. Para las listas se compara normalizando `[N]` a `[0]`.
+  - **Después** quita las entradas vacías de lista por defecto (`controlStyles`, `themeResourceVariables`, `styleConstants`, `RuledPrograms`). **El orden importa**: al revés se perderían todos los estilos.
+- **Booleanos:** se escriben como `0`/`1`.
+- **`taskbar-clock-customization`:**
+  - En Windows 11 `MiddleLine` no existe: las 3 líneas se logran con `%newline%` en `BottomLine` más `TimeStyle.LineHeight=11`, `DateStyle.LineHeight=11` y `TextSpacing=-2`.
+  - `DataCollection.UpdateInterval` se da en segundos (1 o 2).
+  - Este mod no tiene `controlStyles`, `MaxLines` ni `LineStackingStrategy`.
+- **`lock-screen-clock-styler` 0.6** no admite fuente ni color (claves en §2.3).
+- **`icon-resource-redirect`:** `iconTheme` para packs del catálogo o `redirectionResourcePaths[i].original/.redirect` para DLL propias. La detección de cambios compara `iconTheme` y la primera redirección.
+- **`start-button-replacer`:** `images.imageSource`, `hoverImageSource`, `pressedImageSource`, `activatedImageSource` (con `%APPDATA%\ZK-Custom\orbs\…`), `images.iconSize`, `imageAnimation.gifPlayback`, `hoverEffects.hoverScale` y `hoverRotation`.
+- **Ocultar Windhawk:** `Hide-Windhawk` ajusta `hideTrayIcon`, `dontAutoShowToolkit`, `disableToolkitHotkey` y `disableUpdateCheck`, y cierra el proceso de bandeja.
+
+### 5.4 Respaldos (`backups\<carpeta>\`)
+
+| Archivo | Lo escribe | Restore hace |
+|---|---|---|
+| `*.reg` | `Backup-RegistryKey` (una vez por clave) | `reg import` |
+| `missing-keys.txt` | Clave que no existía | La borra (solo HKCU y `PersonalizationCSP`) |
+| `windhawk-before.zip` | `Backup-Windhawk` | `data import` (con el Explorador cerrado) |
+| `windhawk-added-mods.txt` | Mods instalados en esta aplicación | `mod remove` |
+| `created-files.txt` | `Register-CreatedFile` | Los borra |
+| `notepadpp-config.*`, `folders-before.json`, `animated-set.txt`, `daynight-task.txt`, `battery-task.txt` | Módulos respectivos | Restauran o quitan |
+| `install.log` | Transcript | — |
+
+Una carpeta es **restaurable** si contiene alguno de esos marcadores (`Test-ZKRestorableBackup` en Restore y `Test-ZKRestorableBackupDir` en DeepClean).
+
+### 5.5 Restablecer de fábrica (`Invoke-ZKFactoryReset`)
+
+1. `Restore.ps1 -All -Force` → si el código no es 0, **aborta** (`Aborted=$true`) sin borrar nada.
+2. Detiene `ZK-BatteryBar` y quita las tareas `ZK-Custom Bateria inalambrica` y `ZK-Custom-UpdateGuard`.
+3. Borra `config.json` y vacía `cache\`, `backups\`, `assets\imported\` y `profiles\custom-themes\`. Borra `imported-catalog.json`. Escribe un `config.json` de fábrica completo (paleta Tokyo Night).
+4. `Build-Catalog.ps1 -IndexOnly` → relanza el asistente si se pide.
+
+**No borra:** `assets\thumbs\`, `assets\orbs\library\`, `profiles\vsthemes-netstate.json` ni `catalog\static\themes.json`.
+
+---
+
+## 6. VSThemes (vsthemes.org)
+
+### 6.1 Política del sitio (motivo de todo el diseño)
+
+- **Qué prohíbe su `robots.txt`:** `/*/page/` (paginación), `/dnew/` (descargas), `/*?` (parámetros) y `/go/`, entre otros.
+- **Qué permite:** la página 1 de cada categoría, las fichas (`/en/<ruta>/<id>-<slug>.html`), `/uploads/` y los sitemaps.
+- **Cómo se descarga de verdad:** mediante JavaScript (`data-download`) y `/dnew/<id>.html`, ambos prohibidos. Por eso **no hay descarga automática**: el usuario descarga en su navegador.
+- **Qué servidores responden:**
+  - El dominio principal solo responde a **Edge headless con `--disable-http2`**: con HTTP/2 da `ERR_HTTP2_PROTOCOL_ERROR`, y con `Invoke-WebRequest` se agota el tiempo o devuelve 429.
+  - `play.vsthemes.org` (miniaturas de los listados) sí responde a `Invoke-WebRequest`.
+- **Prohibido añadir:** `--disable-blink-features=AutomationControlled` u otras técnicas para ocultar el bot.
+
+### 6.2 Funciones (`CatalogExpanderAgent.psm1`)
+
+| Función | Papel |
+|---|---|
+| `Get-ZKVSThemesDom` | Edge headless (`--headless=new --disable-gpu --disable-http2 --no-first-run`, perfil temporal `%TEMP%\zk-vsthemes-edge`, `--dump-dom`). **Antes reserva hueco** (`Request-ZKVSThemesSlot`); sin hueco devuelve `Blocked=$true`. Detecta 429 o páginas vacías (`Limited`). |
+| `Get-ZKVSThemesRobotsRules` / `Test-ZKRobotsAllowed` | `robots.txt` cacheado 7 días. Gana la regla más larga y, a igualdad, Allow. Admite `*` y `$`. |
+| `ConvertFrom-ZKVSThemesListing` | Extrae fichas de un listado (`<a … class="shorty-img" title="…"><img src="…">`). Filtra navegación (login/about…), otras categorías, `startorb` en iconos, `winrar` e `ipack` (instaladores `.exe`). Parámetro `-Match` para rutas distintas de la base (sonidos: `/en/themes/sounds/`). |
+| `ConvertFrom-ZKVSThemesSitemap` / `Import-ZKVSThemesSitemap` | `news_pages.xml`, `news_pages2.xml`, `news_pages3.xml` (cacheados 7 días). Clasifican por sección, usan `/en/<ruta>` y la imagen estable de `/uploads/`, y tienen tope por sección. |
+| `Invoke-ZKVSThemesCrawl` | **Pasos:** comprueba la pausa → reglas de robots → página 1 de cada objetivo (`$script:ZKVstTargets`: startbtn `/en/icon/startorb/`, icons `/en/icons/` y `/en/icon/`, cursors, wallpaper, sounds, themes_ref; *live-wallpaper* devuelve una portada sin fichas) → miniaturas → sitemap → `Limit-ZKVSThemesSection` (120 por sección; **siempre conserva** tarjetas con payload nativo y de página 1) → escribe `vsthemes-index.json`. **Protecciones:** 3–5 s entre páginas; listado cacheado 24 h; tras 2 conexiones fallidas seguidas, `unreachable` y pausa; un 429 genera pausa. **Miniaturas:** como máximo 60 por sincronización y parada tras 3 fallos seguidos. **Al acabar:** devuelve resumen (`fetched`, `cached`, `thumbs`, `sitemapAdded`, `waitMessage`, `budgetUsed`/`budget`, `rateLimited`, `unreachable`). **Una sincronización nunca borra los packs importados.** |
+| `Get-ZKVSThemesIndexItems` | Índice + `catalog\static\vsthemes-seed.json` (gana el índice por id). Solo fichas reales o payload nativo; nunca `winrar`/`ipack`. Sustituye `preview` por la miniatura local si existe (y guarda la remota en `previewRemote`). **Devuelve un array plano (sin coma unaria).** |
+| `Save-ZKVSThemesThumb` / `Sync-ZKVSThemesThumbs` / `Get-ZKVSThemesThumbPath` | Miniaturas en `assets\thumbs\vsthemes\<id>.png` (480 px). `play.*` va por `Invoke-WebRequest` + WIC (WebP nativo); el dominio principal (`/uploads/`), por captura de Edge. |
+| `Add-ZKVSThemesIndexItem` / `Set-ZKVSThemesIndexItemReady` | Inserta o actualiza tarjetas con payload nativo. |
+| `Resolve-ZKVSThemesDownloadUrl` | Busca un enlace de comprimido directo **permitido** (https, `*.vsthemes.org`, robots). En la práctica devuelve `$null` por la política del sitio. |
+| `Test-ZKArchiveSignature` | Firma `PK` / `Rar!` / `7z`. |
+| `Expand-ZKSafeArchive` | `tar.exe`. Abre **hasta 2 niveles** de comprimidos anidados (`.zip .7z .rar .7tsp`). Lista blanca `.png .bmp .cur .ani .inf .ico .jpg .jpeg .mp4 .webm .wav .res`; el resto se borra, incluido el comprimido. Aplana nombres (añade sufijo `_xxxx` si se repiten). |
+| `Ensure-ZKVSThemeItemReady` | Convierte un comprimido según la sección (§6.4). Devuelve `{Ready, Reason, Section, Payload, PurgedUnsafe, Meta}`. |
+| `Get-ZKUserDownloadsFolder` / `Find-ZKNewVSThemesDownload` | Carpeta real de Descargas (registro *User Shell Folders*). Comprimido nuevo terminado: ignora `.crdownload`, `.part` y `.tmp`; exige archivo no bloqueado y firma válida. |
+| `Start-ZKCatalogSyncJob` | Runspace: packs de orbs locales → `Invoke-ZKVSThemesCrawl` → `Build-Catalog.ps1 -IndexOnly` → resumen. |
+
+### 6.3 Flujo del usuario
+
+1. **Clic en una tarjeta `vsthemes-pending`:** `Start-ZKVSThemeHydration` → `Start-ZKVSThemesDownloadWatcher` (anota los comprimidos existentes en Descargas) → abre la ficha → `$VstWatchTimer` durante 10 min.
+2. **Al detectar el archivo:** lo copia a `cache\vsthemes\downloads\auto-*` → `Ensure-ZKVSThemeItemReady` en un runspace → `Complete-ZKVSThemeResult`.
+3. **Si todo va bien:** la tarjeta pasa a payload nativo, se guarda en el índice (`Set-ZKVSThemesIndexItemReady`) y queda elegida.
+4. **Importación manual:** *Ajustes* → «Importar paquete descargado de VSThemes…» (`Import-ZKVSThemesArchive`) → `Add-ZKVSThemesIndexItem` con id `vst-local-<sección>-<slug>`.
+5. **Orbs:** van a «Mis orbs» y la sección se recarga.
+
+### 6.4 Conversión por sección
+
+- **`startbtn`** — `Import-ZKVSThemesOrbPack`:
+  1. **Duplicados:** agrupa por nombre limpio (sin sufijo `_xxxx`) y conserva la imagen más grande (packs con LARGE/SMALL o x16/x24).
+  2. **Formato:** `.bmp` → PNG transparente; después `Test-ZKOrbImageValid` (cuadrado 1:1 ±5 % con al menos 12 % de alfa, o tira de 3 estados con `Test-ZKOrbStripShape`: alto ≥ 1,4 × ancho y relación ancho/alto de cada estado entre 0,55 y 2,2, lo que cubre 54x162, 64x192, 55x120, 55x90, 36x162 y 48x162).
+  3. **Estados:** `ConvertTo-OrbSet` genera `normal`, `-hover` y `-pressed` (256 px).
+  4. **Destino:** `assets\orbs\library\<Pack>\` + `_pack.json`. El modo es `MulticolorFamily` (2–24 orbs con colores en el nombre o pack de «colors/pack/edition») o `MegaPack`.
+  5. **Sin orbs válidos:** `Ready=$false` con el motivo de la primera imagen rechazada.
+- **`icons`:**
+  - **Con `.ico`:** `Build-ZKIconPackDll` compila una DLL de recursos (`csc.exe /target:library` + `UpdateResource`, ids estándar 3, 4, 8, 15, 31, 32, 109, 184, 113, 200+). Se redirige `System32\shell32.dll`.
+  - **Pack 7tsp (`.res`):** `Build-ZKIconDllsFrom7tsp`. Para cada `<archivo>.dll|exe[.mun].res` lee las entradas con `Read-ZKResFile`, filtra RT_ICON (3) y RT_GROUP_ICON (14), escribe un `.res` filtrado con `Write-ZKResFile` y lo compila con **`csc.exe /win32res`**. `UpdateResource` falla con `ERROR_INVALID_DATA` (13) en packs de decenas de MB.
+  - **Payload:** `icon-dll` con `redirects=[{original, redirect}]`. El original es `System32\<archivo>` (o `C:\Windows\<archivo>` para `explorer.exe`, `regedit.exe`, `notepad.exe` y `hh.exe`).
+- **`cursors`:** copia `.cur/.ani/.inf` a `assets\imported\cursors\<slug>`. Si no hay `.inf`, genera `zk-auto.inf`. Payload `cursor-local`.
+- **`sounds`:** normaliza los `.wav` a `assets\sounds\imported\<slug>`. Payload `sounds`.
+- **`animated`:** vídeo a `assets\animated\`. Payload `animated` (style `video`).
+- **Por defecto (`wallpaper`):** imagen a `assets\imported\wallpapers\`. Payload `wallpaper-local`.
+
+### 6.5 Control de solicitudes (presupuesto y pausa)
+
+- **Estado:** `profiles\vsthemes-netstate.json` (`day`, `used`, `budget`, `failLevel`, `cooldownUntil`, `reason`). Sobrevive a limpiar la caché y al reinicio de fábrica.
+- **`Request-ZKVSThemesSlot`:** cuenta **todas** las solicitudes (listados, robots, sitemaps, miniaturas, fichas y descargas). Devuelve `$false` durante una pausa o con el presupuesto del día agotado (`used >= budget`; `used` se reinicia cada día).
+- **`Register-ZKVSThemesNetEvent`:**
+  - **`ok`** (sincronización con descargas y sin fallos): `failLevel=0`, sin pausa, `budget += 25` (máximo 300).
+  - **`limited` (429) o `timeout`:**
+    - **Pausa** según `failLevel`: 1 h → 6 h → 24 h → 72 h, o el `Retry-After` si es mayor. Después, `failLevel++`.
+    - **Presupuesto:** si `used >= 20`, `budget = max(40, min(budget, used))`, es decir, el límite real observado.
+  - **El presupuesto inicial es 150.**
+- **`Get-ZKVSThemesWait`:** devuelve `{Until, Reason: 429|timeout|budget, Message}` o `$null`. Alimenta el aviso de la cabecera (`Update-WindhawkStatus`), la barra de estado y `Test-ZKVSThemesAutoSyncNeeded` (que devuelve falso durante una pausa).
+- **Ámbito de la raíz:** `Get-ZKVSThemesNetStatePath -Root` fija la raíz del módulo (`$script:ZKVstNetRoot`). **Las pruebas que usan otra raíz deben restaurarla al terminar.**
+
+---
+
+## 7. Temas generados (`ThemeComposerAgent.psm1`)
+
+- **`Invoke-ZKComposeThemeCore`** (base de todo):
+  1. Combina `LockedSelections` (semillas o arquetipo) con la intención (`Resolve-SearchIntent`: polaridad, acabado glass/mica/solid, color objetivo y ánimos) y los resultados de `Invoke-ZKSmartSearch`.
+  2. Elige paleta, estilos de Windhawk (preferencias por acabado), iconos, cursores, fuente, reloj, reloj de bloqueo, orb, etc.
+  3. Valida la compatibilidad (`Invoke-ZKThemeCompatValidation`) y el contraste WCAG (≥ 4,5:1).
+  4. Genera la miniatura y guarda (salvo `-DoNotSave`) en `profiles\custom-themes\theme-<yyyyMMdd-HHmmss>-<slug>.json` + `manifest.json` (**formato de fecha `HHmmss`**; antes `HHMMSS` metía el mes).
+- **Recursos propios del usuario:** `Get-ZKUserOwnedCandidates` recoge «Mis orbs» (incluidos los packs; el color se toma de normal, hover o pressed con `Get-ZKImageAccentHex`, que ignora negro, blanco, gris y transparencia; los neutros no se eligen por color) y los packs de VSThemes con payload nativo (iconos, cursores y fondos). `$pickOwned` elige el más cercano (distancia RGB ≤ 170 al primario o secundario). Queda registrado en `agentReport.ownedUsed`.
+- **Modos:**
+  - `New-ZKThemeFromSelections` / `New-ZKThemeFromPrompt`.
+  - `Start-ZKThemeComposerJob -Mode from-prompt|from-selections` (en runspace).
+  - `Start-ZKThemeBatchJob -Count 6` (lee los 8 arquetipos de `extreme-archetypes.json`).
+  - `ConvertFrom-ZKVSThemeToWindhawk` (traduce fichas de `themes_ref` a un tema nativo).
+- **Temas oficiales:** `Hide-ZKOfficialTheme` / `Restore-ZKOfficialThemes` usan `profiles\hidden-official-themes.json`. **`themes.json` nunca se escribe.**
+
+---
+
+## 8. Trampas de PowerShell 5.1 ya pagadas (no repetir)
+
+1. **`ConvertTo-Hashtable` y diccionarios.** `$hash.PSObject.Properties` expone las claves **con valor `$null`**. Como `Resolve-ZKModPaletteTokens` devuelve `[ordered]`, todos los mods llegaban vacíos a Windhawk (`Setting 'theme' is declared as a string; got null`, 13 mods fallando en cada aplicación). Ahora, si es `IDictionary`, copia las entradas (TEST 12g). La misma trampa afecta a cualquier `foreach ($p in $x.PSObject.Properties)`: comprueba antes `-is [Collections.IDictionary]`.
+2. **`@($lista)` sobre `List[object]`** puede lanzar «Los tipos de argumentos no coinciden». Usa `$lista.ToArray()` o itera la lista directamente.
+3. **`OrderedDictionary` con clave entera** hace búsqueda **por posición**. Usa claves de texto (`'k_' + valor`).
+4. **`ConvertFrom-Json` de un array** puede envolverlo en otro. Para serializar, `ConvertTo-Json -InputObject $arr`. Devolver `, $array` desde una función y luego hacer `@(...)` en quien llama da un array **anidado**.
+5. **Dot-source de módulos con `param($Config, $Root)`** (por ejemplo `22-Sounds.ps1`, `40-Cursors.ps1`): pasa siempre `-Config $null -Root $Root`, o pisarás `$Root` del llamador. `62-Animated.ps1` **se ejecuta al cargarse**: para probar `Get-LivelyCu`, extrae la función del AST.
+6. **Recursión:** dentro de `Get-StepItems` no llames a `Get-CurrentSel` (que vuelve a pedir la sección) → «desbordamiento de la profundidad de llamada». Usa `Get-Palette $null`.
+7. **Variables con `:` en cadenas:** `"$var: texto"` es un error de sintaxis; usa `"$($var): texto"` o `${var}`.
+8. **Cultura española:** formatea decimales para XAML con `InvariantCulture`. Las fechas de `Get-Date` salen en formato local: para comparar, usa `ToString('o')` y `TryParse`.
+9. **Colores WPF:** siempre `ConvertTo-ZKSafeColor` / `ConvertTo-ZKSafeBrush` (o `B`, `UiB`). Nunca `ColorConverter` sobre texto no validado (TEST 10d con 9 entradas inválidas).
+10. **Bloqueo de archivos por WPF:** escribe los PNG con `MemoryStream` → `WriteAllBytes`.
+11. **`Compress-Archive`** falla en consolas sin interfaz: usa `[IO.Compression.ZipFile]`.
+12. **Ámbitos:** los *scriptblocks* de eventos WPF ven las funciones del script; los runspaces **no**. `GetNewClosure()` rompe el acceso a las funciones del script: pasa contexto por argumento (`Start-ZKUiJob … $Context`).
+13. **Rutas de miniaturas locales:** `Resolve-Img` une rutas no-URL con `catalog\`. Para `assets\…` usa `..\assets\…` (`Get-ZKCatalogRelPath`).
+14. **Políticas de ejecución:** `powershell.exe -Command` lanzado desde Bash puede tener prohibida la carga de módulos. Usa la herramienta PowerShell o `-ExecutionPolicy Bypass -File`.
+15. **Python como editor:** usa cadenas *raw* o el editor de archivos. `\v`, `\b` y `\a` se convirtieron en caracteres de control (0x0B, 0x08, 0x07) dentro de rutas y regex.
+
+---
+
+## 9. Pruebas
+
+### 9.1 `Wizard.ps1 -SelfTest` (14 suites, aisladas en `cache\selftest\`)
+
+| Test | Cubre |
+|---|---|
+| 1 | `Compat.psm1`: píldora de batería, velo del Menú Inicio, Bajos recursos. |
+| 2 | `SearchAgents.psm1`: intención, búsqueda global y por sección en paralelo. |
+| 3 | `ThemeComposerAgent.psm1`: temas aditivos, WCAG, `themes.json` intacto, autoguardado aislado. |
+| 4 | Catálogos (32 paletas, 22 temas), ocultar y restaurar oficiales, Bajos recursos. |
+| 5 | Auditoría: 0 duplicados, 0 tarjetas inválidas, `agent-sources.json`, 8 arquetipos, plantillas Lively, sonidos, UpdateGuard `-Simulate`. |
+| 6 | Sincronización asíncrona + lista blanca, orbs 1:1/1:3 + BMP, reloj de 3 líneas + 48 px, Menú Inicio en 2 pestañas, familias. |
+| 7 | 0 DeviantArt, 16 orbs HD, `ConvertTo-ZKSafeBrush`, DeepClean `-DryRun` + fábrica `-DryRun`. |
+| 8 | Vistas previas de fuentes, familias por sección, 14 relojes de bloqueo, colores del reloj, WAV al 90 % + packs de sonido. |
+| 9 | VSThemes: `.ico` → DLL, auto-`.inf`, orbs multicolor/MegaPack, traductor de temas. |
+| 10 | Casos límite: Restore `-All/-Force`, sin conexión, rutas inexistentes, colores inválidos, Compat con hashtable, limpieza segura, 0 binarios, BOM y sintaxis, 0 tarjetas muertas. |
+| 11 | Autoguardado y backups reales intactos (hash), 0 comandos o botones muertos, robots + listado + semilla, orbs ±5 %, Asistente IA, 6 sugerencias de 8 arquetipos, batería. |
+| 12 | Tiras StartIsBack/Win7/Win10, packs en «Mis orbs», 7tsp `.res` → DLL, sitemap, miniaturas persistentes, previa de fondos animados, Asistente IA, `ConvertTo-Hashtable` (12g), protección de datos (12h: purga, sincronización sin red, DeepClean), detección de descargas. |
+| 13 | Presupuesto y pausa de VSThemes, aviso, sincronización diaria. |
+| 14 | Mods con el Explorador cerrado, ajustes no declarados, lockclock 0.6, Lively 2.x, recursos propios en temas generados. |
+
+### 9.2 Contrato de verificación (antes de cada commit)
+
+```powershell
+# 1) BOM + sintaxis + caracteres de control en todos los scripts
+$r = (Get-Location).Path
+Get-ChildItem $r -Recurse -Include *.ps1,*.psm1 -File | ? { $_.FullName -notmatch '\\(backups|cache)\\' } | % {
+  $b=[IO.File]::ReadAllBytes($_.FullName); $e=$null; [void][Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$null,[ref]$e)
+  if (-not ($b[0] -eq 0xEF -and $b[1] -eq 0xBB) -or $e.Count -or [regex]::IsMatch([IO.File]::ReadAllText($_.FullName),'[\x00-\x08\x0B\x0C\x0E-\x1F]')) { $_.FullName } }
+# 2) Pruebas
+powershell -STA -ExecutionPolicy Bypass -File .\Wizard.ps1 -SelfTest      # ExitCode 0, 14 [PASS]
+.\Install.cmd -DryRun                                                      # ExitCode 0, backups\ sin cambios
+# 3) Si se tocó el catálogo o las fuentes
+powershell -STA -ExecutionPolicy Bypass -File .\catalog\Build-Catalog.ps1
+powershell -STA -ExecutionPolicy Bypass -File .\catalog\Build-FontPreviews.ps1
+# 4) Si se tocó el monitor de batería
+powershell -ExecutionPolicy Bypass -File .\tools\battery\Build-BatteryBar.ps1   # o compilar a otro nombre y renombrar
+```
+
+**Simulación de Windhawk sin aplicar.** Para cada mod de una config, `Resolve-ZKModPaletteTokens` + `ConvertTo-Hashtable` comparado con `windhawk-cli mod settings defaults <id> --json` permite detectar valores `$null` o tipos incorrectos antes de que el usuario pulse Aplicar.
+
+---
+
+## 10. Limitaciones conocidas y pendientes
+
+- **Descargas de VSThemes:** solo manuales (lo impone el sitio). El vigilante de Descargas y la importación cubren el flujo.
+- **Orbs:** no se importan `.gif` animados, `.ico` ni `.webp` (la lista blanca de extracción y el importador solo aceptan `.png`/`.bmp`).
+- **Reloj de bloqueo:** sin fuente ni color propios mientras el mod no los soporte.
+- **Monitor de batería:** si corre elevado, recompilarlo exige una consola de administrador (o el truco de renombrar, §2.4).
+- **Fondos animados de VSThemes:** `live-wallpaper/` no expone fichas en su página 1. Los fondos animados del usuario llegan por vídeo propio o importación.
+- **Interfaz real:** el SelfTest construye la interfaz pero no hace clics. Los cambios visuales (Asistente IA, panel de orbs, avisos) deben probarse a mano.

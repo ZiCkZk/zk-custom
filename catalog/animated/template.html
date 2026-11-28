@@ -10,6 +10,7 @@ let W = 0, H = 0, t0 = performance.now();
 function size() { W = cv.width = innerWidth * devicePixelRatio; H = cv.height = innerHeight * devicePixelRatio; }
 addEventListener('resize', size); size();
 const rnd = (a, b) => a + Math.random() * (b - a);
+const ZK_PREVIEW = location.hash === '#preview';   // miniatura de ZK-Custom: arranca con la escena ya llena
 function rgba(hex, al) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${al})`; }
 
 const styles = {
@@ -41,7 +42,7 @@ const styles = {
     const chars = 'アイウエオカキクケコサシスセソ0123456789ABCDEF<>/{}';
     return t => {
       fs = 18 * devicePixelRatio; const cols = Math.ceil(W / fs);
-      if (drops.length !== cols) drops = Array.from({ length: cols }, () => rnd(-50, 0));
+      if (drops.length !== cols) drops = Array.from({ length: cols }, () => ZK_PREVIEW ? rnd(0, H / fs) : rnd(-50, 0));
       x.fillStyle = rgba(P.base, 0.12); x.fillRect(0, 0, W, H);
       x.font = `${fs}px monospace`;
       drops.forEach((y, i) => {
@@ -141,6 +142,8 @@ const styles = {
   })()
 };
 const draw = styles['%STYLE%'] || styles.aurora;
+// Solo para la miniatura de ZK-Custom (#preview): simula ~4 s de animación antes de capturar. Lively no usa este modo.
+if (ZK_PREVIEW) { for (let f = 0; f < 240; f++) draw(f * 16.7); t0 = performance.now() - 4000; }
 function loop(now) { draw(now - t0); requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 </script></body></html>

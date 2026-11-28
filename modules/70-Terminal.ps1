@@ -1,4 +1,4 @@
-# 70-Terminal.ps1 - esquema de color y fuente para Windows Terminal mediante un "fragment"
+﻿# 70-Terminal.ps1 - esquema de color y fuente para Windows Terminal mediante un "fragment"
 # (archivo aparte que Terminal lee al arrancar; no se edita tu settings.json y se deshace borrandolo)
 param($Config, $Root)
 

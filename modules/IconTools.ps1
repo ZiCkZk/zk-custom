@@ -176,3 +176,108 @@ function Build-ZKIconPackDll {
         MappedRoles = @($assigned.Keys)
     }
 }
+
+function Read-ZKResFile {
+    <# Lee un archivo .res (recursos Win32 compilados, formato de 7tsp) y devuelve sus entradas:
+       Type / Name (numero o cadena), Language y Data. Solo lectura: nunca se ejecuta nada. #>
+    param([Parameter(Mandatory)][string]$Path)
+    $b = [IO.File]::ReadAllBytes($Path)
+    $out = New-Object System.Collections.Generic.List[object]
+    $pos = 0
+    $readId = {
+        param([int]$p)
+        if ([BitConverter]::ToUInt16($b, $p) -eq 0xFFFF) { return @([int][BitConverter]::ToUInt16($b, $p + 2), ($p + 4)) }
+        $sb = New-Object Text.StringBuilder; $q = $p
+        while ($q + 1 -lt $b.Length) { $ch = [BitConverter]::ToUInt16($b, $q); $q += 2; if ($ch -eq 0) { break }; [void]$sb.Append([char]$ch) }
+        @($sb.ToString(), $q)
+    }
+    while ($pos + 32 -le $b.Length) {
+        $dataSize = [BitConverter]::ToUInt32($b, $pos); $hdrSize = [BitConverter]::ToUInt32($b, $pos + 4)
+        if ($hdrSize -lt 20 -or $pos + $hdrSize + $dataSize -gt $b.Length) { break }
+        $t = & $readId ($pos + 8); $n = & $readId $t[1]
+        $q = $n[1]; if ($q % 4) { $q += 4 - ($q % 4) }
+        $lang = [BitConverter]::ToUInt16($b, $q + 6)
+        if ($dataSize -gt 0) {
+            $data = New-Object byte[] $dataSize
+            [Array]::Copy($b, $pos + $hdrSize, $data, 0, $dataSize)
+            $out.Add([pscustomobject]@{ Type = $t[0]; Name = $n[0]; Language = $lang; Data = $data })
+        }
+        $next = $pos + $hdrSize + $dataSize; if ($next % 4) { $next += 4 - ($next % 4) }
+        $pos = $next
+    }
+    $out.ToArray()
+}
+
+function Write-ZKResFile {
+    <# Escribe un .res de recursos Win32 (formato estándar: cabecera vacía + entradas alineadas a DWORD). #>
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][object[]]$Entries)
+    $ms = New-Object IO.MemoryStream; $bw = New-Object IO.BinaryWriter $ms
+    $bw.Write([byte[]](0,0,0,0, 0x20,0,0,0, 0xFF,0xFF,0,0, 0xFF,0xFF,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0))
+    foreach ($e in $Entries) {
+        $hdr = New-Object IO.MemoryStream; $hw = New-Object IO.BinaryWriter $hdr
+        foreach ($idv in @($e.Type, $e.Name)) {
+            if ($idv -is [int]) { $hw.Write([uint16]0xFFFF); $hw.Write([uint16]$idv) }
+            else { $hw.Write([Text.Encoding]::Unicode.GetBytes([string]$idv)); $hw.Write([uint16]0) }
+        }
+        while (($hdr.Length + 8) % 4) { $hw.Write([byte]0) }
+        $flags = if ($e.Type -eq 14) { 0x1030 } else { 0x1010 }
+        $hw.Write([uint32]0); $hw.Write([uint16]$flags); $hw.Write([uint16]$e.Language); $hw.Write([uint32]0); $hw.Write([uint32]0)
+        $hb = $hdr.ToArray(); $hw.Dispose(); $hdr.Dispose()
+        $bw.Write([uint32]$e.Data.Length); $bw.Write([uint32]($hb.Length + 8)); $bw.Write($hb); $bw.Write($e.Data)
+        while ($ms.Length % 4) { $bw.Write([byte]0) }
+    }
+    $bw.Flush(); [IO.File]::WriteAllBytes($Path, $ms.ToArray()); $bw.Dispose(); $ms.Dispose()
+}
+
+function Build-ZKIconDllsFrom7tsp {
+    <# Convierte un pack 7tsp (Resources\<archivo de Windows>.res) en DLL de recursos limpias, una por archivo de
+       destino, con SOLO los iconos (RT_ICON 3 / RT_GROUP_ICON 14) y sus mismos IDs. El mod icon-resource-redirect de
+       Windhawk redirige cada archivo de Windows a su DLL: no se toca System32. Devuelve las redirecciones. #>
+    param([Parameter(Mandatory)][string]$ResDir, [Parameter(Mandatory)][string]$PackName, [Parameter(Mandatory)][string]$Root)
+    $safePack = ($PackName -replace '[^\w\-]+', '-').Trim('-').ToLowerInvariant()
+    if (-not $safePack) { $safePack = 'vst-7tsp-' + (Get-Date -Format 'HHmmss') }
+    $outDir = Join-Path $Root "assets\imported\icons\$safePack"
+    New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+    $csc = @("$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe", "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $csc) { throw 'No se encontró csc.exe de .NET Framework 4.' }
+    $redirects = New-Object System.Collections.Generic.List[object]
+    $iconTotal = 0
+    foreach ($res in @(Get-ChildItem -LiteralPath $ResDir -Recurse -Filter '*.res' -File -ErrorAction SilentlyContinue)) {
+        # «imageres.dll.mun.res» -> destino imageres.dll ; «cmd.exe.res» -> cmd.exe
+        $target = ($res.Name -replace '\.res$', '' -replace '\.mun$', '')
+        if ($target -notmatch '^[\w\.\-]+\.(dll|exe|cpl|ocx)$') { continue }
+        $entries = @(Read-ZKResFile -Path $res.FullName | Where-Object { $_.Type -is [int] -and $_.Type -in 3, 14 })
+        if (-not @($entries | Where-Object { $_.Type -eq 14 }).Count) { continue }
+        $dll = Join-Path $outDir ("zk-icons-$safePack-" + ($target -replace '[^\w\-]+', '_') + '.dll')
+        # .res filtrado (solo RT_ICON / RT_GROUP_ICON) incrustado por csc.exe con /win32res: UpdateResource falla con
+        # ERROR_INVALID_DATA en packs grandes (decenas de MB), csc no tiene ese límite
+        $resOut = Join-Path $outDir '_icons.res'
+        Write-ZKResFile -Path $resOut -Entries $entries
+        $cs = Join-Path $outDir '_stub.cs'
+        [IO.File]::WriteAllText($cs, "namespace ZKIconPack { public static class Meta { public const string Pack = `"$safePack`"; } }", [Text.Encoding]::UTF8)
+        & $csc /nologo /target:library /optimize+ "/win32res:$resOut" /out:"$dll" "$cs" 2>&1 | Out-Null
+        Remove-Item -LiteralPath $cs, $resOut -Force -ErrorAction SilentlyContinue
+        if (-not (Test-Path -LiteralPath $dll)) { continue }
+        $ok = @($entries | Where-Object { $_.Type -eq 14 }).Count
+        $firstGroup = @($entries | Where-Object { $_.Type -eq 14 -and $_.Name -is [int] } | Select-Object -First 1)
+        if ($firstGroup.Count -and -not (Test-IconResource -File $dll -Id ([int]$firstGroup[0].Name))) { $ok = 0 }
+        if ($ok -gt 0) {
+            $iconTotal += $ok
+            $orig = if ($target -match '\.exe$' -and $target -in 'explorer.exe', 'regedit.exe', 'notepad.exe', 'hh.exe') { Join-Path $env:WINDIR $target } else { Join-Path $env:WINDIR "System32\$target" }
+            $redirects.Add([pscustomobject]@{ Original = $orig; Redirect = $dll; Icons = $ok })
+        } else { Remove-Item -LiteralPath $dll -Force -ErrorAction SilentlyContinue }
+    }
+    # Vista previa: la de 7tsp (Extra\Preview.bmp) reducida, o mosaico de iconos de imageres
+    $prevPath = Join-Path $outDir 'preview.png'
+    try {
+        $pv = Get-ChildItem -LiteralPath $ResDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '(?i)^preview.*\.(bmp|png|jpe?g)$' } | Sort-Object Length -Descending | Select-Object -First 1
+        if ($pv) {
+            $src = [System.Drawing.Image]::FromFile($pv.FullName)
+            $w = 640; $hgt = [int]($src.Height * ($w / [double]$src.Width))
+            $bmpP = New-Object System.Drawing.Bitmap($w, $hgt); $gp = [System.Drawing.Graphics]::FromImage($bmpP)
+            $gp.InterpolationMode = 'HighQualityBicubic'; $gp.DrawImage($src, 0, 0, $w, $hgt); $gp.Dispose(); $src.Dispose()
+            $msP = New-Object IO.MemoryStream; $bmpP.Save($msP, [System.Drawing.Imaging.ImageFormat]::Png); [IO.File]::WriteAllBytes($prevPath, $msP.ToArray()); $msP.Dispose(); $bmpP.Dispose()
+        } else { $prevPath = $null }
+    } catch { $prevPath = $null }
+    [pscustomobject]@{ PackName = $safePack; Redirects = $redirects.ToArray(); IconCount = $iconTotal; PreviewPath = $prevPath; DllPath = $(if ($redirects.Count) { $redirects[0].Redirect } else { $null }) }
+}

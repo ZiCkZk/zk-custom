@@ -1,4 +1,4 @@
-# 20-Apps.ps1 - instala aplicaciones con winget (lista en config.json -> apps)
+﻿# 20-Apps.ps1 - instala aplicaciones con winget (lista en config.json -> apps)
 param($Config, $Root)
 
 $apps = @($Config.apps) | Where-Object { $_ }

@@ -1,4 +1,4 @@
-# IconArt.ps1 - dibuja el icono de ZK-Custom (fusion: marco naranja + ZK + trazo de pincel con los colores de la paleta)
+﻿# IconArt.ps1 - dibuja el icono de ZK-Custom (fusion: marco naranja + ZK + trazo de pincel con los colores de la paleta)
 # New-ZKIconBitmap -Size 256 devuelve un RenderTargetBitmap. Por debajo de 48 px se simplifica (sin punta del pincel).
 function New-ZKIconBitmap([int]$Size) {
     $inv = [Globalization.CultureInfo]::InvariantCulture

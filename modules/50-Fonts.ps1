@@ -1,4 +1,4 @@
-# 50-Fonts.ps1 - instala fuentes solo para tu usuario (no toca C:\Windows\Fonts)
+﻿# 50-Fonts.ps1 - instala fuentes solo para tu usuario (no toca C:\Windows\Fonts)
 param($Config, $Root)
 
 $fonts = @($Config.fonts) | Where-Object { $_ -and $_.source }

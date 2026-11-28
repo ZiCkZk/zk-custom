@@ -13,3 +13,14 @@ assets/orbs/library/
 assets/orbs/mio-*
 # Videos propios para fondos animados
 assets/animated/
+
+# Miniaturas descargadas (persistentes, se regeneran solas si faltan)
+assets/thumbs/
+# Packs importados y convertidos en tu equipo
+assets/imported/
+
+# Estado de solicitudes a vsthemes.org (presupuesto diario y pausas)
+profiles/vsthemes-netstate.json
+
+# Ejecutable anterior del monitor de batería mientras sigue en uso (se puede borrar al reiniciar)
+tools/battery/*.old.exe

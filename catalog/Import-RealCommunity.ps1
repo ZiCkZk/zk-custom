@@ -89,7 +89,7 @@ $orbQueries = @('windows 7 start orb', 'windows vista start orb', 'anime start b
 $seenOrbs = New-Object System.Collections.Generic.HashSet[string]
 foreach ($ex in (Get-ZKImportedCatalogItems -Root $root -SectionKey 'startbtn')) { if ($ex.id) { [void]$seenOrbs.Add([string]$ex.id) } }
 $orbBatch = New-Object System.Collections.Generic.List[object]
-foreach ($oq in $orbQueries) {
+foreach ($oq in @()) {  # DeviantArt desconectado de forma permanente para orbs (solo Vector HD, VSThemes startorb y assets\orbs\packs\)
     if ($orbBatch.Count -ge 18) { break }
     try {
         $pg = (Invoke-WebRequest ('https://www.deviantart.com/search?q=' + [uri]::EscapeDataString($oq)) -UseBasicParsing -Headers $daH -TimeoutSec 10).Content

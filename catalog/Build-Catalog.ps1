@@ -49,17 +49,6 @@ if (Test-Path $orbPremPath) {
     } catch { }
 }
 
-function Get-ZKFamilyInfo([string]$Name) {
-    $clean = ([string]$Name).Trim()
-    $n = $clean -replace '\s*\(dibujado\)\s*$', '' -replace '\s*\(Zurdo\)\s*$', '' -replace '\s*\(Gaming\)\s*$', ''
-    $variantRx = '(?i)\s+(Day|Dark|Night|Light|DarkMode|LightMode|Dark Mode|Light Mode|Alt|Blue|Green|Red|Yellow|Purple|Pink|Orange|Teal|Amber|Ice|Classic|White|Black|Gray|Grey|Nord|Gruvbox|Palenight|Mocha|Macchiato|Frappe|Latte|Modern|Original|Large|Pop|Rainbow RGB|Rainbow|Cyan|Gold|Silver|Neon|Violet|Magenta|Rose|Emerald|Ruby|Sapphire|Crimson|Snow|Midnight|Shadow|Sunset|Ocean|Forest|Sakura)(\s+(Day|Dark|Night|Light|Alt|Classic|Ice|Modern|Blue|Green|Red|White|Black|Amber|Pop|Large|Mode))*$'
-    $fam = ($n -replace $variantRx, '').Trim(' ', '-', '_')
-    if (-not $fam -or $fam.Length -lt 2) { $fam = $n }
-    $var = $clean.Substring([Math]::Min($fam.Length, $clean.Length)).Trim(' ', '-', '_', '(', ')')
-    if (-not $var) { $var = 'Estándar' }
-    [pscustomobject]@{ Family = $fam; Variant = $var }
-}
-
 function Get-Text($url) { (Invoke-WebRequest $url -UseBasicParsing -Headers $h).Content }
 function Get-TreeItems($repo, $branch = 'main') { (Invoke-RestMethod "https://api.github.com/repos/$repo/git/trees/$($branch)?recursive=1" -Headers $h).tree }
 function Get-Tree($repo, $branch = 'main') { (Get-TreeItems $repo $branch).path }
@@ -129,9 +118,7 @@ function Build-StylerCatalog {
         if ($isVariant) { $desc += ' Es una variante: la captura es la del tema original.' }
         if (-not $prev) { $desc += (U ' Sin captura oficial: pulsa «Ver ejemplos» para buscar imágenes.') }
         $dispTitle = ConvertTo-Title $o.Label
-        $fi = Get-ZKFamilyInfo $dispTitle
         $ent = New-Entry $o.Key $dispTitle $desc $prev $isVariant ([ordered]@{ type = 'windhawk'; mod = $ModId; modName = $mod.Name; settings = [ordered]@{ theme = $o.Key } }) $ref
-        $ent['family'] = $fi.Family; $ent['variant'] = $fi.Variant
         $items += $ent
     }
     $secMap = @{ 'windows-11-taskbar-styler' = 'taskbar'; 'windows-11-start-menu-styler' = 'startmenu'; 'windows-11-notification-center-styler' = 'notifications'; 'windows-11-file-explorer-styler' = 'explorer'; 'windows-11-settings-styler' = 'settingsapp' }
@@ -164,29 +151,26 @@ function Build-IconCatalog {
         if (Test-Path (Join-Path $PSScriptRoot "previews\icons\$slug.png")) { $prev = "previews/icons/$slug.png"; $approx = $false }
         $desc = "Pack de iconos para carpetas, unidades y programas$(if ($author) { " (autor: $author)" })."
         if (-not $prev) { $desc += (U ' Sin captura: pulsa «Ver ejemplos».') }
-        $fi = Get-ZKFamilyInfo $display
         $ent = New-Entry $display $display $desc $prev $approx ([ordered]@{ type = 'windhawk'; mod = 'icon-resource-redirect'; modName = $mod.Name; settings = [ordered]@{ iconTheme = $o.Key } })
-        $ent['family'] = $fi.Family; $ent['variant'] = $fi.Variant
         $items += $ent
     }
     Write-Host "  $($items.Count - 1) temas, $(@($items | Where-Object { $_.preview }).Count) con captura (algunas aproximadas)"
     $items
 }
 
+# Nota: las entradas generadas NO llevan 'family'/'variant'. La agrupacion por familias la calcula solo el asistente
+# (Get-ZKItemFamilyInfo, que tambien usa el Id): dos heuristicas distintas partian las familias en tarjetas sueltas.
 function Build-CursorModCatalog {
     Write-Host 'Catalogo de cursores (mouse-cursor-themes)...' -ForegroundColor Cyan
     $mod = Get-ModOptions -ModId 'mouse-cursor-themes' -SettingKey 'theme'
     foreach ($o in $mod.Options) {
         if (-not $o.Key -or $o.Key -eq 'custom') { continue }
         $lp = if (Test-Path (Join-Path $PSScriptRoot "previews\cursors\wh-$($o.Key).png")) { "previews/cursors/wh-$($o.Key).png" } else { $null }
-        $fi = Get-ZKFamilyInfo $o.Label
         if ($lp) {
             $ent = New-Entry "wh-$($o.Key)" "$($o.Label) (dibujado)" 'Cursor vectorial dibujado por el mod Mouse Cursor Themes. Vista recreada con sus colores, contorno y brillo.' $lp $false ([ordered]@{ type = 'windhawk'; mod = 'mouse-cursor-themes'; modName = $mod.Name; settings = [ordered]@{ theme = $o.Key } }) 'https://windhawk.net/mods/mouse-cursor-themes'
-            $ent['family'] = $fi.Family; $ent['variant'] = $fi.Variant
-            $ent; continue
+                $ent; continue
         }
         $ent = New-Entry "wh-$($o.Key)" "$($o.Label) (dibujado)" (U 'Cursor vectorial dibujado por el mod Mouse Cursor Themes, con brillo configurable. Sin captura: es una forma generada, nítida a cualquier tamaño.') $null $false ([ordered]@{ type = 'windhawk'; mod = 'mouse-cursor-themes'; modName = $mod.Name; settings = [ordered]@{ theme = $o.Key } }) 'https://windhawk.net/mods/mouse-cursor-themes'
-        $ent['family'] = $fi.Family; $ent['variant'] = $fi.Variant
         $ent
     }
 }
@@ -309,13 +293,13 @@ function Get-ImageTopColors([string]$Path, [int]$Count = 3) {
 }
 
 function Build-SearchIndex {
-    <# Genera catalog\generated\search-index.json con 3 colores dominantes (Hex/HSL) de cache\thumbs y metadatos de estilos. #>
+    <# Genera catalog\generated\search-index.json con 3 colores dominantes (Hex/HSL) de assets\thumbs (miniaturas persistentes) y metadatos de estilos. #>
     param([string]$OutDir)
     Write-Host 'Construyendo indice cromatico local (search-index.json)...' -ForegroundColor Cyan
     Add-Type -AssemblyName System.Drawing
 
     $root = Split-Path $PSScriptRoot -Parent
-    $thumbDir = Join-Path $root 'cache\thumbs'
+    $thumbDir = Join-Path $root 'assets\thumbs'
     $sha1 = [Security.Cryptography.SHA1]::Create()
     $thumbOf = {
         param([string]$url)

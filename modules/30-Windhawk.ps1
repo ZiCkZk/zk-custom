@@ -80,20 +80,39 @@ function Invoke-ModStep($m) {
     } catch { Write-Step "Mod $($m.id): $($_.Exception.Message)" -Level Error }
 }
 
-# Todos los mods menos el de iconos
-foreach ($m in ($mods | Where-Object { $_.id -ne 'icon-resource-redirect' })) { Invoke-ModStep $m }
-
-# Al quitar el cristal en ventanas, los colores de sistema vuelven a como estaban
-if ($tw -and $null -ne $tw.enabled -and -not [bool]$tw.enabled) { Restore-SystemColors -Baseline $colorsBaseline }
+# Todos los mods menos el de iconos. Se escriben CON EL EXPLORADOR CERRADO (en el único reinicio del final): cambiar
+# en caliente varios mods que se inyectan en explorer.exe (estilos del Explorador, menús, cristal, barra, reloj...)
+# con una ventana del Explorador abierta lo tumbaba con «Exception Processing Message 0xc0000005».
+$restMods = @($mods | Where-Object { $_.id -ne 'icon-resource-redirect' })
+$twOff = $tw -and $null -ne $tw.enabled -and -not [bool]$tw.enabled
+if ($ctx.DryRun) {
+    foreach ($m in $restMods) { Invoke-ModStep $m }
+    if ($twOff) { Restore-SystemColors -Baseline $colorsBaseline }
+} elseif ($restMods.Count) {
+    $global:ZKPendingMods = @{
+        Installed     = $installed
+        AddedFile     = (Join-Path $ctx.BackupDir 'windhawk-added-mods.txt')
+        RestoreColors = $(if ($twOff) { $colorsBaseline } else { $null })
+        Mods          = @(foreach ($m in $restMods) {
+            @{ Id = [string]$m.id; Enabled = $(if ($null -ne $m.enabled) { [bool]$m.enabled } else { $true })
+               Settings = (Resolve-ZKModPaletteTokens -Settings $m.settings -Palette $Config.palette) } })
+    }
+    Write-Step "$($restMods.Count) mod(s) de Windhawk: se aplican con el Explorador cerrado, en el reinicio del final" -Level Ok
+}
 
 # Iconos: el mod pregunta si vaciar la cache cuando cambia el pack con el Explorador abierto.
 # Para que no pregunte: se cierra el Explorador, se cambia el pack, se vacia la cache y se vuelve a abrir.
 $icon = $mods | Where-Object { $_.id -eq 'icon-resource-redirect' } | Select-Object -First 1
 if ($icon) {
-    $newTheme = (ConvertTo-Hashtable $icon.settings)['iconTheme']
+    $iconSet  = ConvertTo-Hashtable $icon.settings
+    $newTheme = $iconSet['iconTheme']
+    # Packs de VSThemes compilados a DLL local: el cambio esta en la redireccion, no en iconTheme
+    $newRedir = [string]$iconSet['redirectionResourcePaths[0].redirect']
     $enabled  = $null -eq $icon.enabled -or [bool]$icon.enabled
-    $current  = if (-not $ctx.DryRun -and 'icon-resource-redirect' -in $installed) { Get-WindhawkModSetting -Id 'icon-resource-redirect' -Key 'iconTheme' } else { $null }
-    $changes  = -not ('icon-resource-redirect' -in $installed) -or ($enabled -and $current -ne $newTheme) -or -not $enabled
+    $isInst   = -not $ctx.DryRun -and 'icon-resource-redirect' -in $installed
+    $current  = if ($isInst) { Get-WindhawkModSetting -Id 'icon-resource-redirect' -Key 'iconTheme' } else { $null }
+    $curRedir = if ($isInst) { [string](Get-WindhawkModSetting -Id 'icon-resource-redirect' -Key 'redirectionResourcePaths[0].redirect') } else { '' }
+    $changes  = -not ('icon-resource-redirect' -in $installed) -or ($enabled -and ([string]$current -ne [string]$newTheme -or $curRedir -ne $newRedir)) -or -not $enabled
     if ($changes -and -not $ctx.DryRun) {
         # Se hace en el unico reinicio del Explorador, al final (ver Restart-Explorer / Invoke-PendingIconChange)
         Write-Step 'Pack de iconos: se cambia al reiniciar el Explorador, al final' -Level Ok

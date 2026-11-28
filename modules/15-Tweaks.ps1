@@ -1,4 +1,4 @@
-# 15-Tweaks.ps1 - ajustes nativos de Windows (menu contextual, Explorador, barra, Inicio...)
+﻿# 15-Tweaks.ps1 - ajustes nativos de Windows (menu contextual, Explorador, barra, Inicio...)
 # config.json -> tweaks: { "id": true | false }. true aplica el ajuste, false vuelve al valor de Windows.
 param($Config, $Root)
 

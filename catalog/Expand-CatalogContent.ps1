@@ -128,7 +128,7 @@ if (-not $OfflineOnly) {
     }
 
     # Lote dedicado de Orbs temáticos en DeviantArt (Anime, Gaming, Cyberpunk, Minimal)
-    foreach ($oq in @('gaming start orb', 'anime start orb', 'cyberpunk orb', 'neon start orb')) {
+    foreach ($oq in @()) {  # DeviantArt desconectado de forma permanente para orbs (solo Vector HD, VSThemes startorb y assets\orbs\packs\)
         Write-Host "Agente DeviantArt curando orbs para: $oq..." -ForegroundColor Cyan
         $srO = Invoke-ZKSmartSearch -Query $oq -Root $root -SectionScope 'startbtn' -TimeoutMs 15000
         if (-not $srO -or -not $srO.Groups) { continue }

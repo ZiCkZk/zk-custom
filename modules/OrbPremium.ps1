@@ -178,9 +178,19 @@ function New-PremiumOrb {
     $rtb.Render($dv); $rtb.Freeze(); $rtb
 }
 
+function Test-ZKOrbStripShape {
+    <# $true si la imagen es una tira vertical de 3 estados (normal / hover / pulsado). Cada estado puede ser cuadrado
+       (Windows 7: 54x162, 64x192), ancho como en StartIsBack / StartAllBack (55x120 -> 55x40, 55x90 -> 55x30) o alto
+       como en los packs de Windows 10 (36x162 -> 36x54, 48x162 -> 48x54): relacion ancho/alto de cada estado 0.55-2.2. #>
+    param([double]$W, [double]$H)
+    if ($W -le 0 -or $H -le 0 -or $H -lt $W * 1.4) { return $false }
+    $frameRatio = $W / ($H / 3.0)
+    ($frameRatio -ge 0.55 -and $frameRatio -le 2.2)
+}
+
 function Test-ZKOrbImageValid {
-    <# Validacion estricta de Orbs: SOLO acepta imagenes cuadradas (1:1, tolerancia +-10%) con >=12% de pixeles
-       transparentes reales, o tiras verticales clasicas de 3 estados (1:3, ej. 54x162, 64x192).
+    <# Validacion estricta de Orbs: SOLO acepta imagenes cuadradas (1:1, tolerancia +-5%) con >=12% de pixeles
+       transparentes reales, o tiras verticales de 3 estados (54x162, 64x192 o StartIsBack 55x120 / 55x90).
        Rechaza capturas panoramicas/rectangulares (width > height * 1.15). #>
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -197,11 +207,11 @@ function Test-ZKOrbImageValid {
         if ($w -lt 16 -or $h -lt 16) { return (& $fail "Resolucion demasiado pequena (${w}x${h})") }
         if ($w -gt ($h * 1.15)) { return (& $fail "Imagen panoramica/rectangular (${w}x${h}) rechazada como orb") }
         $ratioHW = $h / $w
-        if ($ratioHW -ge 2.65 -and $ratioHW -le 3.35) {
+        if (Test-ZKOrbStripShape -W $w -H $h) {
             return (& $ok 'strip-3state')
         }
-        if ($ratioHW -lt 0.90 -or $ratioHW -gt 1.10) {
-            return (& $fail "Relacion de aspecto invalida (${w}x${h}): debe ser 1:1 (+-10%) o tira 1:3")
+        if ($ratioHW -lt 0.95 -or $ratioHW -gt 1.05) {
+            return (& $fail "Relacion de aspecto invalida (${w}x${h}): debe ser 1:1 (+-5%) o tira 1:3")
         }
         # Verificar >= 12% de canal alfa transparente real (muestreo uniforme rapido)
         $stepX = [Math]::Max(1, [int]($bmp.Width / 24))
@@ -265,7 +275,7 @@ function ConvertTo-OrbSet {
     $src = New-Object Windows.Media.Imaging.FormatConvertedBitmap $bi, ([Windows.Media.PixelFormats]::Pbgra32), $null, 0
     $W = $src.PixelWidth; $H = $src.PixelHeight
     $frames = @()
-    $n = if ($H -ge $W * 2.65 -and $H -le $W * 3.35) { 3 } else { 1 }
+    $n = if (Test-ZKOrbStripShape -W $W -H $H) { 3 } else { 1 }
     for ($i = 0; $i -lt $n; $i++) { $fh = [int]($H / $n); $frames += , (New-Object Windows.Media.Imaging.CroppedBitmap $src, (New-Object Windows.Int32Rect 0, ($i * $fh), $W, $fh)) }
     function Draw-Frame($img, [double]$tint) {
         $dv = New-Object Windows.Media.DrawingVisual; $dc = $dv.RenderOpen()
@@ -313,6 +323,10 @@ function Import-ZKOrbPacksFromFolder {
             Remove-Item -LiteralPath $arc.FullName -Force -ErrorAction SilentlyContinue
         }
     }
+    # Sin excepciones: nada ejecutable se queda en packs\ (extraido sin la lista blanca o dejado ahi a mano)
+    Get-ChildItem -LiteralPath $packsDir -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension.ToLowerInvariant() -in '.exe', '.dll', '.msstyles', '.msi', '.bat', '.cmd', '.vbs', '.js', '.ps1', '.scr', '.com', '.hta', '.lnk' } |
+        Remove-Item -Force -ErrorAction SilentlyContinue
     # 2. Procesar todos los .png y .bmp en packs\ (y subcarpetas)
     $imgs = @(Get-ChildItem -LiteralPath $packsDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension.ToLowerInvariant() -in '.png','.bmp' })
     foreach ($img in $imgs) {
@@ -340,21 +354,10 @@ function Import-ZKOrbPacksFromFolder {
 }
 
 function Invoke-ZKPurgeGenericOrbs {
-    <# Purga de assets\orbs\ cualquier orb generico o derivado de capturas rectangulares (sin transparencia o nombre de escritorio). #>
+    <# Compatibilidad: ya no borra nada por nombre o formato (eliminaba orbs válidos del usuario). Delega en la purga
+       segura de restos de DeviantArt. #>
     param([Parameter(Mandatory)][string]$Root)
-    $purged = 0
-    $orbsRoot = Join-Path $Root 'assets\orbs'
-    if (Test-Path $orbsRoot) {
-        foreach ($f in @(Get-ChildItem -LiteralPath $orbsRoot -Recurse -Filter '*.png' -File -ErrorAction SilentlyContinue)) {
-            $badName = ($f.BaseName -match 'Desktop|Forest-desk|Final-preview|Page-\d+|Catfight|paleta-flame|paleta-neon|paleta-star|Assist-Trophies|Aero-Xtreme|Application|Mutagenic|Darcy-Adams|Game-Boy')
-            $invalid = $badName -or (-not (Test-ZKOrbImageValid -Path $f.FullName))
-            if ($invalid) {
-                Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
-                $purged++
-            }
-        }
-    }
-    $purged
+    (Invoke-ZKPurgeDeviantArtOrbs -Root $Root).PurgedFiles
 }
 
 function Invoke-ZKPurgeDeviantArtOrbs {
@@ -391,30 +394,17 @@ function Invoke-ZKPurgeDeviantArtOrbs {
         } catch { }
     }
 
-    # 2. Purgar archivos en assets\orbs\ (respetando assets\orbs\hd\ y assets\orbs\packs\) que sean de DeviantArt o no cumplan 1:1 (+-5% con alfa) o 1:3
+    # 2. Purgar en assets\orbs\ (respetando hd\ y packs\) SOLO los restos de DeviantArt
     $orbsRoot = Join-Path $Root 'assets\orbs'
     $hdDir    = Join-Path $orbsRoot 'hd'
     $packsDir = Join-Path $orbsRoot 'packs'
     if (Test-Path -LiteralPath $orbsRoot) {
+        # Solo se borran restos de DeviantArt (da-* / deviant*). NUNCA se borran orbs del usuario por su nombre o formato:
+        # esta función corre en cada arranque y antes eliminaba orbs válidos llamados «...Desktop...» o imágenes propias
+        # sin transparencia. Lo que no sea un orb válido simplemente no se puede convertir al importarlo.
         foreach ($f in @(Get-ChildItem -LiteralPath $orbsRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.png','.jpg','.jpeg','.bmp','.webp' })) {
             if ($f.FullName -like "$hdDir*" -or $f.FullName -like "$packsDir*") { continue }
-            $isDa = ($f.BaseName -match '(?i)^da-|deviant|Desktop|Forest-desk|Final-preview|Page-\d+')
-            $ok = $false
-            if (-not $isDa) {
-                try {
-                    Add-Type -AssemblyName System.Drawing
-                    $bmp = New-Object System.Drawing.Bitmap($f.FullName)
-                    try {
-                        $w = [double]$bmp.Width; $h = [double]$bmp.Height
-                        $ratio = if ($h -gt 0) { $w / $h } else { 0 }
-                        $isSq    = ($ratio -ge 0.95 -and $ratio -le 1.05)
-                        $isStrip = ($ratio -ge 0.30 -and $ratio -le 0.37)
-                        if ($isStrip) { $ok = $true }
-                        elseif ($isSq) { $ok = Test-ZKOrbImageValid -Path $f.FullName }
-                    } finally { $bmp.Dispose() }
-                } catch { $ok = $false }
-            }
-            if (-not $ok) {
+            if ($f.BaseName -match '(?i)^da-|deviant') {
                 Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
                 $purgedFiles++
             }
@@ -446,29 +436,41 @@ function Import-ZKVSThemesOrbPack {
     New-Item -ItemType Directory -Force -Path $libDir | Out-Null
 
     $imgs = @(Get-ChildItem -LiteralPath $SourceDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension.ToLowerInvariant() -in '.png', '.bmp' })
-    $validFiles = New-Object System.Collections.Generic.List[object]
-    $rejected = 0
+    # Los packs traen el mismo orb en varias medidas (LARGE / SMALL START BAR) y la extraccion plana les añade un sufijo
+    # aleatorio (_ab12): se agrupan por nombre limpio y se conserva la version mas grande
+    Add-Type -AssemblyName System.Drawing
+    $best = [ordered]@{}
     foreach ($img in $imgs) {
-        $base = ($img.BaseName -replace '[^\w\-]+', '-').Trim('-')
+        $clean = ($img.BaseName -replace '_[0-9a-f]{4}$', '')
+        $area = 0
+        try { $im = [System.Drawing.Image]::FromFile($img.FullName); $area = $im.Width * $im.Height; $im.Dispose() } catch { }
+        $key = 'k_' + $clean.ToLowerInvariant()
+        if (-not $best.Contains($key) -or $area -gt $best[$key].Area) { $best[$key] = [pscustomobject]@{ File = $img; Clean = $clean; Area = $area } }
+    }
+    $validFiles = New-Object System.Collections.Generic.List[object]
+    $rejected = 0; $firstReason = ''
+    foreach ($entry in $best.Values) {
+        $img = $entry.File
+        $base = ($entry.Clean -replace '[^\w\-]+', '-').Trim('-')
         if (-not $base) { $base = 'orb-' + [Guid]::NewGuid().ToString('N').Substring(0, 6) }
         $tmpPng = $null
         try {
             $checkPath = $img.FullName
             if ($img.Extension.ToLowerInvariant() -eq '.bmp') {
-                $tmpPng = Join-Path $libDir "$base.png"
+                $tmpPng = Join-Path $env:TEMP ("zk-orb-$base-" + [Guid]::NewGuid().ToString('N').Substring(0, 6) + '.png')
                 [void](Convert-ZKOrbBmpToPng -BmpPath $img.FullName -OutPngPath $tmpPng)
                 $checkPath = $tmpPng
             }
-            if (-not (Test-ZKOrbImageValid -Path $checkPath)) {
-                if ($tmpPng -and (Test-Path -LiteralPath $tmpPng)) { Remove-Item -LiteralPath $tmpPng -Force -ErrorAction SilentlyContinue }
-                $rejected++
-                continue
-            }
-            $dst = Join-Path $libDir "$base.png"
-            if ($checkPath -ne $dst) { Copy-Item -LiteralPath $checkPath -Destination $dst -Force }
-            $validFiles.Add([pscustomobject]@{ Name = $img.BaseName; File = $dst; Rel = "assets/orbs/library/$safePack/$base.png" })
+            $vr = Test-ZKOrbImageValid -Path $checkPath -ReturnReason
+            if (-not $vr.Valid) { $rejected++; if (-not $firstReason) { $firstReason = "$($img.Name): $($vr.Reason)" }; continue }
+            # Estados reales normal / hover / pulsado (256 px, sin esfera artificial) que entiende Start Button Replacer
+            $set = ConvertTo-OrbSet -Source $checkPath -Dir $libDir -Name $base
+            $validFiles.Add([pscustomobject]@{ Name = ($entry.Clean -replace '[_\-]+', ' ').Trim(); File = $set['normal']
+                Files = [ordered]@{ normal = "assets/orbs/library/$safePack/$base.png"; hover = "assets/orbs/library/$safePack/$base-hover.png"; pressed = "assets/orbs/library/$safePack/$base-pressed.png" } })
         } catch { $rejected++ }
+        finally { if ($tmpPng) { Remove-Item -LiteralPath $tmpPng -Force -ErrorAction SilentlyContinue } }
     }
+    if ($validFiles.Count -eq 0) { Remove-Item -LiteralPath $libDir -Recurse -Force -ErrorAction SilentlyContinue }
 
     # Regla de agrupacion inteligente:
     # - Multicolor Theme Pack: <= 24 orbs y (nombre menciona colores O comparten color/base) -> 1 familia con variantes
@@ -476,6 +478,8 @@ function Import-ZKVSThemesOrbPack {
     $colorRx = '(?i)\b(red|blue|green|yellow|purple|pink|orange|cyan|white|black|gold|silver|violet|teal|amber|crimson|dark|light|rojo|azul|verde|amarillo|morado|rosa|naranja|blanco|negro)\b'
     $colorHits = @($validFiles | Where-Object { $_.Name -match $colorRx }).Count
     $isMulticolor = ($validFiles.Count -ge 2 -and $validFiles.Count -le 24) -and (($PackName -match '(?i)color|colores|pack|edition') -or ($colorHits -ge [Math]::Ceiling($validFiles.Count * 0.5)))
+    # Marca para «Mis orbs»: la carpeta del pack se muestra como 1 familia (multicolor) o como orbs sueltos (Mega Pack)
+    if ($validFiles.Count) { [IO.File]::WriteAllText((Join-Path $libDir '_pack.json'), (ConvertTo-Json ([ordered]@{ name = $PackName; mode = $(if ($isMulticolor) { 'MulticolorFamily' } else { 'MegaPack' }) })), (New-Object Text.UTF8Encoding($false))) }
     $mode = if ($isMulticolor) { 'MulticolorFamily' } else { 'MegaPack' }
 
     $cards = New-Object System.Collections.Generic.List[object]
@@ -489,7 +493,7 @@ function Import-ZKVSThemesOrbPack {
             family      = if ($isMulticolor) { $PackName } else { $vf.Name }
             variant     = if ($isMulticolor) { $varLabel } else { 'Estándar' }
             preview     = $vf.File
-            apply       = [ordered]@{ type = 'orb'; files = @($vf.Rel) }
+            apply       = [ordered]@{ type = 'orb'; files = $vf.Files }
         })
     }
 
@@ -498,6 +502,7 @@ function Import-ZKVSThemesOrbPack {
         Mode     = $mode
         Count    = $cards.Count
         Rejected = $rejected
+        Reason   = $firstReason
         Cards    = $cards.ToArray()
     }
 }

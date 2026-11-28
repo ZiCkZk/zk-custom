@@ -658,6 +658,12 @@ namespace ZKCustom.BatteryBar
                     string path = GetInterfacePath(hInfo, ref ifaceData);
                     if (string.IsNullOrEmpty(path)) continue;
 
+                    // La marca viene en la ruta (vid_XXXX / vid&0002XXXX en Bluetooth LE): los dispositivos de marcas no
+                    // soportadas (mandos 8BitDo/Xbox por Bluetooth, teclados, etc.) ni se abren, para no despertarlos
+                    // ni tocarlos en cada sondeo
+                    ushort pathVid;
+                    if (TryGetVidFromPath(path, out pathVid) && !IsSupportedHidVendor(pathVid)) continue;
+
                     // Solo abrir con acceso de lectura compartido (nunca escritura)
                     IntPtr hDev = Native.CreateFile(path, Native.GENERIC_READ,
                         Native.FILE_SHARE_READ | Native.FILE_SHARE_WRITE,
@@ -713,6 +719,18 @@ namespace ZKCustom.BatteryBar
             {
                 Native.SetupDiDestroyDeviceInfoList(hInfo);
             }
+        }
+
+        private static bool TryGetVidFromPath(string path, out ushort vid)
+        {
+            vid = 0;
+            string p = path.ToLowerInvariant();
+            int i = p.IndexOf("vid_");
+            int len = 4;
+            if (i < 0) { i = p.IndexOf("vid&0002"); len = 4; if (i >= 0) i += 4; }   // BLE: vid&0002xxxx
+            if (i < 0 || i + 4 + len > p.Length) return false;
+            string hex = p.Substring(i + 4, len);
+            return ushort.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out vid);
         }
 
         private static bool IsSupportedHidVendor(ushort vid)

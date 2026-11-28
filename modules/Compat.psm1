@@ -166,7 +166,8 @@ function Repair-ZKConfig {
             foreach ($pn in @($propNames | Where-Object { $_ -like 'controlStyles*styles*' })) {
                 $v = [string](Get-ZKProp $s $pn); $new = $v
                 if ($v -match '^(\w+):=<WindhawkBlur[^>]*TintColor="#[0-9A-Fa-f]{2}([0-9A-Fa-f]{6})"') { $new = "$($Matches[1])=#FF$($Matches[2])" }
-                elseif ($v -match '^(\w+):=<AcrylicBrush[^>]*TintColor="#([0-9A-Fa-f]{6})"') { $new = "$($Matches[1])=#FF$($Matches[2])" }
+                # TintColor puede venir como #RRGGBB o #AARRGGBB (antes el formato ARGB se quedaba con desenfoque)
+                elseif ($v -match '^(\w+):=<AcrylicBrush[^>]*TintColor="#(?:[0-9A-Fa-f]{2})?([0-9A-Fa-f]{6})"') { $new = "$($Matches[1])=#FF$($Matches[2])" }
                 elseif ($v -match '^(\w+):=<ImageBrush\b') {
                     $baseHex = if ($Config.palette -and (Get-ZKProp $Config.palette 'base')) { ([string](Get-ZKProp $Config.palette 'base')).TrimStart('#') } else { '1A1B26' }
                     $new = "$($Matches[1])=#F2$baseHex"
@@ -316,13 +317,16 @@ function Repair-ZKConfig {
         $m = & $find $id; if (-not (& $isOn $m)) { continue }
         $s = Get-ZKProp $m 'settings'; if (-not $s) { continue }
         $changed = $false
-        foreach ($p in @($s.PSObject.Properties | Where-Object { $_.Name -like 'controlStyles*styles*' })) {
-            $v = [string]$p.Value
+        # Claves por igual para hashtables (asistente) y PSCustomObject (config.json): con PSObject.Properties de una
+        # hashtable solo salen Count/Keys/Values y la regla se saltaba en silencio
+        $sKeys = if ($s -is [Collections.IDictionary]) { @($s.Keys) } else { @($s.PSObject.Properties | ForEach-Object { $_.Name }) }
+        foreach ($pn in @($sKeys | Where-Object { $_ -like 'controlStyles*styles*' })) {
+            $v = [string](Get-ZKProp $s $pn)
             if ($v -match 'TintColor="#([0-9A-Fa-f]{2})([0-9A-Fa-f]{6})"' -and [Convert]::ToInt32($Matches[1], 16) -lt 0x4D) {
-                Set-ZKProp $s $p.Name ($v -replace 'TintColor="#[0-9A-Fa-f]{2}', 'TintColor="#4D'); $changed = $true
+                Set-ZKProp $s $pn ($v -replace 'TintColor="#[0-9A-Fa-f]{2}', 'TintColor="#4D'); $changed = $true
             }
-            if ($v -match 'TintOpacity="([\d.]+)"' -and [double]$Matches[1] -lt 0.3) {
-                Set-ZKProp $s $p.Name ([string](Get-ZKProp $s $p.Name) -replace 'TintOpacity="[\d.]+"', 'TintOpacity="0.3"'); $changed = $true
+            if ($v -match 'TintOpacity="([\d.]+)"' -and [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture) -lt 0.3) {
+                Set-ZKProp $s $pn ([string](Get-ZKProp $s $pn) -replace 'TintOpacity="[\d.]+"', 'TintOpacity="0.3"'); $changed = $true
             }
         }
         if ($changed) { & $fix $m "Transparencia limitada al 70 % en $id para que el texto se lea" }

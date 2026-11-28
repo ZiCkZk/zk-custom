@@ -1,8 +1,17 @@
 {
     "meta":  {
-                 "name":  "ZK-Custom",
-                 "version":  "2026.11.27"
+                 "name":  "Por defecto",
+                 "version":  "1.0",
+                 "minBuild":  22000
              },
+    "palette":  {
+                    "base":  "#1A1B26",
+                    "surface":  "#24283B",
+                    "primary":  "#7AA2F7",
+                    "secondary":  "#BB9AF7",
+                    "highlight":  "#7DCFFF",
+                    "text":  "#C0CAF5"
+                },
     "modules":  {
                     "Theme":  false,
                     "Tweaks":  false,
@@ -29,7 +38,10 @@
     "windhawk":  {
                      "mods":  [
 
-                              ]
+                              ],
+                     "files":  [
+
+                               ]
                  },
     "taskbar":  {
                     "alignment":  "center",
@@ -38,22 +50,29 @@
                     "hideWidgets":  false
                 },
     "terminal":  {
-
+                     "font":  "Cascadia Mono",
+                     "fontSize":  11,
+                     "opacity":  92
                  },
     "wallpaper":  {
-
+                      "file":  null,
+                      "url":  null,
+                      "style":  "Fill",
+                      "lockScreen":  false
                   },
     "theme":  {
-
+                  "darkMode":  true,
+                  "transparency":  true
               },
     "tweaks":  {
 
                },
     "animated":  {
-
+                     "style":  "none"
                  },
     "battery":  {
-
+                    "enabled":  false,
+                    "style":  "compact"
                 },
     "performance":  {
 

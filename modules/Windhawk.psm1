@@ -24,14 +24,17 @@ function Install-Windhawk {
     <# Instala (o actualiza a) la ultima Windhawk 2.x de GitHub, que trae la CLI. Se verifica por SHA-256. #>
     $info = Get-WindhawkInfo
     if ($info.Cli) { Write-Step "Windhawk $($info.Version) ya esta instalado" -Level Skip; return }
+    # En simulacion no se consulta GitHub: el -DryRun debe funcionar sin conexion a internet
+    if ((Get-ZKContext).DryRun) { Write-Step 'Descargar e instalar Windhawk 2.x (GitHub, verificado por SHA-256) en silencio' -Level Skip; return }
     $a = Get-GitHubReleaseAsset -Repo 'ramensoftware/windhawk' -Pattern '^windhawk_setup\.exe$' -IncludePrerelease
     if (-not $a.Sha256) { throw "GitHub no publica el hash de Windhawk $($a.Tag); no se instala sin verificar." }
     $file = Save-Download -Url $a.Url -FileName "windhawk-$($a.Tag)-setup.exe" -Sha256 $a.Sha256 -Size $a.Size
-    if ((Get-ZKContext).DryRun) { Write-Step "Instalar Windhawk $($a.Tag) en silencio" -Level Skip; return }
     $sig = Get-AuthenticodeSignature $file
     if ($sig.Status -ne 'Valid') { Write-Step "El instalador no tiene firma digital valida ($($sig.Status)); el SHA-256 si coincide con el publicado en GitHub." -Level Warn }
     Write-Step "Instalando Windhawk $($a.Tag) en segundo plano..."
     $p = Start-Process -FilePath $file -ArgumentList '/S', '/STANDARD' -Wait -PassThru -WindowStyle Hidden
+    # El instalador descargado no se conserva en cache\ (ningun .exe de internet se guarda tras usarlo)
+    Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
     if ($p.ExitCode -ne 0) { throw "El instalador de Windhawk devolvio $($p.ExitCode)." }
     for ($i = 0; $i -lt 20 -and -not (Get-WindhawkInfo).Cli; $i++) { Start-Sleep -Milliseconds 500 }
     if (-not (Get-WindhawkInfo).Cli) { throw 'Windhawk se instalo pero no aparece windhawk-cli.exe.' }
@@ -113,13 +116,23 @@ function Write-WindhawkModSettings {
     $all = [ordered]@{}
     $r = Invoke-WindhawkCli -Arguments @('mod', 'settings', 'defaults', $Id, '--json') -AllowFailure
     try { $def = ($r.Output | ConvertFrom-Json).data.settings; foreach ($p in $def.PSObject.Properties) { $all[$p.Name] = $p.Value } } catch { }
+    # Ajustes que la versión instalada del mod ya no declara (p. ej. 'position' en lock-screen-clock-styler 0.6): se
+    # omiten con aviso en vez de que windhawk-cli rechace el mod entero. Las listas (clave[N].x) se comparan con [0].
+    if ($all.Count) {
+        $dropped = @()
+        foreach ($k in @($wanted.Keys)) {
+            $norm = $k -replace '\[\d+\]', '[0]'
+            if (-not $all.Contains($k) -and -not $all.Contains($norm)) { $dropped += $k; $wanted.Remove($k) }
+        }
+        if ($dropped.Count) { Write-Step "Mod ${Id}: ajustes no declarados en esta versión omitidos ($($dropped -join ', '))" -Level Warn }
+    }
     # Las listas por defecto traen una entrada vacia [0]; si se rellena la lista, se quitan
     foreach ($list in 'controlStyles', 'themeResourceVariables', 'styleConstants', 'RuledPrograms') {
         if (@($wanted.Keys | Where-Object { $_ -like "$list[[]*" }).Count) {
             foreach ($k in @($all.Keys | Where-Object { $_ -like "$list[[]*" })) { $all.Remove($k) }
         }
     }
-    foreach ($k in $wanted.Keys) {
+    foreach ($k in @($wanted.Keys)) {
         $v = $wanted[$k]
         if ($v -is [bool]) { $v = [int]$v }
         $all[$k] = $v
@@ -174,6 +187,26 @@ function Invoke-PendingIconChange {
         Start-Sleep -Seconds 2   # el mod descarga el pack
         Clear-IconCache
     } catch { Write-Step "Mod icon-resource-redirect: $($_.Exception.Message)" -Level Error }
+}
+
+function Invoke-PendingWindhawkChanges {
+    <# Aplica TODO lo pendiente de Windhawk con el Explorador cerrado (lo llama Restart-Explorer al final de Install.ps1):
+       primero los mods, luego el pack de iconos, y reinicia Inicio/notificaciones/Configuración para que carguen los
+       estilos nuevos. Así ningún mod se recarga dentro de un explorer.exe vivo. #>
+    $pm = $global:ZKPendingMods
+    $global:ZKPendingMods = $null
+    if ($pm) {
+        foreach ($m in @($pm.Mods)) {
+            try {
+                if (Set-WindhawkMod -Id $m.Id -Settings $m.Settings -Enabled $m.Enabled -Installed $pm.Installed) {
+                    Add-Content $pm.AddedFile $m.Id -Encoding UTF8
+                }
+            } catch { Write-Step "Mod $($m.Id): $($_.Exception.Message)" -Level Error }
+        }
+        if ($pm.RestoreColors) { Restore-SystemColors -Baseline $pm.RestoreColors }
+    }
+    Invoke-PendingIconChange
+    if ($pm) { Restart-ShellHosts }
 }
 
 function Restart-ShellHosts {

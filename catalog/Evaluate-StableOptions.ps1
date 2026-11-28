@@ -115,7 +115,7 @@ foreach ($ex in (Get-ZKImportedCatalogItems -Root $root -SectionKey 'startbtn'))
     if ($ex -and $ex.id) { [void]$seenOrbIds.Add([string]$ex.id) }
 }
 
-foreach ($oq in $orbQueries) {
+foreach ($oq in @()) {  # DeviantArt desconectado de forma permanente para orbs (solo Vector HD, VSThemes startorb y assets\orbs\packs\)
     if ($orbBatch.Count -ge $MaxOrbsTotal) { break }
     Write-Host "Evaluando orbs en DeviantArt: $oq..." -ForegroundColor Cyan
     try {

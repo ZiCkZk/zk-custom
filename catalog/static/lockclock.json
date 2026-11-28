@@ -1,136 +1,261 @@
 [
-  {
-    "id": "none",
-    "name": "Reloj de Windows",
-    "description": "El reloj normal de la pantalla de bloqueo.",
-    "family": "Reloj de Windows",
-    "variant": "Original",
-    "mock": { "kind": "lockclock", "style": "none" },
-    "apply": { "type": "windhawk-remove", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler" }
-  },
-  {
-    "id": "pixel",
-    "name": "Píxel retro",
-    "description": "Reloj de puntos tipo LED, como un despertador retro (ali0zdas).",
-    "family": "Píxel Retro",
-    "variant": "Clásico",
-    "preview": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2FRetro%2520Pixel.png&w=480&output=jpg&q=82",
-    "previewLarge": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2FRetro%2520Pixel.png&w=1280&output=jpg&q=85",
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "pixel" } }
-  },
-  {
-    "id": "pixel-accent",
-    "name": "Píxel retro Acento",
-    "description": "Reloj LED retro sincronizado con el color principal de tu paleta.",
-    "family": "Píxel Retro",
-    "variant": "Paleta",
-    "mock": { "kind": "lockclock", "style": "pixel", "accent": true },
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "pixel", "textColor": "{primary}", "fontFamily": "JetBrainsMono Nerd Font" } }
-  },
-  {
-    "id": "flip",
-    "name": "Flip moderno",
-    "description": "Reloj de tarjetas que giran, limpio y moderno (ali0zdas).",
-    "family": "Flip Clock",
-    "variant": "Moderno",
-    "preview": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fmodern%2520flip%2520clock.png&w=480&output=jpg&q=82",
-    "previewLarge": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fmodern%2520flip%2520clock.png&w=1280&output=jpg&q=85",
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "flip" } }
-  },
-  {
-    "id": "vintage",
-    "name": "Flip clásico",
-    "description": "Reloj de tarjetas al estilo de los 70 (ali0zdas).",
-    "family": "Flip Clock",
-    "variant": "Clásico 70s",
-    "preview": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fclassical%2520flip%2520clock.png&w=480&output=jpg&q=82",
-    "previewLarge": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fclassical%2520flip%2520clock.png&w=1280&output=jpg&q=85",
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "vintage" } }
-  },
-  {
-    "id": "verticalBahnschrift",
-    "name": "Vertical píxel",
-    "description": "Horas y minutos uno encima de otro, estilo Nothing OS.",
-    "family": "Vertical",
-    "variant": "Nothing Píxel",
-    "preview": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fvertical%2520pixel.png&w=480&output=jpg&q=82",
-    "previewLarge": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fvertical%2520pixel.png&w=1280&output=jpg&q=85",
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "verticalBahnschrift" } }
-  },
-  {
-    "id": "verticalSegoe",
-    "name": "Vertical moderno",
-    "description": "Vertical con dos grosores de letra (Segoe UI).",
-    "family": "Vertical",
-    "variant": "Moderno",
-    "preview": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fvertical%2520modern.png&w=480&output=jpg&q=82",
-    "previewLarge": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fvertical%2520modern.png&w=1280&output=jpg&q=85",
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "verticalSegoe" } }
-  },
-  {
-    "id": "verticalImpact",
-    "name": "Vertical póster",
-    "description": "Vertical con letra gruesa tipo cartel editorial.",
-    "family": "Vertical",
-    "variant": "Póster",
-    "preview": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fvertical%2520poster.png&w=480&output=jpg&q=82",
-    "previewLarge": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fvertical%2520poster.png&w=1280&output=jpg&q=85",
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "verticalImpact" } }
-  },
-  {
-    "id": "macos",
-    "name": "Sonoma Minimal",
-    "description": "Minimalista superior, como la pantalla de bloqueo de macOS Sonoma.",
-    "family": "Editorial Minimal",
-    "variant": "Sonoma",
-    "preview": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fsonoma.png&w=480&output=jpg&q=82",
-    "previewLarge": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fsonoma.png&w=1280&output=jpg&q=85",
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "macos", "position": "top" } }
-  },
-  {
-    "id": "editorial-center",
-    "name": "Editorial Centrado (Nishanth)",
-    "description": "Tipografía editorial centrada con color vinculado a tu paleta activa.",
-    "family": "Editorial Minimal",
-    "variant": "Centrado Paleta",
-    "mock": { "kind": "lockclock", "style": "aura", "accent": true },
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "macos", "position": "center", "fontSize": 96, "textColor": "{primary}" } }
-  },
-  {
-    "id": "cyberpunk",
-    "name": "Cyberpunk HUD",
-    "description": "Panel de ciencia ficción con datos tipo terminal (ali0zdas).",
-    "family": "Cyberpunk HUD",
-    "variant": "Terminal",
-    "preview": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fcyberpunk%2520style.png&w=480&output=jpg&q=82",
-    "previewLarge": "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fcyberpunk%2520style.png&w=1280&output=jpg&q=85",
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "cyberpunk" } }
-  },
-  {
-    "id": "cyberpunk-nerdfont",
-    "name": "Cyberpunk Nerd Font",
-    "description": "HUD de bloqueo con fuente JetBrainsMono Nerd Font y acento dinámico de tu paleta.",
-    "family": "Cyberpunk HUD",
-    "variant": "Nerd Font Paleta",
-    "mock": { "kind": "lockclock", "style": "cyberpunk", "accent": true },
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "cyberpunk", "fontFamily": "JetBrainsMono Nerd Font", "textColor": "{primary}", "position": "left" } }
-  },
-  {
-    "id": "aura",
-    "name": "Aura flotante",
-    "description": "Reloj minimalista que flota con un halo suave.",
-    "family": "Aura Flotante",
-    "variant": "Cristal",
-    "mock": { "kind": "lockclock", "style": "aura" },
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "aura", "textColor": "{text}" } }
-  },
-  {
-    "id": "aura-nerdfont",
-    "name": "Aura Nerd Font",
-    "description": "Aura flotante en posición inferior con fuente CaskaydiaCove Nerd Font y acento de paleta.",
-    "family": "Aura Flotante",
-    "variant": "Nerd Font Inferior",
-    "mock": { "kind": "lockclock", "style": "aura", "accent": true },
-    "apply": { "type": "windhawk", "mod": "lock-screen-clock-styler", "modName": "Lock Screen Clock Styler", "settings": { "clockStyle": "aura", "fontFamily": "CaskaydiaCove Nerd Font", "textColor": "{primary}", "position": "bottom" } }
-  }
+    {
+        "id":  "none",
+        "name":  "Reloj de Windows",
+        "description":  "El reloj normal de la pantalla de bloqueo.",
+        "family":  "Reloj de Windows",
+        "variant":  "Original",
+        "mock":  {
+                     "kind":  "lockclock",
+                     "style":  "none"
+                 },
+        "apply":  {
+                      "type":  "windhawk-remove",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler"
+                  }
+    },
+    {
+        "id":  "pixel",
+        "name":  "Píxel retro",
+        "description":  "Reloj de puntos tipo LED, como un despertador retro (ali0zdas).",
+        "family":  "Píxel Retro",
+        "variant":  "Clásico",
+        "preview":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2FRetro%2520Pixel.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2FRetro%2520Pixel.png\u0026w=1280\u0026output=jpg\u0026q=85",
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "pixel"
+                                   }
+                  }
+    },
+    {
+        "id":  "pixel-accent",
+        "name":  "Píxel retro Grande",
+        "description":  "Reloj LED retro a gran tamaño (170) sin la cápsula de fecha.",
+        "family":  "Píxel Retro",
+        "variant":  "Grande",
+        "mock":  {
+                     "kind":  "lockclock",
+                     "style":  "pixel",
+                     "accent":  true
+                 },
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "pixel",
+                                       "clockFontSize":  170,
+                                       "showDateCapsule":  false
+                                   }
+                  }
+    },
+    {
+        "id":  "flip",
+        "name":  "Flip moderno",
+        "description":  "Reloj de tarjetas que giran, limpio y moderno (ali0zdas).",
+        "family":  "Flip Clock",
+        "variant":  "Moderno",
+        "preview":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fmodern%2520flip%2520clock.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fmodern%2520flip%2520clock.png\u0026w=1280\u0026output=jpg\u0026q=85",
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "flip"
+                                   }
+                  }
+    },
+    {
+        "id":  "vintage",
+        "name":  "Flip clásico",
+        "description":  "Reloj de tarjetas al estilo de los 70 (ali0zdas).",
+        "family":  "Flip Clock",
+        "variant":  "Clásico 70s",
+        "preview":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fclassical%2520flip%2520clock.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fclassical%2520flip%2520clock.png\u0026w=1280\u0026output=jpg\u0026q=85",
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "vintage"
+                                   }
+                  }
+    },
+    {
+        "id":  "verticalBahnschrift",
+        "name":  "Vertical píxel",
+        "description":  "Horas y minutos uno encima de otro, estilo Nothing OS.",
+        "family":  "Vertical",
+        "variant":  "Nothing Píxel",
+        "preview":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fvertical%2520pixel.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fvertical%2520pixel.png\u0026w=1280\u0026output=jpg\u0026q=85",
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "verticalBahnschrift"
+                                   }
+                  }
+    },
+    {
+        "id":  "verticalSegoe",
+        "name":  "Vertical moderno",
+        "description":  "Vertical con dos grosores de letra (Segoe UI).",
+        "family":  "Vertical",
+        "variant":  "Moderno",
+        "preview":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fvertical%2520modern.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fvertical%2520modern.png\u0026w=1280\u0026output=jpg\u0026q=85",
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "verticalSegoe"
+                                   }
+                  }
+    },
+    {
+        "id":  "verticalImpact",
+        "name":  "Vertical póster",
+        "description":  "Vertical con letra gruesa tipo cartel editorial.",
+        "family":  "Vertical",
+        "variant":  "Póster",
+        "preview":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fvertical%2520poster.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fvertical%2520poster.png\u0026w=1280\u0026output=jpg\u0026q=85",
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "verticalImpact"
+                                   }
+                  }
+    },
+    {
+        "id":  "macos",
+        "name":  "Sonoma Minimal",
+        "description":  "Minimalista superior, como la pantalla de bloqueo de macOS Sonoma.",
+        "family":  "Editorial Minimal",
+        "variant":  "Sonoma",
+        "preview":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fsonoma.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fsonoma.png\u0026w=1280\u0026output=jpg\u0026q=85",
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "macos",
+                                       "clockAlignment":  "center",
+                                       "verticalOffset":  -180
+                                   }
+                  }
+    },
+    {
+        "id":  "editorial-center",
+        "name":  "Editorial Centrado (Nishanth)",
+        "description":  "Estilo editorial centrado con tamaño compacto (96).",
+        "family":  "Editorial Minimal",
+        "variant":  "Centrado",
+        "mock":  {
+                     "kind":  "lockclock",
+                     "style":  "aura",
+                     "accent":  true
+                 },
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "macos",
+                                       "clockAlignment":  "center",
+                                       "clockFontSize":  96
+                                   }
+                  }
+    },
+    {
+        "id":  "cyberpunk",
+        "name":  "Cyberpunk HUD",
+        "description":  "Panel de ciencia ficción con datos tipo terminal (ali0zdas).",
+        "family":  "Cyberpunk HUD",
+        "variant":  "Terminal",
+        "preview":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fcyberpunk%2520style.png\u0026w=480\u0026output=jpg\u0026q=82",
+        "previewLarge":  "https://wsrv.nl/?url=raw.githubusercontent.com%2Fali0zdas%2Fwindhawk-mod-lock-screen-clock-styler%2Fmain%2Fscreenshots%2Fcyberpunk%2520style.png\u0026w=1280\u0026output=jpg\u0026q=85",
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "cyberpunk"
+                                   }
+                  }
+    },
+    {
+        "id":  "cyberpunk-nerdfont",
+        "name":  "Cyberpunk Izquierda",
+        "description":  "HUD de bloqueo cyberpunk alineado a la izquierda.",
+        "family":  "Cyberpunk HUD",
+        "variant":  "Izquierda",
+        "mock":  {
+                     "kind":  "lockclock",
+                     "style":  "cyberpunk",
+                     "accent":  true
+                 },
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "cyberpunk",
+                                       "clockAlignment":  "left"
+                                   }
+                  }
+    },
+    {
+        "id":  "aura",
+        "name":  "Aura flotante",
+        "description":  "Reloj minimalista que flota con un halo suave.",
+        "family":  "Aura Flotante",
+        "variant":  "Cristal",
+        "mock":  {
+                     "kind":  "lockclock",
+                     "style":  "aura"
+                 },
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "aura"
+                                   }
+                  }
+    },
+    {
+        "id":  "aura-nerdfont",
+        "name":  "Aura Inferior",
+        "description":  "Aura flotante en la esquina inferior izquierda.",
+        "family":  "Aura Flotante",
+        "variant":  "Inferior",
+        "mock":  {
+                     "kind":  "lockclock",
+                     "style":  "aura",
+                     "accent":  true
+                 },
+        "apply":  {
+                      "type":  "windhawk",
+                      "mod":  "lock-screen-clock-styler",
+                      "modName":  "Lock Screen Clock Styler",
+                      "settings":  {
+                                       "clockStyle":  "aura",
+                                       "clockAlignment":  "bottomLeft"
+                                   }
+                  }
+    }
 ]

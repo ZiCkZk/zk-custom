@@ -84,6 +84,7 @@ Import-Module (Join-Path $Root 'modules\CatalogExpanderAgent.psm1') -Force -Disa
 . (Join-Path $Root 'modules\OrbPremium.ps1')
 . (Join-Path $Root 'modules\IconTools.ps1')
 . (Join-Path $Root 'modules\90-DeepClean.ps1')
+. (Join-Path $Root 'modules\AnimatedPreview.ps1')
 . (Join-Path $Root 'modules\22-Sounds.ps1') -Config $null -Root $Root
 . (Join-Path $Root 'modules\40-Cursors.ps1') -Config $null -Root $Root
 
@@ -103,7 +104,26 @@ function Write-Json($obj, $path) { [IO.File]::WriteAllText($path, (ConvertTo-Jso
 
 $CatalogDir = Join-Path $Root 'catalog'
 $CacheDir = Join-Path $Root 'cache'
-$ThumbDir = Join-Path $CacheDir 'thumbs'
+# Miniaturas persistentes en assets\thumbs\ (no en cache\: la limpieza de caché y el reinicio de fábrica no las borran)
+$ThumbDir = Join-Path $Root 'assets\thumbs'
+$oldThumbs = Join-Path $CacheDir 'thumbs'
+if (Test-Path $oldThumbs) {
+    New-Item -ItemType Directory -Force -Path $ThumbDir | Out-Null
+    Get-ChildItem $oldThumbs -File -ErrorAction SilentlyContinue | ForEach-Object { if (-not (Test-Path (Join-Path $ThumbDir $_.Name))) { Move-Item $_.FullName $ThumbDir -ErrorAction SilentlyContinue } }
+    Remove-Item $oldThumbs -Recurse -Force -ErrorAction SilentlyContinue
+}
+# -SelfTest trabaja aislado en cache\selftest\: nunca toca profiles\autosave-anterior.json ni los backups\ reales
+$SelfTestDir = Join-Path $CacheDir 'selftest'
+$AutosavePath = if ($SelfTest) { Join-Path $SelfTestDir 'autosave-anterior.json' } else { Join-Path $Root 'profiles\autosave-anterior.json' }
+if ($SelfTest) {
+    New-Item -ItemType Directory -Force -Path $SelfTestDir | Out-Null
+    # Huella de los datos reales del usuario: TEST 11 comprueba al final que la batería de pruebas no los tocó
+    $realAuto = Join-Path $Root 'profiles\autosave-anterior.json'
+    $SelfTestGuard = @{
+        AutosaveHash = $(if (Test-Path $realAuto) { (Get-FileHash $realAuto -Algorithm SHA256).Hash } else { '' })
+        Backups      = (@(Get-ChildItem (Join-Path $Root 'backups') -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join '|')
+    }
+}
 New-Item -ItemType Directory -Force -Path $ThumbDir | Out-Null
 try {
     if (Get-Command Invoke-ZKPurgeDeviantArtOrbs -ErrorAction SilentlyContinue) {
@@ -125,6 +145,7 @@ if (-not (Test-Path (Join-Path $CatalogDir 'generated\wallpapers.json'))) {
 $Steps = @(
     @{ Key = 'profiles';      Title = 'Mis perfiles';          Group = 'Inicio';     Kind = 'profiles'; Help = 'Tus estilos guardados. Guarda el actual con un nombre en Ajustes y vuelve a él con un clic; también puedes exportarlos o importarlos como archivo.'; Opts = 'profiles' }
     @{ Key = 'themes';        Title = 'Temas listos';          Group = 'Inicio';     Kind = 'themes';  Help = 'Combinaciones completas listas con un clic (clásicas, Gaming HUD / DeskAnime, Anime y OLED). Elige una y ajusta lo que quieras en cada sección.'; Catalog = @('static\themes.json'); Opts = 'themes' }
+    @{ Key = 'assistant';     Title = 'Asistente IA';          Group = 'Inicio';     Kind = 'assistant'; Help = 'Describe un estilo con chips, una idea o un color: los agentes buscan en tu catálogo (y, si quieres, en Wallhaven, GitHub y VSThemes). Importa lo que te guste al menú o crea un tema completo con ello.' }
     @{ Key = 'palette';       Title = 'Paleta de colores';     Group = 'Colores';    Help = 'Color de acento, bordes y colores de la terminal. Las paletas "(claro)" activan el modo claro.'; Catalog = @('static\palettes.json'); Modules = @('Theme', 'Terminal'); Restart = $true }
     @{ Key = 'daynight';      Title = 'Día y noche';           Group = 'Colores';    Help = 'Cambia tu paleta y el modo claro/oscuro solo según la hora. En Ajustes eliges a qué hora empieza el día y la noche.'; Catalog = @('static\daynight.json'); Modules = @('DayNight'); Opts = 'daynight' }
     @{ Key = 'wallpaper';     Title = 'Fondo de pantalla';     Group = 'Escritorio'; Help = 'Galería por categorías o una imagen de tu equipo (en Ajustes).'; Catalog = @('generated\wallpapers.json'); Modules = @('Wallpaper'); Opts = 'wallpaper' }
@@ -182,7 +203,8 @@ $State = @{
     SearchSeeds = New-Object System.Collections.Generic.List[object]; SmartJob = $null; SmartActive = $false
     ComposerPrompt = ''; ComposerUseWeb = $true; ComposerJob = $null; SectionSearchText = @{}
     SuggestedThemes = @(); SuggestRotation = 0; ExpandJob = $null; SyncJob = $null
-    StartMenuTab = 'design'; ClockBuilder = $null
+    StartMenuTab = 'design'; ClockBuilder = $null; ViewLimit = 80; PendingVst = $null
+    SeenVstDownloads = (New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::OrdinalIgnoreCase))
     AiStyles = New-Object System.Collections.Generic.HashSet[string]; AiColorHex = ''; AiUsePalette = $true; AiCategory = 'Todos'
 }
 foreach ($k in 'wizard', 'windhawk', 'modules', 'taskbar', 'terminal', 'wallpaper', 'theme', 'tweaks', 'meta', 'animated', 'battery') { if (-not $State.Config[$k]) { $State.Config[$k] = [ordered]@{} } }
@@ -661,6 +683,55 @@ function Get-TrailDash($len) {
     "0 $([Math]::Round(40 - $lu, 2)) $([Math]::Round($lu, 2)) 400"
 }
 
+function Test-ZKStepCardValid($step, $it) {
+    # Valida una tarjeta contra su sección (Core.psm1 › Test-ZKCatalogItemValid) y cuenta las expulsadas por sección
+    if ($step.Kind -in 'themes', 'profiles' -or $it.id -eq 'none') { return $true }
+    $v = Test-ZKCatalogItemValid -Item $it -SectionKey $step.Key -Root $Root -ReturnReason
+    if (-not $v.Valid) {
+        if (-not $State.RejectedCards) { $State.RejectedCards = @{} }
+        if (-not $State.RejectedCards.ContainsKey($step.Key)) { $State.RejectedCards[$step.Key] = New-Object System.Collections.Generic.List[string] }
+        $State.RejectedCards[$step.Key].Add("$($it.id): $($v.Reason)")
+    }
+    [bool]$v.Valid
+}
+function Set-ZKAnimatedCardPreviews($list) {
+    # Fondos animados: captura real de cada plantilla con la paleta actual (assets\thumbs\animated\) y miniatura del
+    # vídeo propio. Lo que falte se genera en segundo plano y las tarjetas se refrescan solas al terminar.
+    # Get-Palette $null (como Get-StepItems): Get-CurrentSel volvería a pedir esta misma sección y entraría en bucle
+    $pal = Get-Palette $null
+    $palH = @{}; foreach ($k in 'base', 'surface', 'primary', 'secondary', 'highlight', 'text') { $palH[$k] = [string]$pal[$k] }
+    $missing = $false
+    foreach ($c in $list) {
+        $st = [string]$c.Raw.apply.style
+        if (-not $st -or $st -eq 'none') { continue }
+        if ($st -eq 'video') {
+            $vf = if ($State.Config.animated) { [string]$State.Config.animated.file } else { '' }
+            if ($vf) {
+                $vp = if ([IO.Path]::IsPathRooted($vf)) { $vf } else { Join-Path $Root $vf }
+                $fi = Get-Item -LiteralPath $vp -ErrorAction SilentlyContinue
+                $tp = if ($fi) { Join-Path $Root ("assets\thumbs\animated\video-" + ($fi.BaseName -replace '[^\w\-]+', '_') + '-' + $fi.Length + '.png') } else { $null }
+                if ($tp -and (Test-Path -LiteralPath $tp)) { $c.Preview = $tp; $c.PreviewLarge = $tp } elseif ($fi) { $missing = $true }
+            }
+            continue
+        }
+        $pp = Get-ZKAnimatedPreviewPath -Root $Root -Style $st -Palette $palH
+        if (Test-Path -LiteralPath $pp) { $c.Preview = $pp; $c.PreviewLarge = $pp } else { $missing = $true }
+    }
+    if ($missing -and -not (Test-ZKUiJobRunning 'anim-previews')) {
+        $vid = if ($State.Config.animated -and $State.Config.animated.file) { $vf2 = [string]$State.Config.animated.file; if ([IO.Path]::IsPathRooted($vf2)) { $vf2 } else { Join-Path $Root $vf2 } } else { '' }
+        Start-ZKUiJob 'anim-previews' {
+            param($r, $pl, $v)
+            Add-Type -AssemblyName System.Drawing
+            . (Join-Path $r 'modules\AnimatedPreview.ps1')
+            $n = Build-ZKAnimatedPreviews -Root $r -Palette $pl
+            if ($v -and (Save-ZKVideoThumbnail -Root $r -VideoPath $v)) { $n++ }
+            $n
+        } @($Root, $palH, $vid) {
+            param($res, $err, $ctx)
+            if ([int]$res -gt 0) { $State.AllItems.Remove('animated'); if ($Steps[$State.Index].Key -eq 'animated') { Update-Items; Request-Render } }
+        }
+    }
+}
 function Get-StepItems($step) {
     if ($step.Key -eq 'profiles' -and -not $State.AllItems.ContainsKey('profiles')) { $State.AllItems['profiles'] = Get-ProfileItems; return $State.AllItems['profiles'] }
     if ($State.AllItems.ContainsKey($step.Key)) { return $State.AllItems[$step.Key] }
@@ -673,6 +744,8 @@ function Get-StepItems($step) {
         $data = Read-Json $path   # PS 5.1 entrega la lista como un único objeto: se recorre aquí
         foreach ($it in $data) {
             if ($step.Key -eq 'themes' -and $it.id -in $hiddenOff) { continue }
+            # Cero tarjetas muertas: lo que no tiene payload ejecutable en ESTA seccion no se muestra
+            if (-not (Test-ZKStepCardValid $step $it)) { continue }
             $list.Add((New-CardItem $step $it $p))
         }
         # Presets Gaming HUD / Anime nativos de Windhawk (sin programas externos)
@@ -682,7 +755,7 @@ function Get-StepItems($step) {
                 $hudData = Read-Json $hudPath
                 $insAt = if ($list.Count -gt 0 -and $list[0].Id -eq 'none') { 1 } else { 0 }
                 foreach ($hp in @($hudData[$step.Key])) {
-                    if ($hp) { $list.Insert($insAt, (New-CardItem $step $hp $p)); $insAt++ }
+                    if ($hp -and (Test-ZKStepCardValid $step $hp)) { $list.Insert($insAt, (New-CardItem $step $hp $p)); $insAt++ }
                 }
             }
         }
@@ -739,6 +812,7 @@ function Get-StepItems($step) {
         foreach ($vi in @(Get-ZKVSThemesIndexItems -Root $Root -SectionKey $step.Key)) {
             $viPlain = ConvertTo-Plain $vi
             if (-not $viPlain -or -not $viPlain.id) { continue }
+            if (-not (Test-ZKStepCardValid $step $viPlain)) { continue }
             if ($seenVst.Add([string]$viPlain.id)) {
                 $vCard = New-CardItem $step $viPlain $p
                 $vCard.Badge = 'VSThemes'
@@ -749,6 +823,7 @@ function Get-StepItems($step) {
     if ($step.Key -in $GroupedFamilySteps) {
         $list = Group-ZKFamilyCards $step $list $p
     }
+    if ($step.Key -eq 'animated') { Set-ZKAnimatedCardPreviews $list }
     $State.AllItems[$step.Key] = $list
     $list
 }
@@ -966,6 +1041,9 @@ $OptSpecs = @{
         @{ K = 'hudArtOpacity'; L = 'Opacidad del arte PNG';                      T = 'slider'; D = 65; Min = 15; Max = 95; U = '%' }
         @{ K = 'hudArtMargin';  L = 'Margen lateral del arte PNG';                T = 'slider'; D = 8;  Min = 0;  Max = 48; U = ' px'; Adv = $true }
     )
+    vstImport = @(
+        @{ K = 'importVst';     L = 'Importar paquete descargado de VSThemes (.zip/.rar/.7z)...'; T = 'button' }
+    )
     family = @(
         @{ K = 'syncPalette';   L = 'Sincronizar variante con mi paleta';         T = 'toggle'; D = $true }
         @{ K = 'variantPills';  L = 'Variantes de esta familia';                  T = 'variantPills' }
@@ -1056,6 +1134,11 @@ $OptSpecs = @{
     )
     themes = @(
         @{ K = 'themeCreator';        L = 'Creador de temas nuevos';                T = 'themeCreator' }
+        @{ K = 'saveSuggested';       L = '⭐ Guardar sugerencia en «Mis temas»';     T = 'button' }
+        @{ K = 'composeFromSel';      L = 'Crear tema con mis elecciones actuales';  T = 'button' }
+        @{ K = 'renameTheme';         L = 'Renombrar mi tema...';                   T = 'button' }
+        @{ K = 'duplicateTheme';      L = 'Duplicar mi tema';                       T = 'button' }
+        @{ K = 'deleteTheme';         L = 'Eliminar mi tema';                       T = 'button' }
         @{ K = 'manageSources';       L = 'Gestionar fuentes y páginas (JSON)';     T = 'button' }
         @{ K = 'hideOfficialTheme';   L = 'Ocultar tema oficial elegido';           T = 'button' }
         @{ K = 'restoreOfficial';     L = 'Restaurar temas oficiales';              T = 'button' }
@@ -1299,8 +1382,9 @@ function Set-SelectionCore($step, $item, [switch]$FromUser) {
         'font'            { $f = [ordered]@{}; foreach ($k in $a.Keys) { if ($k -ne 'type') { $f[$k] = $a[$k] } }
                             $cfg.fonts = @($f); $cfg.terminal.font = $a.family; $cfg.modules.Fonts = $true; $cfg.modules.Terminal = $true }
         'wallpaper'       { $cfg.wallpaper.file = $null; $cfg.wallpaper.url = $a.url; $cfg.wallpaper.size = $a.size; $cfg.wallpaper.name = $a.name; $cfg.modules.Wallpaper = $true }
-        'wallpaper-local' { $cfg.modules.Wallpaper = $true }
-        'animated'        { $old = $cfg.animated; $cfg.animated = [ordered]@{ style = $a.style; file = $(if ($old -and $a.style -eq 'video') { $old.file } else { $null }); hideLively = $(if ($old -and $null -ne $old.hideLively) { $old.hideLively } else { $true }); screensaver = [bool]$old.screensaver; saverMinutes = $(if ($old.saverMinutes) { $old.saverMinutes } else { 10 }) }; $cfg.modules.Animated = $true }
+        'wallpaper-local' { if ($a.file) { $cfg.wallpaper.file = [string]$a.file; $cfg.wallpaper.url = $null; $cfg.wallpaper.size = $null; $cfg.wallpaper.name = [string]$a.name }   # recursos de VSThemes ya descargados
+                            $cfg.modules.Wallpaper = $true }
+        'animated'        { $old = $cfg.animated; $cfg.animated = [ordered]@{ style = $a.style; file = $(if ($a.file) { [string]$a.file } elseif ($old -and $a.style -eq 'video') { $old.file } else { $null }); hideLively = $(if ($old -and $null -ne $old.hideLively) { $old.hideLively } else { $true }); screensaver = [bool]$old.screensaver; saverMinutes = $(if ($old.saverMinutes) { $old.saverMinutes } else { 10 }) }; $cfg.modules.Animated = $true }
         'daynight'        { $o = Get-Opts $step
                             $cfg.daynight = [ordered]@{ enabled = [bool]$a.enabled; day = $a.day; night = $a.night; dayHour = [int]$o.dayHour; nightHour = [int]$o.nightHour }; $cfg.modules.DayNight = $true }
         'battery'         { $o = Get-Opts $step
@@ -1317,16 +1401,22 @@ function Set-SelectionCore($step, $item, [switch]$FromUser) {
                                 showCharging = [bool]$o.showCharging; dimIdle = [bool]$o.dimIdle; multiMonitor = [bool]$o.multiMonitor; pollSeconds = $poll; lowResources = $isLowBat }
                             $cfg.modules.BatteryMonitor = $true }
         'sounds'          { $cfg.sounds = [ordered]@{ scheme = [string]$a.scheme }; $cfg.modules.Sounds = ($a.scheme -ne 'none') }
-        'orb-da'          { try {
-                                $libId = Import-DeviantArtOrb $a
-                                $item = Find-Item 'startbtn' $libId
-                                if (-not $item) { Set-Status 'No se pudo convertir esa imagen.'; return }
-                                Set-OrbEntry (Get-OrbFiles $item $p) (Get-Opts $step)
-                                Set-Status "«$($a.title)» convertido y guardado en «Mis orbs». Pulsa ""Aplicar a mi PC"" para verlo en la barra."
-                            } catch {
-                                Set-Status "No se pudo descargar ese orb de DeviantArt (sin red o enlace caído): $($_.Exception.Message)"
-                                return
-                            } }
+        'vsthemes-pending' { Start-ZKVSThemeHydration $step $item; return }   # se descarga en segundo plano; al terminar se elige sola
+        'cursor-local'    { $cfg.cursors = [ordered]@{ localDir = [string]$a.localDir; name = [string]$a.name }; $cfg.modules.Cursors = $true
+                            if ($cfg.windhawk.mods | Where-Object { $_.id -eq 'mouse-cursor-themes' }) { Set-WindhawkEntry 'mouse-cursor-themes' 'Mouse Cursor Themes' $null $false } }
+        'icon-dll'        { $dllAbs = if ([IO.Path]::IsPathRooted([string]$a.dll)) { [string]$a.dll } else { Join-Path $Root ([string]$a.dll) }
+                            if (-not (Test-Path -LiteralPath $dllAbs)) { Set-Status "No se encuentra la librería de iconos $dllAbs; vuelve a elegir la tarjeta para regenerarla."; return }
+                            # DLL de recursos compiladas localmente con csc.exe: el mod redirige los iconos de Windows a ellas
+                            $redir = [ordered]@{ iconTheme = '' }
+                            $pairs = if ($a.redirects) { @($a.redirects) } else { @([ordered]@{ original = (Join-Path $env:WINDIR 'System32\shell32.dll'); redirect = $dllAbs }) }
+                            $ri = 0
+                            foreach ($pr in $pairs) {
+                                if (-not (Test-Path -LiteralPath ([string]$pr.redirect))) { continue }
+                                $redir["redirectionResourcePaths[$ri].original"] = [string]$pr.original
+                                $redir["redirectionResourcePaths[$ri].redirect"] = [string]$pr.redirect
+                                $ri++
+                            }
+                            Set-WindhawkEntry 'icon-resource-redirect' 'Resource Redirect' $redir $true }
         'orb'             { $files = Get-OrbFiles $item $p
                             if (-not $files.normal) { Set-Status 'Sube tu imagen con «Subir mi orb...» en el panel Ajustes.'; return }
                             Set-OrbEntry $files (Get-Opts $step) }
@@ -1447,20 +1537,31 @@ function Remove-Profile {
 
 $OrbLibrary = Join-Path $Root 'assets\orbs\library'
 function Get-LibraryOrbItems {
-    # Cada imagen de assets\orbs\library es un orb de «Mis orbs»
+    # Cada imagen de assets\orbs\library es un orb de «Mis orbs» (hasta 3 archivos: nombre, nombre-hover, nombre-pressed).
+    # Los packs importados viven en subcarpetas (library\<pack>\ + _pack.json): multicolor = 1 familia con variantes.
     if (-not (Test-Path $OrbLibrary)) { return @() }
-    # Cada orb son hasta 3 archivos: nombre.png, nombre-hover.png y nombre-pressed.png
-    foreach ($f in (Get-ChildItem $OrbLibrary -File | Where-Object { $_.Extension -match '^\.(png|jpe?g|gif|webp)$' -and $_.BaseName -notmatch '-(hover|pressed)$' } | Sort-Object Name)) {
-        $nice = ($f.BaseName -replace '[-_]+', ' ').Trim()
-        $files = [ordered]@{ normal = "assets/orbs/library/$($f.Name)" }
-        foreach ($st in 'hover', 'pressed') { $sf = Join-Path $OrbLibrary "$($f.BaseName)-$st$($f.Extension)"; if (Test-Path $sf) { $files[$st] = "assets/orbs/library/$($f.BaseName)-$st$($f.Extension)" } }
-        [ordered]@{ id = "lib-$($f.Name)"; name = $(if ($nice) { $nice.Substring(0, 1).ToUpper() + $nice.Substring(1) } else { $f.Name }); description = "De tu biblioteca$(if ($files.Count -gt 1) { ' · con estados' })"
-            category = 'Mis orbs'; preview = "..\assets\orbs\library\$($f.Name)"
-            apply = [ordered]@{ type = 'orb'; files = $files } }
+    $dirs = @(@(Get-Item -LiteralPath $OrbLibrary) + @(Get-ChildItem -LiteralPath $OrbLibrary -Directory -ErrorAction SilentlyContinue))
+    foreach ($d in $dirs) {
+        $isPack = $d.FullName -ne (Get-Item -LiteralPath $OrbLibrary).FullName
+        $rel = if ($isPack) { "$($d.Name)/" } else { '' }
+        $packName = $d.Name; $packMode = 'MegaPack'
+        if ($isPack -and (Test-Path (Join-Path $d.FullName '_pack.json'))) { try { $pj = Get-Content (Join-Path $d.FullName '_pack.json') -Raw -Encoding UTF8 | ConvertFrom-Json; if ($pj.name) { $packName = [string]$pj.name }; if ($pj.mode) { $packMode = [string]$pj.mode } } catch { } }
+        foreach ($f in (Get-ChildItem -LiteralPath $d.FullName -File | Where-Object { $_.Extension -match '^\.(png|jpe?g|gif|webp)$' -and $_.BaseName -notmatch '-(hover|pressed)$' } | Sort-Object Name)) {
+            $nice = ($f.BaseName -replace '[-_]+', ' ').Trim()
+            $files = [ordered]@{ normal = "assets/orbs/library/$rel$($f.Name)" }
+            foreach ($st in 'hover', 'pressed') { $sf = Join-Path $d.FullName "$($f.BaseName)-$st$($f.Extension)"; if (Test-Path $sf) { $files[$st] = "assets/orbs/library/$rel$($f.BaseName)-$st$($f.Extension)" } }
+            $it = [ordered]@{ id = "lib-$rel$($f.Name)"; name = $(if ($nice) { $nice.Substring(0, 1).ToUpper() + $nice.Substring(1) } else { $f.Name })
+                description = "De tu biblioteca$(if ($isPack) { " · pack «$packName»" })$(if ($files.Count -gt 1) { ' · con estados' })"
+                category = 'Mis orbs'; preview = "..\assets\orbs\library\$($rel -replace '/', '\')$($f.Name)"
+                apply = [ordered]@{ type = 'orb'; files = $files } }
+            if ($isPack -and $packMode -eq 'MulticolorFamily') { $it.family = $packName; $it.variant = $nice }
+            $it
+        }
     }
 }
 function Add-ImageToLibrary([string]$Path, [string]$Title) {
-    # Convierte la imagen en orb (recorte, aro y brillo; separa tiras de 3 estados) y la guarda en «Mis orbs»
+    # Solo orbs reales (1:1 ±5 % con alfa ≥ 12 % o tira 1:3 de 3 estados): se guardan tal cual en «Mis orbs», sin
+    # encapsularlos en una esfera artificial. Las imágenes rectangulares se rechazan con su motivo.
     New-Item -ItemType Directory -Force -Path $OrbLibrary | Out-Null
     $base = ($Title -replace '[^\w\- ]', '' -replace '\s+', '-').Trim('-'); if (-not $base) { $base = 'orb' }
     if ($base.Length -gt 40) { $base = $base.Substring(0, 40) }
@@ -1478,45 +1579,105 @@ function Import-OrbLibrary {
     Set-Status "$n orb(s) convertidos y añadidos a «Mis orbs». Elige uno y pulsa ""Aplicar a mi PC""."
 }
 
-# ---------------- Explorador de DeviantArt ----------------
-# Busca en la web pública de DeviantArt y muestra los resultados como tarjetas; al elegir uno se descarga
-# (API pública oEmbed), se convierte en orb y se guarda solo en tu biblioteca local.
-$DaTimer = New-Object Windows.Threading.DispatcherTimer
-$DaTimer.Interval = [TimeSpan]::FromMilliseconds(400)
-$DaTimer.Add_Tick({
-    if (-not $State.DaJob -or -not $State.DaJob.Handle.IsCompleted) { return }
-    $DaTimer.Stop()
-    $res = @(); try { $res = @($State.DaJob.Shell.EndInvoke($State.DaJob.Handle)) } catch { }
-    $State.DaJob.Shell.Dispose(); $State.DaJob = $null
-    $p = Get-Palette (Get-CurrentSel)
-    $State.DaItems = @(foreach ($r in $res) { if ($r.url) {
-        New-CardItem $StepByKey.startbtn ([ordered]@{ id = "da-$($r.id)"; name = $r.title; description = "DeviantArt · $($r.author)"; category = 'DeviantArt'
-            preview = $r.thumb; previewLarge = $r.url; reference = $r.link; apply = [ordered]@{ type = 'orb-da'; url = $r.url; title = $r.title } }) $p } })
-    $State.AllItems.Remove('startbtn'); $UI.Search.Text = ''; Update-Items
-    Set-Status $(if ($State.DaItems.Count) { "$($State.DaItems.Count) resultados de DeviantArt (arriba). Haz clic en uno para convertirlo y añadirlo a «Mis orbs»." } else { 'DeviantArt no devolvió resultados para esa búsqueda.' })
+# ---------------- Tareas en segundo plano (runspace + DispatcherTimer: nunca bloquean el hilo de WPF) ----------------
+# Start-ZKUiJob ejecuta $Script en otro runspace; al terminar, $OnDone recibe ($resultado, $error, $contexto) en el hilo de la UI.
+$ZKUiJobs = New-Object System.Collections.ArrayList
+$ZKJobTimer = New-Object Windows.Threading.DispatcherTimer
+$ZKJobTimer.Interval = [TimeSpan]::FromMilliseconds(350)
+$ZKJobTimer.Add_Tick({
+    foreach ($j in @($ZKUiJobs)) {
+        if (-not $j.Handle.IsCompleted) { continue }
+        [void]$ZKUiJobs.Remove($j)
+        $res = $null; $err = $null
+        try { $res = @($j.Shell.EndInvoke($j.Handle)) | Select-Object -Last 1 }
+        catch { $err = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message } }
+        if (-not $err -and -not $res -and $j.Shell.HadErrors) { $err = (@($j.Shell.Streams.Error) | Select-Object -First 1 | Out-String).Trim() }
+        try { $j.Shell.Dispose() } catch { }
+        try { & $j.OnDone $res $err $j.Context } catch { Set-Status "Error al terminar «$($j.Name)»: $($_.Exception.Message)" }
+    }
+    if ($ZKUiJobs.Count -eq 0) { $ZKJobTimer.Stop() }
 })
-function Start-DeviantArtSearch([string]$Query) {
-    if ($State.DaJob) { return }
+function Start-ZKUiJob([string]$Name, [scriptblock]$Script, [object[]]$Arguments = @(), [scriptblock]$OnDone, $Context = $null) {
     $ps = [powershell]::Create()
-    [void]$ps.AddScript({
-        param($q)
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $h = @{ 'User-Agent' = 'Mozilla/5.0 zk-custom' }
-        $page = (Invoke-WebRequest ('https://www.deviantart.com/search?q=' + [uri]::EscapeDataString($q)) -UseBasicParsing -Headers $h -TimeoutSec 25).Content
-        $links = [regex]::Matches($page, 'https://www\.deviantart\.com/([\w-]+)/art/[\w-]+-(\d+)') | ForEach-Object { $_.Value } | Select-Object -Unique | Select-Object -First 24
-        foreach ($l in $links) {
-            try {
-                $o = Invoke-RestMethod ('https://backend.deviantart.com/oembed?url=' + [uri]::EscapeDataString($l)) -Headers $h -TimeoutSec 15
-                if ($o.type -eq 'photo' -and $o.url) {
-                    [pscustomobject]@{ id = ($l -replace '.*-(\d+)$', '$1'); title = $o.title; author = $o.author_name; link = $l; url = $o.url; thumb = $(if ($o.thumbnail_url) { $o.thumbnail_url } else { $o.url }) }
-                }
-            } catch { }
-        }
-    }).AddArgument($Query)
-    $State.DaJob = @{ Shell = $ps; Handle = $ps.BeginInvoke() }
-    $DaTimer.Start()
-    Set-Status "Buscando «$Query» en DeviantArt..."
+    [void]$ps.AddScript($Script)
+    foreach ($arg in $Arguments) { [void]$ps.AddArgument($arg) }
+    [void]$ZKUiJobs.Add(@{ Name = $Name; Shell = $ps; Handle = $ps.BeginInvoke(); OnDone = $OnDone; Context = $Context })
+    $ZKJobTimer.Start()
 }
+function Test-ZKUiJobRunning([string]$Name) { [bool](@($ZKUiJobs) | Where-Object { $_.Name -eq $Name } | Select-Object -First 1) }
+
+# ---------------- VSThemes: hidratación bajo demanda ----------------
+# Las tarjetas indexadas por el crawler llegan como 'vsthemes-pending'. Al hacer clic se descarga y convierte el recurso
+# en segundo plano (Ensure-ZKVSThemeItemReady: lista blanca, 0 .exe/.dll/.msstyles) y la tarjeta pasa a su payload nativo.
+function Get-ZKCatalogRelPath([string]$AbsPath) {
+    # Ruta relativa a catalog\ (Resolve-Img une las rutas locales con la carpeta del catálogo)
+    if (-not $AbsPath) { return $null }
+    if ($AbsPath.StartsWith($Root, [StringComparison]::OrdinalIgnoreCase)) { return '..\' + $AbsPath.Substring($Root.Length).TrimStart('\') }
+    $AbsPath
+}
+$VstWatchTimer = New-Object Windows.Threading.DispatcherTimer
+$VstWatchTimer.Interval = [TimeSpan]::FromMilliseconds(1200)
+$VstWatchTimer.Add_Tick({
+    $p = $State.PendingVst
+    if (-not $p) { $VstWatchTimer.Stop(); return }
+    if (((Get-Date) - $p.StartedAt).TotalMinutes -ge 10) {
+        $State.PendingVst = $null
+        $VstWatchTimer.Stop()
+        return
+    }
+    $found = Find-ZKNewVSThemesDownload -DownloadsDir $p.DownloadsDir -Since $p.StartedAt -IgnorePaths @($State.SeenVstDownloads)
+    if (-not $found) { return }
+    [void]$State.SeenVstDownloads.Add($found)
+    $State.PendingVst = $null
+    $VstWatchTimer.Stop()
+    $dl = Join-Path $CacheDir 'vsthemes\downloads'; New-Item -ItemType Directory -Force -Path $dl | Out-Null
+    $copy = Join-Path $dl ('auto-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + [IO.Path]::GetExtension($found))
+    try { Copy-Item -LiteralPath $found -Destination $copy -Force } catch { Set-Status "No se pudo leer la descarga «$([IO.Path]::GetFileName($found))»: $($_.Exception.Message)"; return }
+    $card = $p.Card; $st = $p.Step
+    $raw = $card.Raw
+    $sec = if ($raw.apply -and $raw.apply.section) { [string]$raw.apply.section } else { $st.Key }
+    $itObj = [pscustomobject]@{ id = [string]$card.Id; name = [string]$card.Name; apply = [pscustomobject]@{ section = $sec } }
+    Set-Status "Descarga detectada («$([IO.Path]::GetFileName($found))»). Convirtiendo «$($card.Name)» en segundo plano..."
+    Start-ZKUiJob "vst-auto-$($card.Id)" {
+        param($r, $it, $arc)
+        Import-Module (Join-Path $r 'modules\Core.psm1') -Force -DisableNameChecking
+        Import-Module (Join-Path $r 'modules\CatalogExpanderAgent.psm1') -Force -DisableNameChecking
+        Add-Type -AssemblyName System.Drawing
+        Ensure-ZKVSThemeItemReady -Item $it -Root $r -LocalArchivePath $arc
+    } @($Root, $itObj, $copy) { param($res, $err, $ctx) Complete-ZKVSThemeResult $res $err $ctx } @{ Step = $st; Item = $card; AutoImported = $true }
+})
+function Start-ZKVSThemesDownloadWatcher($step, $card) {
+    $dlDir = Get-ZKUserDownloadsFolder
+    foreach ($ef in @(Get-ChildItem -LiteralPath $dlDir -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension.ToLowerInvariant() -in '.zip','.rar','.7z','.7tsp' })) {
+        [void]$State.SeenVstDownloads.Add($ef.FullName)
+    }
+    $State.PendingVst = @{ Step = $step; Card = $card; StartedAt = (Get-Date); DownloadsDir = $dlDir }
+    if (-not $SelfTest) { $VstWatchTimer.Start() }
+}
+function Start-ZKVSThemeHydration($step, $item) {
+    $key = "vst-$($item.Id)"
+    if (Test-ZKUiJobRunning $key) { Set-Status "«$($item.Name)» ya se está preparando en segundo plano..."; return }
+    $raw = $item.Raw
+    $ref = [string]$raw.reference
+    $dlu = [string]$raw.downloadUrl
+    if ($ref -match '^https://vsthemes\.org/' -and $dlu -notmatch '\.(zip|rar|7z|7tsp)(\?|$)') {
+        Start-ZKVSThemesDownloadWatcher $step $item
+        if (-not $SelfTest) { Start-Process $ref }
+        Set-Status "«$($item.Name)» abierto en tu navegador. Pulsa Descargar en VSThemes y ZK-Custom lo importará y seleccionará automáticamente."
+        return
+    }
+    $itObj = [pscustomobject]@{ id = [string]$item.Id; name = [string]$item.Name; downloadUrl = $dlu; reference = $ref
+                                apply = [pscustomobject]@{ section = $(if ($raw.apply.section) { [string]$raw.apply.section } else { $step.Key }) } }
+    Set-Status "Descargando y preparando «$($item.Name)» de VSThemes en segundo plano (solo imágenes, cursores, iconos, vídeos y .wav)..."
+    Start-ZKUiJob $key {
+        param($r, $it)
+        Import-Module (Join-Path $r 'modules\Core.psm1') -Force -DisableNameChecking
+        Import-Module (Join-Path $r 'modules\CatalogExpanderAgent.psm1') -Force -DisableNameChecking
+        Add-Type -AssemblyName System.Drawing
+        Ensure-ZKVSThemeItemReady -Item $it -Root $r
+    } @($Root, $itObj) { param($res, $err, $ctx) Complete-ZKVSThemeResult $res $err $ctx } @{ Step = $step; Item = $item }
+}
+
 # ---------------- Wallhaven (API pública, solo imágenes aptas para todos) ----------------
 $WhColors = '660000 990000 cc0000 cc3333 ea4c88 993399 663399 333399 0066cc 0099cc 66cccc 77cc33 669900 336600 666600 999900 cccc33 ffff00 ffcc33 ff9900 ff6600 cc6633 996633 663300 000000 999999 cccccc ffffff 424153' -split ' '
 function Get-WallhavenColor([string]$Hex) {
@@ -1574,17 +1735,6 @@ function Start-WallhavenSearch([string]$Query, [string]$Color, [int]$Page = 1) {
     Set-Status "Buscando fondos en Wallhaven $($txt -join ' + ')..."
 }
 
-function Import-DeviantArtOrb($a) {
-    # Descarga la imagen elegida, la convierte y la selecciona
-    $tmp = Join-Path $CacheDir ('da-' + [IO.Path]::GetRandomFileName() + '.png')
-    try {
-        Set-Status "Descargando y convirtiendo «$($a.title)»..."; $Window.Dispatcher.Invoke([Action]{}, 'Render')
-        Invoke-WebRequest $a.url -OutFile $tmp -UseBasicParsing -Headers @{ 'User-Agent' = 'Mozilla/5.0 zk-custom' } -TimeoutSec 30
-        $id = Add-ImageToLibrary $tmp $a.title
-    } finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
-    $State.AllItems.Remove('startbtn')
-    $id
-}
 function Remove-LibraryOrb {
     $id = "$($State.Config.wizard.selections.startbtn)"
     if ($id -notlike 'lib-*') { return }
@@ -2047,8 +2197,34 @@ function Render-Desktop($sel, [string]$focus, [double]$scale = 1.0) {
     $orb = $null
     if ($sel.startbtn -and $sel.startbtn.Raw.apply.type -eq 'orb') { $orb = Get-Bitmap $sel.startbtn.Preview }
     if ($orb) {
-        $os = [double]$o.startbtn.orbSize * 0.75
+        $orbSz = if ([double]$o.startbtn.orbSize -gt 0) { [double]$o.startbtn.orbSize } else { 34 }
+        $os = $orbSz * 0.75
         $dc.DrawImage($orb, (Rc ($x + $icon / 2 - $os / 2) ($cy - $os / 2) $os $os))
+        # En la sección Botón Inicio: panel con los 3 estados reales y los ajustes aplicados (tamaño, crecer y girar al
+        # pasar el ratón, pulsado), para ver el efecto de cada control antes de aplicar
+        if ($Steps[$State.Index].Key -eq 'startbtn') {
+            $files = $sel.startbtn.Raw.apply.files
+            $stImg = @{}
+            foreach ($stK in 'hover', 'pressed') {
+                $rel = if ($files) { [string]$files[$stK] } else { '' }
+                $stImg[$stK] = if ($rel -and (Test-Path (Join-Path $Root $rel))) { Get-Bitmap (Join-Path $Root $rel) } else { $orb }
+            }
+            $big = [Math]::Max(28, [Math]::Min(64, $orbSz)) * 1.25
+            $pw = 3 * ($big * 1.45) + 30; $ph = $big * 1.45 + 34
+            $px0 = $tbr.X + 10; $py0 = $tbr.Y - $ph - 10
+            $dc.DrawRoundedRectangle((B $p.base 0.92), (Pn $p.primary 1), (Rc $px0 $py0 $pw $ph), 10, 10)
+            $hs = [Math]::Max(100, [double]$o.startbtn.hoverScale) / 100; $hr = [double]$o.startbtn.hoverRotation
+            $states = @(@('Normal', $orb, 1.0, 0.0), @("Ratón encima ($([int]($hs * 100))% · $([int]$hr)°)", $stImg.hover, $hs, $hr), @('Pulsado (95%)', $stImg.pressed, 0.95, -4.0))
+            for ($si = 0; $si -lt 3; $si++) {
+                $cxS = $px0 + 15 + $si * ($big * 1.45) + $big * 0.72; $cyS = $py0 + 10 + $big * 0.72
+                $szS = $big * $states[$si][2]
+                $dc.PushTransform((New-Object Windows.Media.RotateTransform $states[$si][3], $cxS, $cyS))
+                $dc.DrawImage($states[$si][1], (Rc ($cxS - $szS / 2) ($cyS - $szS / 2) $szS $szS))
+                $dc.Pop()
+                Txt $dc $states[$si][0] $cxS ($py0 + $ph - 20) 9 $p.text -align 'Center'
+            }
+            Txt $dc "Tamaño en la barra: $([int]$orbSz) px" ($px0 + $pw + 10) ($py0 + $ph - 20) 10 $p.text
+        }
     } else {
         $q = $icon * 0.42 * $sbScale; $g = $icon * 0.08
         foreach ($qq in @(@(0, 0), @(1, 0), @(0, 1), @(1, 1))) { $dc.DrawRectangle((B $sbColor), $null, (Rc ($x + $icon / 2 - $q - $g / 2 + $qq[0] * ($q + $g)) ($cy - $q - $g / 2 + $qq[1] * ($q + $g)) $q $q)) }
@@ -2370,6 +2546,8 @@ $XamlText = @'
       <DockPanel x:Name="SearchRow" Grid.Row="2" Margin="2,4,0,4">
         <Button x:Name="BtnMoreOpts" DockPanel.Dock="Right" Content="+ Traer más" Padding="10,4" Margin="8,0,2,0" Visibility="Collapsed"
                 ToolTip="Busca opciones nuevas aplicables en internet para esta sección y las añade arriba (en segundo plano, sin congelar)."/>
+        <Button x:Name="BtnShowMore" DockPanel.Dock="Right" Content="Ver más (+80)" Padding="10,4" Margin="8,0,2,0" Visibility="Collapsed"
+                ToolTip="Muestra más tarjetas de esta sección sin ralentizar la ventana."/>
         <TextBlock Text="Buscar:" VerticalAlignment="Center" Foreground="#565F89" Margin="0,0,8,0"/>
         <TextBox x:Name="Search" Width="220" HorizontalAlignment="Left"/>
         <TextBlock x:Name="Count" VerticalAlignment="Center" Foreground="#565F89" Margin="12,0,0,0"/>
@@ -2469,6 +2647,9 @@ $XamlText = @'
         </ScrollViewer>
         <ScrollViewer x:Name="ClockPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel x:Name="ClockBuilderHost" Margin="2,4,8,14"/>
+        </ScrollViewer>
+        <ScrollViewer x:Name="AssistantPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="AssistantHost" Margin="2,4,8,14"/>
         </ScrollViewer>
         <ScrollViewer x:Name="DeepCleanPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel x:Name="DeepCleanHost" Margin="2,4,8,14"/>
@@ -2663,9 +2844,9 @@ function UiB([string]$key) { $Window.Resources[$key] }
 $UI = @{}
 foreach ($n in 'SyncProgress','ChkLow','BtnCatalog','WhStatus','ColNav','ColOpts',
                'StepList','Preview','PreviewLabel','StepTitle','StepHelp','StartMenuTabs','TabSmDesign','TabSmArt',
-               'SearchRow','Search','BtnMoreOpts','Count','Items','TweaksPanel','TweaksList',
+               'SearchRow','Search','BtnMoreOpts','BtnShowMore','Count','Items','TweaksPanel','TweaksList',
                'StartMenuArtPanel','BtnImportSmArt','BtnClearSmArt','CmbSmArtCat','StartMenuArtGrid',
-               'ClockPanel','ClockBuilderHost','DeepCleanPanel','DeepCleanHost','Summary',
+               'ClockPanel','ClockBuilderHost','DeepCleanPanel','DeepCleanHost','AssistantPanel','AssistantHost','Summary',
                'TabOpts','TabLog','OptsPane','ModeBar','ModeBasic','ModeAdv','OptsList','LogPane','Log','BtnUndo','BtnSave','BtnApply','Status') { $UI[$n] = $Window.FindName($n) }
 
 # --- Resize inteligente para cualquier pantalla o escalado (Windows 11) ---
@@ -2724,6 +2905,9 @@ function Update-ApplyButton {
 function Update-WindhawkStatus {
     $i = Get-WindhawkInfo
     $UI.WhStatus.Text = "Windows 11 · compilación $Build · " + $(if ($i.Cli) { "Windhawk $($i.Version) oculto" } else { 'Windhawk se instalará solo y oculto al aplicar' })
+    # Aviso permanente mientras vsthemes.org está en pausa (exceso de solicitudes / sin respuesta / presupuesto agotado)
+    $vw = $null; try { $vw = Get-ZKVSThemesWait -Root $Root } catch { }
+    if ($vw) { $UI.WhStatus.Text += " · ⏸ VSThemes en pausa hasta $($vw.Until.ToString('dd/MM HH:mm'))"; $UI.WhStatus.ToolTip = $vw.Message } else { $UI.WhStatus.ToolTip = $null }
 }
 
 # ---------------- Vista previa ----------------
@@ -2742,6 +2926,11 @@ function Update-Preview {
     $ov = @{}
     $State.HoverStep = $null
     if ($State.Hover -and $step.Kind -notin 'themes', 'profiles') { $ov[$step.Key] = $State.Hover }
+    if ($step.Kind -eq 'assistant') {
+        # Asistente IA: la vista previa combina «Tu combinación» + el resultado señalado
+        foreach ($sd in @($State.SearchSeeds)) { $sc = Get-AsstHitCard $sd; if ($sc) { $ov[[string]$sd.StepKey] = $sc } }
+        if ($State.AsstPreview) { $ov[$State.AsstPreview.StepKey] = $State.AsstPreview.Card }
+    }
     if ($step.Kind -in 'themes', 'profiles') {
         $t = if ($State.Hover) { $State.Hover } else { Find-Item $step.Key $State.Config.wizard.selections[$step.Key] }
         if ($t) {
@@ -2755,7 +2944,7 @@ function Update-Preview {
     if ($step.Region) { $State.HoverStep = $step.Key }
     $focus = if ($step.Region) { $step.Region } else { '' }
     $UI.Preview.Source = Render-Desktop $sel $focus $(if ($State.Low) { 0.5 } else { 1.0 })   # mitad de píxeles en bajos recursos
-    $what = if ($State.Hover) { $State.Hover.Name } else { Get-SelectionName $step }
+    $what = if ($State.Hover) { $State.Hover.Name } elseif ($step.Kind -eq 'assistant') { if ($State.AsstPreview) { $State.AsstPreview.Card.Name } elseif ($State.SearchSeeds.Count) { 'Tu combinación' } else { '' } } else { Get-SelectionName $step }
     $UI.PreviewLabel.Text = "Vista previa" + $(if ($what -and $step.Kind -ne 'summary') { "  ·  $what" } else { '' })
 }
 
@@ -2811,7 +3000,10 @@ function Update-Items {
     $view = $all
     if ($step.Key -eq 'wallpaper' -and -not $q) { $view = @($all | Where-Object { $_.Category -eq $State.Category }) }
     if ($q) { $view = @($all | Where-Object { $_.Name -like "*$q*" -or $_.Description -like "*$q*" -or $_.Category -like "*$q*" }) }
-    if ($step.Key -eq 'wallpaper' -or $State.Low) { $view = @($view | Select-Object -First $(if ($State.Low) { 48 } else { 80 })) }   # el buscador encuentra el resto
+    $totalMatch = $view.Count
+    $limit = if ($State.ViewLimit -gt 0) { [int]$State.ViewLimit } else { $(if ($State.Low) { 48 } else { 80 }) }
+    $hasMore = ($totalMatch -gt $limit)
+    if ($hasMore) { $view = @($view | Select-Object -First $limit) }
     if ($step.Key -eq 'wallpaper') { $loc = Get-LocalWallItem; if ($loc) { $view = @($loc) + $view } }
     $State.Items = $view
     $State.Loading = $true
@@ -2824,6 +3016,14 @@ function Update-Items {
     $UI.Items.SelectedItem = $selCard
     $State.Loading = $false
     $UI.Count.Text = "$($State.Items.Count) de $($all.Count) opciones"
+    if ($UI.BtnShowMore) {
+        $rem = $totalMatch - $limit
+        $UI.BtnShowMore.Visibility = $(if ($hasMore) { 'Visible' } else { 'Collapsed' })
+        if ($hasMore) {
+            $chunk = [Math]::Min($(if ($State.Low) { 48 } else { 80 }), $rem)
+            $UI.BtnShowMore.Content = "Ver más (+$chunk de $rem)"
+        }
+    }
     # Pre-carga de las imágenes grandes de lo que se ve
     foreach ($it in ($view | Select-Object -First $(if ($State.Low) { 8 } else { 40 }))) { if ($it.PreviewLarge -is [string]) { Add-Download $it.PreviewLarge -Priority } }
 }
@@ -2870,6 +3070,7 @@ function Build-Options {
     if ($step.Key -eq 'startmenu') { $specs += $OptSpecs.startMenuArt }
     if ($step.Key -eq 'explorer')  { $specs += $OptSpecs.explorerArt }
     if ($step.Opts) { $specs += $OptSpecs[$step.Opts] }
+    if ($step.Key -in 'startbtn', 'icons', 'cursors', 'wallpaper', 'sounds', 'animated') { $specs += $OptSpecs.vstImport }
     $hasAdv = @($specs | Where-Object { $_.Adv }).Count -gt 0
     $UI.ModeBar.Visibility = $(if ($hasAdv) { 'Visible' } else { 'Collapsed' })
     if (-not $specs) {
@@ -2926,21 +3127,6 @@ function Build-Options {
                 $cmb.Add_SelectionChanged({ param($c) if ($State.Loading) { return }; $st = $Steps[$State.Index]
                     if ($c.Tag.Cfg) { Set-CfgValue $c.Tag.K $c.SelectedItem; Add-Pending $st; Update-StepList } else { $State.Config.wizard.options[$st.Key][$c.Tag.K] = $c.SelectedItem; On-OptionChanged $st } })
                 [void]$UI.OptsList.Children.Add($cmb)
-            }
-            'search' {
-                [void]$UI.OptsList.Children.Add((New-Label 'Buscar orbs de un personaje o juego'))
-                $dp = New-Object Windows.Controls.DockPanel
-                $go = New-Object Windows.Controls.Button -Property @{ Content = 'Buscar'; Padding = '10,4' }
-                [Windows.Controls.DockPanel]::SetDock($go, 'Right'); [void]$dp.Children.Add($go)
-                $q = New-Object Windows.Controls.TextBox -Property @{ Text = $State.OrbQuery; ToolTip = 'Por ejemplo: Zelda, Halo, Sonic, Hollow Knight' }
-                [void]$dp.Children.Add($q); $go.Tag = $q
-                $q.Add_KeyDown({ param($c, $e) if ($e.Key -eq 'Return') { $txt = $c.Text.Trim(); if ($txt) { $State.OrbQuery = $txt; Start-DeviantArtSearch "$txt start orb" } } })
-                $go.Add_Click({ param($c) $txt = $c.Tag.Text.Trim(); if (-not $txt) { return }; $State.OrbQuery = $txt; Start-DeviantArtSearch "$txt start orb" })
-                [void]$UI.OptsList.Children.Add($dp)
-                [void]$UI.OptsList.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = 'Busca en DeviantArt sin salir de ZK-Custom: los resultados salen arriba como tarjetas. Al hacer clic en uno se descarga, se convierte en orb (con sus 3 estados si los trae) y se guarda en «Mis orbs», solo en tu equipo.'; Foreground = (UiB 'C_Muted'); FontSize = 11; TextWrapping = 'Wrap'; Margin = '0,4,0,0' }))
-                $web = New-Object Windows.Controls.Button -Property @{ Content = 'Abrir la búsqueda en el navegador'; Margin = '0,8,0,0'; HorizontalAlignment = 'Left'; Tag = $q }
-                $web.Add_Click({ param($c) $txt = $c.Tag.Text.Trim(); if ($txt) { Start-Process ('https://www.deviantart.com/search?q=' + [uri]::EscapeDataString("$txt start orb")) } })
-                [void]$UI.OptsList.Children.Add($web)
             }
             'wallhaven' {
                 [void]$UI.OptsList.Children.Add((New-Label $s.L))
@@ -3059,7 +3245,7 @@ function Build-Options {
                 $row1 = New-Object Windows.Controls.WrapPanel -Property @{ Margin = '0,6,0,0' }
                 $btnCreate = New-Object Windows.Controls.Button -Property @{ Content = 'Crear tema'; Style = $Window.Resources['Primary']; Padding = '10,5'; Margin = '0,0,6,4'; Tag = $qBox }
                 $btnSurp   = New-Object Windows.Controls.Button -Property @{ Content = 'Sorpréndeme'; Padding = '10,5'; Margin = '0,0,6,4' }
-                $btnBatch  = New-Object Windows.Controls.Button -Property @{ Content = 'Nuevas sugerencias (3)'; Padding = '10,5'; Margin = '0,0,0,4' }
+                $btnBatch  = New-Object Windows.Controls.Button -Property @{ Content = '🔄 Refrescar opciones (6)'; Padding = '10,5'; Margin = '0,0,0,4' }
                 $qBox.Add_KeyDown({ param($c, $e) if ($e.Key -eq 'Return') { $State.ThemePrompt = $c.Text.Trim(); Invoke-CreateNewTheme $State.ThemePrompt } })
                 $btnCreate.Add_Click({ param($c) $State.ThemePrompt = $c.Tag.Text.Trim(); Invoke-CreateNewTheme $State.ThemePrompt })
                 $btnSurp.Add_Click({ Invoke-CreateNewTheme '' -Surprise })
@@ -3068,29 +3254,6 @@ function Build-Options {
                 [void]$UI.OptsList.Children.Add($row1)
                 $infoTxt = if ($State.Low) { 'Modo Bajos recursos: crea temas rápido combinando todo el catálogo ampliado (sin red ni PNG pesados).' } else { 'Combina contenido nuevo de internet (fondos 4K, orbs) + el catálogo ampliado (HUD, cursores, fuentes, arte PNG) en segundo plano sin congelar la app.' }
                 [void]$UI.OptsList.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $infoTxt; Foreground = (UiB 'C_Muted'); FontSize = 11; TextWrapping = 'Wrap'; Margin = '0,4,0,0' }))
-            }
-            'themeComposer' {
-                [void]$UI.OptsList.Children.Add((New-Label 'Generar tema inteligente con Agentes IA'))
-                $dp = New-Object Windows.Controls.DockPanel
-                $go = New-Object Windows.Controls.Button -Property @{ Content = 'Generar IA'; Padding = '10,4'; Style = $Window.Resources['Primary'] }
-                [Windows.Controls.DockPanel]::SetDock($go, 'Right'); [void]$dp.Children.Add($go)
-                $q = New-Object Windows.Controls.TextBox -Property @{ Text = $State.ComposerPrompt; ToolTip = 'Ej: setup oscuro morado neón minimalista, Zelda bosque dorado, Hollow Knight cristal azul' }
-                [void]$dp.Children.Add($q); $go.Tag = $q
-                $q.Add_KeyDown({ param($c, $e) if ($e.Key -eq 'Return') { $State.ComposerPrompt = $c.Text.Trim(); Invoke-ComposeFromPrompt $State.ComposerPrompt } })
-                $go.Add_Click({ param($c) $State.ComposerPrompt = $c.Tag.Text.Trim(); Invoke-ComposeFromPrompt $State.ComposerPrompt })
-                [void]$UI.OptsList.Children.Add($dp)
-
-                $chkWeb = New-Object Windows.Controls.CheckBox -Property @{ Content = 'Buscar assets reales en internet (Wallhaven, DeviantArt, GitHub)'; IsChecked = [bool]$State.ComposerUseWeb; Margin = '0,8,0,2' }
-                $chkWeb.Add_Click({ param($c) $State.ComposerUseWeb = [bool]$c.IsChecked })
-                [void]$UI.OptsList.Children.Add($chkWeb)
-
-                $seedTxt = if ($State.SearchSeeds.Count) { "Semillas fijadas desde Búsqueda: $($State.SearchSeeds.Count) elemento(s)." } else { 'Los agentes buscan fondos, orbs, packs y estilos Windhawk coherentes, pasan Compat.psm1 y guardan aditivamente sin tocar los 17 temas oficiales.' }
-                [void]$UI.OptsList.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $seedTxt; Foreground = (UiB 'C_Muted'); FontSize = 11; TextWrapping = 'Wrap'; Margin = '0,4,0,0' }))
-                if ($State.SearchSeeds.Count) {
-                    $clr = New-Object Windows.Controls.Button -Property @{ Content = "Limpiar semillas ($($State.SearchSeeds.Count))"; Margin = '0,6,0,0'; HorizontalAlignment = 'Left'; Padding = '8,3' }
-                    $clr.Add_Click({ $State.SearchSeeds.Clear(); Update-SeedsBadge; Build-Options })
-                    [void]$UI.OptsList.Children.Add($clr)
-                }
             }
             'button' {
                 $btn = New-Object Windows.Controls.Button -Property @{ Content = $s.L; Margin = '0,10,0,0'; HorizontalAlignment = 'Left'; Tag = $s.K }
@@ -3107,16 +3270,17 @@ function Build-Options {
                     'importExplArt' { Select-ExplorerWatermark } 'clearExplArt' { Clear-ExplorerWatermark }
                     'manageSources' { Start-Process notepad.exe (Join-Path $Root 'catalog\static\agent-sources.json') }
                     'restoreAutosave' { Invoke-RestoreAutosave }
-                    'testSound' { Test-ZKSoundSchemePreview }
+                    'importVst' { Import-ZKVSThemesArchive } 'saveSuggested' { Invoke-SaveSuggestedTheme }
                     default { Select-LocalWallpaper }
                 } })
                 if ($s.K -eq 'removeOrb' -and "$($State.Config.wizard.selections.startbtn)" -notlike 'lib-*') { continue }
                 if ($s.K -eq 'clearHudArt' -and -not $State.Config.wizard.options.startmenu.hudArtFile) { continue }
                 if ($s.K -eq 'clearExplArt' -and -not $State.Config.wizard.options.explorer.explArtFile) { continue }
                 if ($s.K -in 'duplicateTheme','renameTheme','deleteTheme' -and "$($State.Config.wizard.selections.themes)" -notlike 'theme-*') { continue }
+                if ($s.K -eq 'saveSuggested' -and "$($State.Config.wizard.selections.themes)" -notlike 'ai-sug-*') { continue }
                 if ($s.K -eq 'hideOfficialTheme' -and (-not $State.Config.wizard.selections.themes -or "$($State.Config.wizard.selections.themes)" -like 'theme-*')) { continue }
                 if ($s.K -eq 'restoreOfficial' -and @(Get-ZKHiddenOfficialThemes -Root $Root).Count -eq 0) { continue }
-                if ($s.K -eq 'restoreAutosave' -and -not (Test-Path (Join-Path $Root 'profiles\autosave-anterior.json'))) { continue }
+                if ($s.K -eq 'restoreAutosave' -and -not (Test-Path $AutosavePath)) { continue }
                 if ($s.K -eq 'uploadOrb') {
                     [void]$UI.OptsList.Children.Add($btn)
                     $btn = New-Object Windows.Controls.TextBlock -Property @{ Text = 'Puedes elegir 1, 2 o 3 imágenes (PNG, JPG o GIF animado): la primera es la normal, la segunda al pasar el ratón y la tercera al pulsar.'; Foreground = (UiB 'C_Muted'); FontSize = 11; TextWrapping = 'Wrap'; Margin = '0,4,0,0' }
@@ -3489,7 +3653,7 @@ function Build-ClockBuilder {
     [void]$UI.ClockBuilderHost.Children.Add($structBd)
 
     if ([int]$b.linesCount -ge 3) {
-        [void]$UI.ClockBuilderHost.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = 'Modo 3 líneas activo: Compat.psm1 asegurará automáticamente una barra de al menos 48 px y LineHeight=11 / MaxLines=3 para evitar recortes.'; Foreground = (UiB 'C_Accent'); FontSize = 11; TextWrapping = 'Wrap'; Margin = '2,0,0,8' }))
+        [void]$UI.ClockBuilderHost.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = 'Modo 3 líneas activo: se usan %newline% + LineHeight=11 + TextSpacing=-2 (claves oficiales del mod) y Compat.psm1 asegura una barra de al menos 48 px para evitar recortes.'; Foreground = (UiB 'C_Accent'); FontSize = 11; TextWrapping = 'Wrap'; Margin = '2,0,0,8' }))
     }
 
     $fontsAvail = @('Segoe UI Variable Text', 'Segoe UI', 'Cascadia Mono', 'JetBrainsMono Nerd Font', 'CaskaydiaCove Nerd Font', 'Consolas', 'Bahnschrift')
@@ -3648,10 +3812,7 @@ function Build-DeepCleanPanel {
     $btnFac.Add_Click({
         $r = Show-ZKDialog "ATENCIÓN: Esto revertirá cambios aplicados en Windows (si existen respaldos con Restore.ps1), eliminará config.json, vaciará cache\, backups\, assets\imported\ y profiles\custom-themes\ (conservando catalog\static\themes.json), regenerará el catálogo limpio y reiniciará ZK-Custom.`n`n¿Seguro que quieres reiniciar de fábrica?" 'Reiniciar ZK-Custom de fábrica' 'YesNo'
         if ($r -ne 'Yes') { return }
-        Set-Status 'Ejecutando reinicio de fábrica...'
-        [void](Invoke-ZKFactoryReset -Root $Root -Relaunch)
-        $State.Dirty = $false; $State.Pending.Clear()
-        $Window.Close()
+        Start-ZKFactoryResetAsync
     })
     [void]$btnCol.Children.Add($btnAll); [void]$btnCol.Children.Add($btnFac)
     [void]$hdrDp.Children.Add($btnCol)
@@ -3719,6 +3880,7 @@ function Show-Step([int]$i) {
     $isSmArt = ($isSm -and $State.StartMenuTab -eq 'art')
     $isClock = ($step.Kind -eq 'clock')
     $isDeep  = ($step.Kind -eq 'deepclean')
+    $isAsst  = ($step.Kind -eq 'assistant')
     if ($UI.StartMenuTabs) {
         $UI.StartMenuTabs.Visibility = $(if ($isSm) { 'Visible' } else { 'Collapsed' })
         if ($isSm) {
@@ -3726,7 +3888,7 @@ function Show-Step([int]$i) {
             $UI.TabSmArt.IsChecked    = $isSmArt
         }
     }
-    $isList = ($step.Kind -notin 'tweaks', 'summary', 'folders', 'clock', 'deepclean') -and (-not $isSmArt)
+    $isList = ($step.Kind -notin 'tweaks', 'summary', 'folders', 'clock', 'deepclean', 'assistant') -and (-not $isSmArt)
     $UI.Items.Visibility       = $(if ($isList) { 'Visible' } else { 'Collapsed' })
     $UI.SearchRow.Visibility   = $(if ($isList -and $step.Kind -ne 'themes') { 'Visible' } else { 'Collapsed' })
     if ($UI.BtnMoreOpts) {
@@ -3738,8 +3900,10 @@ function Show-Step([int]$i) {
     if ($UI.StartMenuArtPanel) { $UI.StartMenuArtPanel.Visibility = $(if ($isSmArt) { 'Visible' } else { 'Collapsed' }) }
     if ($UI.ClockPanel)        { $UI.ClockPanel.Visibility        = $(if ($isClock) { 'Visible' } else { 'Collapsed' }) }
     if ($UI.DeepCleanPanel)    { $UI.DeepCleanPanel.Visibility    = $(if ($isDeep)  { 'Visible' } else { 'Collapsed' }) }
+    if ($UI.AssistantPanel)    { $UI.AssistantPanel.Visibility    = $(if ($isAsst)  { 'Visible' } else { 'Collapsed' }) }
     $UI.Summary.Visibility     = $(if ($step.Kind -eq 'summary') { 'Visible' } else { 'Collapsed' })
     if ($isList) {
+        $State.ViewLimit = $(if ($State.Low) { 48 } else { 80 })
         $UI.Search.Text = ''
         if ($step.Kind -in 'themes', 'profiles') { Update-ThemeCards $step.Key }
         Update-Items
@@ -3747,6 +3911,7 @@ function Show-Step([int]$i) {
     if ($isSmArt) { Build-StartMenuArtGrid }
     if ($isClock) { Build-ClockBuilder }
     if ($isDeep)  { Build-DeepCleanPanel }
+    if ($isAsst)  { Build-AssistantPanel }
     if ($step.Kind -eq 'tweaks') { Build-Tweaks }
     if ($step.Kind -eq 'folders') { Build-Folders }
     if ($step.Kind -eq 'summary') { Update-Summary }
@@ -3768,6 +3933,342 @@ function Update-Summary {
     $lines += '', $(if ($State.Pending.Count) { "Pendiente de aplicar: $((@($State.Pending) | ForEach-Object { $StepByKey[$_].Title }) -join ', ')" } else { 'Todo aplicado.' })
     $lines += $(if ($State.Dirty) { 'Hay cambios sin guardar en config.json.' } else { 'config.json está al día.' })
     $UI.Summary.Text = $lines -join "`r`n"
+}
+
+# ---------------- Mis temas: guardar sugerencias, crear desde mis elecciones, renombrar, duplicar, eliminar ----------------
+function Update-ThemesSection {
+    $State.AllItems.Remove('themes'); Update-ThemeCards 'themes'
+    if ($Steps[$State.Index].Key -eq 'themes') { Update-Items; Build-Options }
+}
+function Invoke-SaveSuggestedTheme {
+    $id = [string]$State.Config.wizard.selections.themes
+    $th = @($State.SuggestedThemes) | Where-Object { [string]$_.id -eq $id } | Select-Object -First 1
+    if (-not $th) { Set-Status 'Elige primero una sugerencia ★ Nuevo (Agente) en «Temas listos».'; return }
+    Set-Status "Guardando «$($th.name)» en «Mis temas» (miniatura en segundo plano)..."
+    Start-ZKUiJob 'save-suggested' {
+        param($r, $t)
+        Import-Module (Join-Path $r 'modules\ThemeComposerAgent.psm1') -Force -DisableNameChecking
+        Save-ZKCustomTheme -Theme $t -Root $r
+    } @($Root, $th) {
+        param($res, $err, $ctx)
+        if ($err -or -not $res) { Set-Status "No se pudo guardar el tema: $err"; return }
+        $State.SuggestedThemes = @(@($State.SuggestedThemes) | Where-Object { [string]$_.id -ne [string]$ctx })
+        Update-ThemesSection
+        Set-Status "⭐ «$($res.name)» guardado en «Mis temas» (profiles\custom-themes\, sin tocar los temas oficiales)."
+    } $id
+}
+function Invoke-ComposeFromSelections {
+    if ($State.ThemeJob) { Set-Status 'El agente ya está creando un tema...'; return }
+    try {
+        $State.ThemeJob = Start-ZKThemeComposerJob -Mode 'from-selections' -Root $Root -Config $State.Config -Build $Build -LowResources:$State.Low -UseWebAgents:(-not $State.Low)
+        Set-Status 'Creando un tema con tus elecciones actuales en segundo plano...'
+        $AgentTimer.Start()
+    } catch { $State.ThemeJob = $null; Set-Status "No se pudo crear el tema: $($_.Exception.Message)" }
+}
+function Get-SelectedCustomThemeId {
+    $id = [string]$State.Config.wizard.selections.themes
+    if ($id -like 'theme-*') { return $id }
+    Set-Status 'Elige primero uno de «Mis temas».'; $null
+}
+function Invoke-RenameCustomTheme {
+    $id = Get-SelectedCustomThemeId; if (-not $id) { return }
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    $name = [Microsoft.VisualBasic.Interaction]::InputBox('Nuevo nombre para tu tema:', 'Renombrar tema', '')
+    if (-not $name -or -not $name.Trim()) { return }
+    try { [void](Rename-ZKCustomTheme -ThemeId $id -NewName $name -Root $Root); Update-ThemesSection; Set-Status "Tema renombrado a «$($name.Trim())»." }
+    catch { Set-Status "No se pudo renombrar: $($_.Exception.Message)" }
+}
+function Invoke-DuplicateCustomTheme {
+    $id = Get-SelectedCustomThemeId; if (-not $id) { return }
+    Start-ZKUiJob 'dup-theme' {
+        param($r, $tid)
+        Import-Module (Join-Path $r 'modules\ThemeComposerAgent.psm1') -Force -DisableNameChecking
+        Copy-ZKCustomTheme -ThemeId $tid -Root $r
+    } @($Root, $id) {
+        param($res, $err, $ctx)
+        if ($err) { Set-Status "No se pudo duplicar: $err"; return }
+        Update-ThemesSection; Set-Status "Copia creada: «$($res.name)»."
+    }
+}
+function Invoke-DeleteCustomTheme {
+    $id = Get-SelectedCustomThemeId; if (-not $id) { return }
+    if ((Show-ZKDialog '¿Eliminar este tema de «Mis temas»? Los temas oficiales no se tocan.' 'Eliminar tema' 'YesNo') -ne 'Yes') { return }
+    try { Remove-ZKCustomTheme -ThemeId $id -Root $Root; $State.Config.wizard.selections.Remove('themes'); Update-ThemesSection; Set-Status 'Tema eliminado de «Mis temas».' }
+    catch { Set-Status "No se pudo eliminar: $($_.Exception.Message)" }
+}
+
+# ---------------- VSThemes: importar un paquete descargado a mano ----------------
+# vsthemes.org solo permite descargar desde su web (robots.txt prohíbe /dnew/ y las URL con parámetros): el usuario
+# descarga el archivo en su navegador y aquí se convierte en segundo plano a un recurso nativo (lista blanca estricta).
+function Import-ZKVSThemesArchive {
+    $step = $Steps[$State.Index]
+    $dlg = New-Object Microsoft.Win32.OpenFileDialog -Property @{ Filter = 'Paquetes de VSThemes|*.zip;*.rar;*.7z;*.7tsp'; Title = "Importar paquete de VSThemes en «$($step.Title)»" }
+    if (-not $dlg.ShowDialog($Window)) { return }
+    $src = $dlg.FileName
+    # Nombre limpio: «asus-rog_769c0d2788_VSTHEMES-ORG» -> «Asus rog»
+    $name = (([IO.Path]::GetFileNameWithoutExtension($src) -replace '(?i)[_\-]+[0-9a-f]{6,}[_\-]+vsthemes[_\-]org$', '' -replace '(?i)[_\-]+vsthemes[_\-]org$', '') -replace '[_\-]+', ' ').Trim()
+    if ($name) { $name = $name.Substring(0, 1).ToUpper() + $name.Substring(1) }
+    if (-not $name) { $name = 'Paquete VSThemes' }
+    # Se trabaja sobre una COPIA: Expand-ZKSafeArchive borra el comprimido y el archivo del usuario debe quedarse
+    $dl = Join-Path $CacheDir 'vsthemes\downloads'; New-Item -ItemType Directory -Force -Path $dl | Out-Null
+    $copy = Join-Path $dl ('import-' + [Guid]::NewGuid().ToString('N').Substring(0, 8) + [IO.Path]::GetExtension($src))
+    Copy-Item -LiteralPath $src -Destination $copy -Force
+    Set-Status "Convirtiendo «$name» en segundo plano (solo imágenes, cursores, iconos, vídeos y .wav)..."
+    $itObj = [pscustomobject]@{ id = "vst-local-$($step.Key)-" + (($name -replace '[^\w]+', '-').ToLowerInvariant()); name = $name; apply = [pscustomobject]@{ section = $step.Key } }
+    Start-ZKUiJob "vst-import-$($itObj.id)" {
+        param($r, $it, $arc)
+        Import-Module (Join-Path $r 'modules\Core.psm1') -Force -DisableNameChecking
+        Import-Module (Join-Path $r 'modules\CatalogExpanderAgent.psm1') -Force -DisableNameChecking
+        Add-Type -AssemblyName System.Drawing
+        Ensure-ZKVSThemeItemReady -Item $it -Root $r -LocalArchivePath $arc
+    } @($Root, $itObj, $copy) { param($res, $err, $ctx) Complete-ZKVSThemeResult $res $err $ctx } @{ Step = $step; Item = $null; NewId = $itObj.id; Name = $name }
+}
+function Complete-ZKVSThemeResult($res, $err, $ctx) {
+    # Final común de la hidratación (clic en tarjeta) y de la importación manual
+    $st = $ctx.Step; $card = $ctx.Item
+    $label = if ($card) { $card.Name } else { $ctx.Name }
+    if ($err -or -not $res) { Set-Status "No se pudo preparar «$label»: $(if ($err) { $err } else { 'sin respuesta' })"; return }
+    if (-not $res.Ready) {
+        $ref = if ($card) { [string]$card.Raw.reference } else { '' }
+        if ($ref -match '^https://vsthemes\.org/') {
+            if ($card) { Start-ZKVSThemesDownloadWatcher $st $card }
+            if (-not $SelfTest) { Start-Process $ref }
+            Set-Status "«$label» abierto en tu navegador. Pulsa Descargar en VSThemes y ZK-Custom lo importará automáticamente."
+        } else { Set-Status "No se pudo preparar «$label»: $($res.Reason)" }
+        return
+    }
+    $pl = ConvertTo-Plain $res.Payload
+    if ($pl.type -eq 'orb') {
+        $State.AllItems.Remove('startbtn'); Update-Items; Update-StepList
+        Set-Status "«$label»: $($pl.count) orb(s) añadidos a «Mis orbs» ($($pl.mode))."
+        return
+    }
+    $prevAbs = if ($pl.preview) { [string]$pl.preview } elseif ($pl.type -eq 'wallpaper-local' -and $pl.file) { Join-Path $Root $pl.file } else { $null }
+    $prevRel = Get-ZKCatalogRelPath $prevAbs
+    if ($card) {
+        [void](Set-ZKVSThemesIndexItemReady -Root $Root -Id ([string]$card.Id) -Payload $pl -Preview $prevRel)
+        $card.Raw.apply = $pl; $card.Raw.vsthemesHydrated = $true
+        if ($prevAbs -and (Test-Path -LiteralPath $prevAbs)) { $card.Preview = $prevAbs; $card.PreviewLarge = $prevAbs }
+    } else {
+        [void](Add-ZKVSThemesIndexItem -Root $Root -Section $st.Key -Item ([ordered]@{ id = $ctx.NewId; name = $label; description = 'Paquete de VSThemes importado y convertido en tu equipo.'
+            category = 'VSThemes'; source = 'VSThemes'; reference = ''; preview = $prevRel; vsthemesHydrated = $true; apply = $pl }))
+        $State.AllItems.Remove($st.Key)
+        $card = Find-Item $st.Key $ctx.NewId
+    }
+    if ($card) { Set-Selection $st $card -FromUser }
+    Update-Items; Update-StepList; Request-Render
+    $prefix = if ($ctx.AutoImported) { "¡Listo! «$label» detectado en Descargas y convertido automáticamente" } else { "«$label» convertido desde VSThemes" }
+    Set-Status "$prefix ($($res.PurgedUnsafe) archivo(s) no permitidos descartados). Pulsa ""Aplicar a mi PC""."
+}
+
+# ---------------- Asistente IA (sección propia en el menú lateral) ----------------
+$AsstChipWords = @('anime', 'gaming', 'cyberpunk', 'minimalista', 'oled', 'cristal', 'synthwave', 'neón', 'bosque', 'retro', 'macos', 'pastel', 'oscuro', 'claro')
+$AsstColors = @('#7AA2F7', '#BB9AF7', '#F7768E', '#FF4655', '#E0AF68', '#9ECE6A', '#2AC3DE', '#FF79C6', '#FFFFFF', '#111111')
+$AsstTimer = New-Object Windows.Threading.DispatcherTimer
+$AsstTimer.Interval = [TimeSpan]::FromMilliseconds(250)
+$AsstTimer.Add_Tick({
+    if (-not $State.AsstSearch) { $AsstTimer.Stop(); return }
+    if (-not (Test-ZKSmartSearchCompleted $State.AsstSearch)) { return }
+    $AsstTimer.Stop()
+    try { $State.AsstResult = Get-ZKSmartSearchResult $State.AsstSearch } catch { $State.AsstResult = $null; Set-Status "Los agentes no respondieron: $($_.Exception.Message)" }
+    $State.AsstSearch = $null
+    if ($State.AsstResult) { Set-Status "Agentes: $($State.AsstResult.Stats.TotalCount) resultado(s) en $($State.AsstResult.Stats.ElapsedMs) ms ($($State.AsstResult.Stats.RemoteCount) de internet)." }
+    if ($Steps[$State.Index].Kind -eq 'assistant') { Build-AssistantPanel }
+})
+function Get-AssistantPrompt {
+    $parts = @(@($State.AsstChips) + @($(if ($State.AsstText) { $State.AsstText } else { @() })))
+    $q = ($parts | Where-Object { $_ }) -join ' '
+    if ($State.AsstColor) { $q = "$q $($State.AsstColor)".Trim() }
+    $q
+}
+function Start-AssistantSearch {
+    $q = Get-AssistantPrompt
+    if (-not $q) { Set-Status 'Elige algún estilo, escribe una idea o un color para que busquen los agentes.'; return }
+    if ($State.AsstSearch) { return }
+    $local = [bool]$State.Low -or -not [bool]$State.AsstWeb
+    $State.AsstSearch = Start-ZKSmartSearch -Query $q -Root $Root -LocalOnly:$local -MaxPerGroup 8
+    $State.AsstThumbTries = 0; $State.AsstCards = @{}; $State.AsstPreview = $null
+    $AsstTimer.Start()
+    Set-Status "Los agentes buscan «$q»$(if ($local) { ' en tu catálogo' } else { ' en tu catálogo, Wallhaven, GitHub y VSThemes' }) (en segundo plano)..."
+    Build-AssistantPanel
+}
+function Add-AssistantHitToMenu($hit) {
+    if (-not $hit.External) {
+        # Ya está en el menú: se va a su sección y se elige
+        $k = [string]$hit.StepKey
+        if ($StepByKey.ContainsKey($k)) {
+            $it = Find-Item $k ([string]$hit.Id)
+            if ($it) { Set-Selection $StepByKey[$k] $it -FromUser; Update-StepList; Set-Status "Elegido «$($it.Name)» en $($StepByKey[$k].Title)." }
+        }
+        return
+    }
+    $entry = ConvertTo-ZKCatalogEntryFromSearch -Hit $hit -ThemeTag '★ Asistente IA'
+    if (-not $entry) { Set-Status 'Ese resultado no se puede aplicar directamente en ninguna sección.'; return }
+    $n = Add-ZKImportedCatalogItems -Root $Root -SectionKey ([string]$hit.StepKey) -Items @($entry)
+    $State.AllItems.Remove([string]$hit.StepKey)
+    Set-Status $(if ($n) { "«$($hit.Name)» añadido arriba en $($StepByKey[[string]$hit.StepKey].Title) con la etiqueta ★ Nuevo." } else { "«$($hit.Name)» ya estaba en el menú." })
+}
+function Invoke-AssistantCreateTheme {
+    if ($State.ThemeJob) { Set-Status 'El agente ya está creando un tema...'; return }
+    $q = Get-AssistantPrompt
+    if (-not $q) { Set-Status 'Elige algún estilo, escribe una idea o un color primero.'; return }
+    $seeds = @($State.SearchSeeds | ForEach-Object { [pscustomobject]@{ StepKey = $_.StepKey; Id = $_.Id } })
+    try {
+        $State.ThemeJob = Start-ZKThemeComposerJob -Mode 'from-prompt' -Prompt $q -Seeds $seeds -Root $Root -Config $State.Config -Build $Build -LowResources:$State.Low -UseWebAgents:([bool]$State.AsstWeb -and -not $State.Low)
+        $State.AsstGoToTheme = $true
+        $AgentTimer.Start()
+        Set-Status "Creando un tema con «$q» y $($seeds.Count) semilla(s) en segundo plano; aparecerá en «Temas listos» › Mis temas."
+    } catch { $State.ThemeJob = $null; Set-Status "No se pudo crear el tema: $($_.Exception.Message)" }
+}
+$AsstThumbTimer = New-Object Windows.Threading.DispatcherTimer
+$AsstThumbTimer.Interval = [TimeSpan]::FromMilliseconds(1500)
+$AsstThumbTimer.Add_Tick({ $AsstThumbTimer.Stop(); $State.AsstThumbTries++; if ($Steps[$State.Index].Kind -eq 'assistant') { Build-AssistantPanel } })
+function Get-AsstHitCard($hit) {
+    # Tarjeta real de la sección (si ya está en el menú) o tarjeta temporal creada desde el resultado de internet
+    $k = [string]$hit.StepKey
+    if (-not $StepByKey.ContainsKey($k)) { return $null }
+    if (-not $State.AsstCards) { $State.AsstCards = @{} }
+    $ck = "$k|$($hit.Id)"
+    if ($State.AsstCards.ContainsKey($ck)) { return $State.AsstCards[$ck] }
+    $c = $null
+    if (-not $hit.External) { $c = Find-Item $k ([string]$hit.Id) }
+    if (-not $c) {
+        $e = ConvertTo-ZKCatalogEntryFromSearch -Hit $hit -ThemeTag '★ Asistente IA'
+        if (-not $e) { $e = [ordered]@{ id = [string]$hit.Id; name = [string]$hit.Name; description = [string]$hit.Description; preview = $hit.Preview; previewLarge = $(if ($hit.PreviewLarge) { $hit.PreviewLarge } else { $hit.Preview }); apply = [ordered]@{ type = 'preview-only' } } }
+        try { $c = New-CardItem $StepByKey[$k] $e (Get-Palette (Get-CurrentSel)) } catch { $c = $null }
+    }
+    if ($c) { $State.AsstCards[$ck] = $c }
+    $c
+}
+function Set-AsstPreview($hit) {
+    $c = Get-AsstHitCard $hit
+    $State.AsstPreview = if ($c) { @{ StepKey = [string]$hit.StepKey; Card = $c; Id = [string]$hit.Id } } else { $null }
+    Request-Render
+}
+function New-AsstHitTile($hit, [switch]$Seed) {
+    $c = Get-AsstHitCard $hit
+    $isSel = $State.AsstPreview -and $State.AsstPreview.Id -eq [string]$hit.Id -and $State.AsstPreview.StepKey -eq [string]$hit.StepKey
+    $bd = New-Object Windows.Controls.Border -Property @{ Width = 172; Margin = '0,0,8,8'; Padding = '6'; CornerRadius = 8; Background = (UiB 'C_Bg'); BorderThickness = $(if ($isSel) { 2 } else { 1 }); BorderBrush = $(if ($isSel) { UiB 'C_Accent' } else { UiB 'C_Surface' }); Tag = $hit; Cursor = 'Hand' }
+    $sp = New-Object Windows.Controls.StackPanel
+    $img = New-Object Windows.Controls.Image -Property @{ Width = 158; Height = 89; Stretch = 'UniformToFill' }
+    $src = $null; if ($c -and $c.Preview) { try { $src = Get-Bitmap $c.Preview 240 } catch { } }
+    if ($src) { $img.Source = $src; [void]$sp.Children.Add($img) }
+    else {
+        if ($c -and $c.Preview -is [string] -and $c.Preview -match '^https?://') { $State.AsstThumbsPending = $true }
+        $phText = if ($State.AsstThumbsPending) { 'Cargando miniatura...' } else { 'Sin miniatura' }
+        [void]$sp.Children.Add((New-Object Windows.Controls.Border -Property @{ Width = 158; Height = 89; Background = (UiB 'C_Surface'); Child = (New-Object Windows.Controls.TextBlock -Property @{ Text = $phText; Foreground = (UiB 'C_Muted'); FontSize = 10; HorizontalAlignment = 'Center'; VerticalAlignment = 'Center' }) }))
+    }
+    $secTitle = if ($StepByKey.ContainsKey([string]$hit.StepKey)) { $StepByKey[[string]$hit.StepKey].Title } else { [string]$hit.StepKey }
+    [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = [string]$hit.Name; Foreground = (UiB 'C_Text'); FontWeight = 'SemiBold'; FontSize = 11; TextTrimming = 'CharacterEllipsis'; Margin = '0,4,0,0'; ToolTip = [string]$hit.Description }))
+    [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = "$secTitle · $($hit.Source)"; Foreground = (UiB 'C_Muted'); FontSize = 10; TextTrimming = 'CharacterEllipsis' }))
+    $row = New-Object Windows.Controls.WrapPanel -Property @{ Margin = '0,4,0,0' }
+    if ($Seed) {
+        $bX = New-Object Windows.Controls.Button -Property @{ Content = '✕ Quitar'; Padding = '6,1'; FontSize = 10; Tag = $hit }
+        $bX.Add_Click({ param($c2) $h2 = $c2.Tag; foreach ($x in @($State.SearchSeeds)) { if ($x.Id -eq $h2.Id -and $x.StepKey -eq $h2.StepKey) { [void]$State.SearchSeeds.Remove($x) } }; Build-AssistantPanel; Request-Render })
+        [void]$row.Children.Add($bX)
+    } else {
+        $addTxt = if ($hit.External) { '+ Al menú' } else { 'Elegir' }
+        $bAdd = New-Object Windows.Controls.Button -Property @{ Content = $addTxt; Padding = '6,1'; FontSize = 10; Margin = '0,0,4,0'; Tag = $hit; ToolTip = 'Importar al menú de su sección o elegirlo allí' }
+        $bAdd.Add_Click({ param($c2) Add-AssistantHitToMenu $c2.Tag })
+        $inSeeds = [bool](@($State.SearchSeeds) | Where-Object { $_.Id -eq $hit.Id -and $_.StepKey -eq $hit.StepKey })
+        $seedTxt = if ($inSeeds) { '★ En tu combinación' } else { '☆ Añadir' }
+        $bSeed = New-Object Windows.Controls.Button -Property @{ Content = $seedTxt; Padding = '6,1'; FontSize = 10; Tag = $hit; IsEnabled = (-not $inSeeds); ToolTip = 'Añadir a «Tu combinación» (vista previa + Crear tema con esto)' }
+        $bSeed.Add_Click({ param($c2) $h2 = $c2.Tag
+            # Una semilla por sección: la nueva sustituye a la anterior de esa sección
+            foreach ($x in @($State.SearchSeeds)) { if ($x.StepKey -eq $h2.StepKey) { [void]$State.SearchSeeds.Remove($x) } }
+            $State.SearchSeeds.Add($h2); Build-AssistantPanel; Request-Render })
+        [void]$row.Children.Add($bAdd); [void]$row.Children.Add($bSeed)
+    }
+    [void]$sp.Children.Add($row)
+    $bd.Child = $sp
+    $bd.Add_MouseEnter({ param($c2) Set-AsstPreview $c2.Tag })
+    $bd.Add_MouseLeftButtonUp({ param($c2) Set-AsstPreview $c2.Tag; Build-AssistantPanel })
+    $bd
+}
+function Build-AssistantPanel {
+    if (-not $UI.AssistantHost) { return }
+    $h = $UI.AssistantHost; $h.Children.Clear(); $State.AsstThumbsPending = $false
+    if (-not $State.AsstChips) { $State.AsstChips = New-Object System.Collections.Generic.List[string] }
+    if ($null -eq $State.AsstWeb) { $State.AsstWeb = -not $State.Low }
+    $card = { param($title) $b = New-Object Windows.Controls.Border -Property @{ Background = (UiB 'C_Surface'); CornerRadius = 8; Padding = '12,10'; Margin = '0,0,0,10' }
+              $sp = New-Object Windows.Controls.StackPanel; [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $title; FontWeight = 'SemiBold'; Foreground = (UiB 'C_Text'); Margin = '0,0,0,6' })); $b.Child = $sp; [void]$h.Children.Add($b); $sp }
+
+    # 1. Chips de estilo + idea libre
+    $s1 = & $card '1. Estilo'
+    $wp = New-Object Windows.Controls.WrapPanel
+    foreach ($w in $AsstChipWords) {
+        $tb = New-Object Windows.Controls.Primitives.ToggleButton -Property @{ Content = $w; Padding = '10,4'; Margin = '0,0,6,6'; IsChecked = ($State.AsstChips -contains $w); Tag = $w }
+        $tb.Add_Click({ param($c) if ($c.IsChecked) { if ($State.AsstChips -notcontains $c.Tag) { $State.AsstChips.Add($c.Tag) } } else { [void]$State.AsstChips.Remove($c.Tag) } })
+        [void]$wp.Children.Add($tb)
+    }
+    [void]$s1.Children.Add($wp)
+    $txt = New-Object Windows.Controls.TextBox -Property @{ Text = [string]$State.AsstText; ToolTip = 'Idea libre: Zelda bosque dorado, Hollow Knight cristal azul, setup Valorant...'; Margin = '0,4,0,0' }
+    $txt.Add_TextChanged({ param($c) $State.AsstText = $c.Text.Trim() })
+    $txt.Add_KeyDown({ param($c, $e) if ($e.Key -eq 'Return') { Start-AssistantSearch } })
+    [void]$s1.Children.Add($txt)
+
+    # 2. Color principal
+    $s2 = & $card '2. Color principal'
+    $cp = New-Object Windows.Controls.WrapPanel
+    $pal = Get-Palette (Get-CurrentSel)
+    foreach ($hx in @(@([string]$pal.primary) + $AsstColors | Select-Object -Unique)) {
+        $bt = New-Object Windows.Controls.Button -Property @{ Width = 26; Height = 26; Margin = '0,0,6,6'; Background = (B $hx); ToolTip = $hx; Tag = $hx; BorderThickness = $(if ($State.AsstColor -eq $hx) { 3 } else { 1 }); BorderBrush = (UiB 'C_Text') }
+        $bt.Add_Click({ param($c) $State.AsstColor = $(if ($State.AsstColor -eq $c.Tag) { $null } else { [string]$c.Tag }); Build-AssistantPanel })
+        [void]$cp.Children.Add($bt)
+    }
+    [void]$s2.Children.Add($cp)
+    [void]$s2.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $(if ($State.AsstColor) { "Color elegido: $($State.AsstColor) (clic otra vez para quitarlo)" } else { 'Sin color fijo: los agentes eligen uno coherente con el estilo.' }); Foreground = (UiB 'C_Muted'); FontSize = 11 }))
+
+    # 3. Fuentes de los agentes (catalog\static\agent-sources.json)
+    $s3 = & $card '3. Fuentes de los agentes'
+    $chk = New-Object Windows.Controls.CheckBox -Property @{ Content = 'Buscar también en internet (Wallhaven, GitHub y VSThemes)'; IsChecked = [bool]$State.AsstWeb; IsEnabled = (-not $State.Low); Foreground = (UiB 'C_Text') }
+    $chk.Add_Click({ param($c) $State.AsstWeb = [bool]$c.IsChecked })
+    [void]$s3.Children.Add($chk)
+    $srcPath = Join-Path $Root 'catalog\static\agent-sources.json'
+    $srcTxt = 'agent-sources.json no encontrado.'
+    if (Test-Path $srcPath) {
+        try {
+            $src = Get-Content $srcPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            $srcTxt = "Wallhaven: $(@($src.wallhaven.tags).Count) etiqueta(s) · GitHub: $(@($src.githubWhitelist.repos).Count) repositorio(s) de confianza · APIs de arte: $(@($src.rendersAndArt.apis | Where-Object { $_.enabled }).Count) activa(s)"
+        } catch { $srcTxt = "agent-sources.json no es JSON válido: $($_.Exception.Message)" }
+    }
+    [void]$s3.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $srcTxt; Foreground = (UiB 'C_Muted'); FontSize = 11; TextWrapping = 'Wrap'; Margin = '0,4,0,4' }))
+    $bSrc = New-Object Windows.Controls.Button -Property @{ Content = 'Gestionar fuentes (JSON)...'; HorizontalAlignment = 'Left'; Padding = '8,3' }
+    $bSrc.Add_Click({ Start-Process notepad.exe (Join-Path $Root 'catalog\static\agent-sources.json') })
+    [void]$s3.Children.Add($bSrc)
+
+    # 4. Acciones
+    $act = New-Object Windows.Controls.WrapPanel -Property @{ Margin = '0,0,0,10' }
+    $bGo = New-Object Windows.Controls.Button -Property @{ Content = $(if ($State.AsstSearch) { 'Buscando...' } else { '🔎 Buscar con los agentes' }); Style = $Window.Resources['Primary']; Padding = '12,6'; Margin = '0,0,8,0'; IsEnabled = (-not $State.AsstSearch) }
+    $bGo.Add_Click({ Start-AssistantSearch })
+    $bTheme = New-Object Windows.Controls.Button -Property @{ Content = "✨ Crear tema con esto$(if ($State.SearchSeeds.Count) { " ($($State.SearchSeeds.Count) semillas)" })"; Padding = '12,6'; Margin = '0,0,8,0' }
+    $bTheme.Add_Click({ Invoke-AssistantCreateTheme })
+    [void]$act.Children.Add($bGo); [void]$act.Children.Add($bTheme)
+    if ($State.SearchSeeds.Count) {
+        $bClr = New-Object Windows.Controls.Button -Property @{ Content = 'Limpiar semillas'; Padding = '8,6' }
+        $bClr.Add_Click({ $State.SearchSeeds.Clear(); Build-AssistantPanel })
+        [void]$act.Children.Add($bClr)
+    }
+    [void]$h.Children.Add($act)
+
+    # 5. Tu combinación (semillas) con miniaturas: es lo que verás en la vista previa grande y lo que usará «Crear tema»
+    if ($State.SearchSeeds.Count) {
+        $sc = & $card "Tu combinación · $($State.SearchSeeds.Count) elemento(s) (vista previa grande a la izquierda)"
+        $wpS = New-Object Windows.Controls.WrapPanel
+        foreach ($sd in @($State.SearchSeeds)) { [void]$wpS.Children.Add((New-AsstHitTile $sd -Seed)) }
+        [void]$sc.Children.Add($wpS)
+    }
+
+    # 6. Resultados por sección, como tarjetas: pasar el ratón o hacer clic las muestra en la vista previa grande
+    $res = $State.AsstResult
+    if (-not $res) { return }
+    foreach ($g in @($res.Groups)) {
+        $sg = & $card "$($g.Label) · $($g.Count)"
+        $wpG = New-Object Windows.Controls.WrapPanel
+        foreach ($hit in @($g.Items | Select-Object -First 8)) { [void]$wpG.Children.Add((New-AsstHitTile $hit)) }
+        [void]$sg.Children.Add($wpG)
+    }
+    if ($State.AsstThumbsPending -and $State.AsstThumbTries -lt 6) { $AsstThumbTimer.Stop(); $AsstThumbTimer.Start() }
 }
 
 # ---------------- Aplicar / deshacer ----------------
@@ -3810,7 +4311,8 @@ function Start-Run([string[]]$Modules, [bool]$Restart, [string]$Label, $OnlyMods
     Write-Json $State.Config $tmp
     $State.Config.windhawk.Remove('applyOnly')
     $State.ApplyingMods = $now
-    $bd = Join-Path $Root ("backups\" + (Get-Date -Format 'yyyyMMdd-HHmmss') + "-$Label")
+    $bkBase = if ($SelfTest) { Join-Path $SelfTestDir 'backups' } else { Join-Path $Root 'backups' }
+    $bd = Join-Path $bkBase ((Get-Date -Format 'yyyyMMdd-HHmmss') + "-$Label")
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$Root\Install.ps1`"", '-ConfigPath', "`"$tmp`"", '-BackupDir', "`"$bd`"", '-Only', ($Modules -join ','))
     if ($State.RestorePointDone) { $a += '-SkipRestorePoint' } else { $State.RestorePointDone = $true }
     if (-not $Restart) { $a += '-NoExplorerRestart' }
@@ -3838,24 +4340,33 @@ function Start-Undo {
 
 # ---------------- Arte PNG para Menú Inicio y gestión de Temas listos ----------------
 
+function Set-StartMenuArtFile([string]$relPath, [string]$name) {
+    if (-not $relPath) { Set-Status 'No se pudo cargar ese arte PNG.'; return }
+    if (-not $State.Config.wizard.options.startmenu) { $State.Config.wizard.options.startmenu = [ordered]@{} }
+    $State.Config.wizard.options.startmenu.hudArtFile = $relPath
+    $it = Find-Item 'startmenu' $State.Config.wizard.selections.startmenu
+    if (-not $it -or $it.Id -eq 'none') { $it = Find-Item 'startmenu' 'hud-valorant-sm' }
+    if ($it) { Set-Selection $StepByKey['startmenu'] $it }
+    Update-StepList; Build-Options; Request-Render
+    Set-Status "Arte PNG «$name» aplicado al Menú Inicio (con velo oscuro automático)."
+}
 function Apply-StartMenuGalleryArt($artItem) {
     if (-not $artItem) { return }
     try {
-        $relPath = $null
-        if ($artItem.local -and (Test-Path (Join-Path $Root $artItem.local))) {
-            $relPath = [string]$artItem.local
-        } elseif ($artItem.url) {
-            Set-Status "Descargando arte PNG «$($artItem.name)»..."
-            $relPath = Save-ZKStartMenuArtFromUrl -Url ([string]$artItem.url) -Title ([string]$artItem.name) -Root $Root
-        }
-        if (-not $relPath) { Set-Status 'No se pudo cargar ese arte PNG.'; return }
-        if (-not $State.Config.wizard.options.startmenu) { $State.Config.wizard.options.startmenu = [ordered]@{} }
-        $State.Config.wizard.options.startmenu.hudArtFile = $relPath
-        $it = Find-Item 'startmenu' $State.Config.wizard.selections.startmenu
-        if (-not $it -or $it.Id -eq 'none') { $it = Find-Item 'startmenu' 'hud-valorant-sm' }
-        if ($it) { Set-Selection $StepByKey['startmenu'] $it }
-        Update-StepList; Build-Options; Request-Render
-        Set-Status "Arte PNG «$($artItem.name)» aplicado al Menú Inicio (con velo oscuro automático)."
+        if ($artItem.local -and (Test-Path (Join-Path $Root $artItem.local))) { Set-StartMenuArtFile ([string]$artItem.local) ([string]$artItem.name); return }
+        if (-not $artItem.url) { Set-Status 'No se pudo cargar ese arte PNG.'; return }
+        if (Test-ZKUiJobRunning 'startmenu-art') { Set-Status 'Ya se está descargando un arte PNG; espera un momento.'; return }
+        Set-Status "Descargando arte PNG «$($artItem.name)» en segundo plano..."
+        # La descarga va en otro runspace: la ventana sigue respondiendo aunque la red sea lenta o no haya conexión
+        Start-ZKUiJob 'startmenu-art' {
+            param($r, $u, $t)
+            Import-Module (Join-Path $r 'modules\CatalogExpanderAgent.psm1') -Force -DisableNameChecking
+            Save-ZKStartMenuArtFromUrl -Url $u -Title $t -Root $r
+        } @($Root, [string]$artItem.url, [string]$artItem.name) {
+            param($res, $err, $ctx)
+            if ($err) { Set-Status "No se pudo descargar el arte PNG (sin conexión o enlace caído): $err"; return }
+            Set-StartMenuArtFile ([string]$res) $ctx
+        } ([string]$artItem.name)
     } catch {
         Set-Status "No se pudo aplicar el arte PNG: $($_.Exception.Message)"
     }
@@ -3935,8 +4446,8 @@ function Invoke-RefreshThemeBatch {
         if ($null -eq $State.BatchSeed) { $State.BatchSeed = 0 }
         $State.BatchSeed++
         $useWeb = -not $State.Low
-        $State.ThemeJob = Start-ZKThemeBatchJob -Root $Root -Count 3 -RotationSeed $State.BatchSeed -Build $Build -LowResources:$State.Low -UseWebAgents:$useWeb
-        Set-Status 'Generando 3 sugerencias nuevas con el catálogo ampliado (en segundo plano)...'
+        $State.ThemeJob = Start-ZKThemeBatchJob -Root $Root -Count 6 -RotationSeed $State.BatchSeed -Build $Build -LowResources:$State.Low -UseWebAgents:$useWeb
+        Set-Status 'Generando 6 sugerencias nuevas (8 arquetipos maestros) en segundo plano...'
         $AgentTimer.Start()
     } catch {
         $State.ThemeJob = $null
@@ -3974,6 +4485,13 @@ $AgentTimer.Add_Tick({
                     if ($Steps[$State.Index].Key -eq 'themes') { Update-ThemeCards 'themes'; Update-Items; Build-Options }
                     Set-Status "Listo: $($State.SuggestedThemes.Count) tema(s) nuevo(s) arriba en «Temas listos» con etiqueta ★ Nuevo."
                 } elseif ($res -and $res.id) {
+                    if ($State.AsstGoToTheme) {
+                        # Desde el Asistente IA: se abre «Temas listos» con el tema nuevo elegido para verlo al instante
+                        $State.AsstGoToTheme = $false
+                        Show-Step ([array]::IndexOf(@($Steps | ForEach-Object { $_.Key }), 'themes'))
+                        $newCard = Find-Item 'themes' $res.id
+                        if ($newCard) { $UI.Items.SelectedItem = $newCard; $UI.Items.ScrollIntoView($newCard) }
+                    }
                     if ($Steps[$State.Index].Key -eq 'themes') { Update-ThemeCards 'themes'; Update-Items; Build-Options }
                     Set-Status "Tema nuevo «$($res.name)» creado y guardado en «Mis temas» (haz clic para previsualizar o aplicar)."
                 } else {
@@ -3990,7 +4508,10 @@ $AgentTimer.Add_Tick({
                 $sres = Get-ZKCatalogSyncResult $sjob
                 $State.AllItems = @{}
                 Show-Step $State.Index
-                if ($sres -and $sres.Summary) {
+                $vwEnd = $null; try { $vwEnd = Get-ZKVSThemesWait -Root $Root } catch { }
+                if ($vwEnd) {
+                    Set-Status "⏸ $($vwEnd.Message) Mientras tanto se usan las tarjetas y miniaturas ya guardadas."
+                } elseif ($sres -and $sres.Summary) {
                     Set-Status "Catálogo sincronizado: $($sres.Summary)"
                 } else {
                     Set-Status 'Catálogos sincronizados.'
@@ -4139,7 +4660,7 @@ function Clear-StartMenuHudArt {
 
 function Apply-ThemeObject($themeRaw) {
     # Respaldo automático antes de aplicar un tema sobre la sesión actual
-    [void](Save-ZKSessionAutosave -Config $State.Config -Root $Root)
+    [void](Save-ZKSessionAutosave -Config $State.Config -Root $Root -Path $AutosavePath)
     if ($themeRaw.options) {
         foreach ($ok in $themeRaw.options.Keys) { $State.Config.wizard.options[$ok] = $themeRaw.options[$ok] }
     }
@@ -4196,53 +4717,39 @@ function Invoke-RestoreOfficialThemes {
     Set-Status 'Todos los temas oficiales han sido restaurados.'
 }
 
-function Invoke-FactoryResetAndCleanBackups {
-    $ans = Show-ZKDialog "Esto revertirá los cambios aplicados en Windows (Restore.ps1), borrará todos los respaldos de backups\ y dejará config.json de fábrica.`n`n¿Continuar?" 'Restablecer de fábrica' 'YesNo'
-    if ($ans -ne 'Yes') { return }
-    try {
-        Set-Status 'Revirtiendo cambios en Windows y limpiando respaldos...'
-        $Window.Dispatcher.Invoke([Action]{}, 'Background')
-        $bkRoot = Join-Path $Root 'backups'
-        if (Test-Path $bkRoot) {
-            $latest = Get-ChildItem $bkRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
-            if ($latest -and (Test-Path (Join-Path $Root 'Restore.ps1'))) {
-                try {
-                    Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Root 'Restore.ps1')`" -BackupDir `"$($latest.FullName)`" -Force" -Wait -WindowStyle Hidden
-                } catch { }
-            }
-            Get-ChildItem $bkRoot -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+function Start-ZKFactoryResetAsync {
+    # Reinicio de fábrica en segundo plano: Restore.ps1 -All revierte TODAS las aplicaciones (de la más nueva a la más
+    # antigua) y solo si termina bien se vacían backups\, cache\ e importados. Si falla, no se borra nada.
+    if (Test-ZKUiJobRunning 'factory-reset') { return }
+    if ($State.Proc) { Set-Status 'Espera a que termine la aplicación en curso antes de restablecer.'; return }
+    foreach ($b in 'BtnApply', 'BtnUndo', 'BtnCatalog') { if ($UI[$b]) { $UI[$b].IsEnabled = $false } }
+    Set-Status 'Restableciendo de fábrica en segundo plano: revirtiendo todos los cambios aplicados en Windows...'
+    Start-ZKUiJob 'factory-reset' {
+        param($r)
+        . (Join-Path $r 'modules\90-DeepClean.ps1')
+        Invoke-ZKFactoryReset -Root $r -Relaunch
+    } @($Root) {
+        param($res, $err, $ctx)
+        if ($err -or -not $res -or $res.Aborted) {
+            foreach ($b in 'BtnApply', 'BtnCatalog') { if ($UI[$b]) { $UI[$b].IsEnabled = $true } }
+            if ($UI.BtnUndo) { $UI.BtnUndo.IsEnabled = [bool]$State.LastBackup }
+            $why = if ($err) { $err } elseif ($res) { @($res.Steps)[-1] } else { 'sin respuesta' }
+            Set-Status "Reinicio de fábrica cancelado, no se ha borrado nada: $why"
+            return
         }
-        Remove-Item (Join-Path $Root 'profiles\autosave-anterior.json') -Force -ErrorAction SilentlyContinue
-        Get-ChildItem $CacheDir -Filter 'selftest*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-
-        $fresh = [ordered]@{
-            meta        = [ordered]@{ name = 'Por defecto'; version = '1.0' }
-            palette     = [ordered]@{ base = '#1A1B26'; surface = '#24283B'; primary = '#7AA2F7'; secondary = '#BB9AF7'; highlight = '#7DCFFF'; text = '#C0CAF5' }
-            theme       = [ordered]@{ darkMode = $true; transparency = $true }
-            taskbar     = [ordered]@{ alignment = 'center'; hideSearch = $false; hideTaskView = $false; hideWidgets = $false }
-            terminal    = [ordered]@{ font = 'Cascadia Mono'; fontSize = 11; opacity = 92 }
-            wallpaper   = [ordered]@{ file = $null; url = $null; style = 'Fill'; lockScreen = $false }
-            animated    = [ordered]@{ style = 'none' }
-            battery     = [ordered]@{ enabled = $false; style = 'compact' }
-            tweaks      = [ordered]@{}
-            modules     = [ordered]@{}
-            windhawk    = [ordered]@{ mods = @(); files = @() }
-            performance = [ordered]@{ lowResources = [bool]$State.Low; disableAutoExpand = [bool]$State.Low }
-            wizard      = [ordered]@{ selections = [ordered]@{}; options = [ordered]@{}; lowResources = [bool]$State.Low }
-        }
-        $State.Config = $fresh
-        $State.LocalWall = $null; $State.Pending.Clear(); $State.Dirty = $false
-        Write-Json $State.Config (Join-Path $Root 'config.json')
-        $State.AllItems.Clear(); $ThemeImgs.Clear()
-        Update-UiTheme; Show-Step $State.Index; Update-StepList
-        Set-Status 'ZK-Custom restablecido de fábrica y carpeta backups\ borrada.'
-    } catch {
-        Set-Status "Aviso al restablecer: $($_.Exception.Message)"
+        $State.Dirty = $false; $State.Pending.Clear()
+        $Window.Close()
     }
 }
 
+function Invoke-FactoryResetAndCleanBackups {
+    $ans = Show-ZKDialog "Esto revertirá TODOS los cambios aplicados en Windows (Restore.ps1 -All), borrará los respaldos de backups\ y dejará config.json de fábrica. Si la restauración falla, no se borrará nada.`n`n¿Continuar?" 'Restablecer de fábrica' 'YesNo'
+    if ($ans -ne 'Yes') { return }
+    Start-ZKFactoryResetAsync
+}
+
 function Invoke-RestoreAutosave {
-    $autoPath = Join-Path $Root 'profiles\autosave-anterior.json'
+    $autoPath = $AutosavePath
     if (-not (Test-Path $autoPath)) { Set-Status 'No hay respaldo automático anterior.'; return }
     $pr = Read-Json $autoPath
     if (-not $pr.config) { Set-Status 'El archivo de respaldo automático no es válido.'; return }
@@ -4257,7 +4764,8 @@ function Invoke-RestoreAutosave {
 # ---------------- Eventos ----------------
 
 $UI.StepList.Add_SelectionChanged({ if ($UI.StepList.SelectedIndex -ge 0 -and $UI.StepList.SelectedIndex -ne $State.Index) { Show-Step $UI.StepList.SelectedIndex } })
-$UI.Search.Add_TextChanged({ Update-Items })
+if ($UI.BtnShowMore) { $UI.BtnShowMore.Add_Click({ $State.ViewLimit = [int]$State.ViewLimit + $(if ($State.Low) { 48 } else { 80 }); Update-Items }) }
+$UI.Search.Add_TextChanged({ $State.ViewLimit = $(if ($State.Low) { 48 } else { 80 }); Update-Items })
 $UI.TabOpts.Add_Click({ Show-Tab 'opts' })
 $UI.TabLog.Add_Click({ Show-Tab 'log' })
 $UI.ModeBasic.Add_Click({ $State.Advanced = $false; $UI.ModeBasic.IsChecked = $true; $UI.ModeAdv.IsChecked = $false; Build-Options })
@@ -4418,6 +4926,33 @@ if ($State.LowAuto -and $State.LowAuto.LowEnd) {
     Set-Status "Este equipo tiene $($State.LowAuto.Reasons -join ', '): se activó «Bajos recursos» (arriba a la derecha). Puedes quitarlo cuando quieras."
 }
 # Sincronización silenciosa en segundo plano de VSThemes (máximo 1 vez cada 24 h; desactivada en Bajos recursos y SelfTest)
+# Monitor de batería huérfano: si está desactivado en config.json no debe seguir sondeando dispositivos en segundo plano
+if (-not $SelfTest -and -not ($State.Config.battery -and $State.Config.battery.enabled)) {
+    if (Get-Process -Name 'ZK-BatteryBar' -ErrorAction SilentlyContinue) {
+        Get-Process -Name 'ZK-BatteryBar' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        if (Get-ScheduledTask -TaskName 'ZK-Custom Bateria inalambrica' -ErrorAction SilentlyContinue) { try { Unregister-ScheduledTask -TaskName 'ZK-Custom Bateria inalambrica' -Confirm:$false -ErrorAction Stop } catch { } }
+    }
+}
+# Sincronización diaria con ZK-Custom abierto: cada 30 min se comprueba si han pasado 24 h desde la última (nunca durante
+# una pausa por exceso de solicitudes ni con el presupuesto del día agotado; Test-ZKVSThemesAutoSyncNeeded lo respeta)
+$DailySyncTimer = New-Object Windows.Threading.DispatcherTimer
+$DailySyncTimer.Interval = [TimeSpan]::FromMinutes(30)
+$DailySyncTimer.Add_Tick({
+    try {
+        Update-WindhawkStatus
+        if ($State.Low -or $State.SyncJob -or $State.Proc) { return }
+        if (-not (Test-ZKVSThemesAutoSyncNeeded -Root $Root)) { return }
+        $State.SyncJob = Start-ZKCatalogSyncJob -Root $Root -LowResources:$false
+        if ($UI.SyncProgress) { $UI.SyncProgress.Visibility = 'Visible' }
+        Set-Status 'Sincronización diaria de VSThemes en segundo plano (puedes seguir trabajando)...'
+        $AgentTimer.Start()
+    } catch { }
+})
+if (-not $SelfTest) {
+    $DailySyncTimer.Start()
+    $vwStart = $null; try { $vwStart = Get-ZKVSThemesWait -Root $Root } catch { }
+    if ($vwStart) { Set-Status "⏸ $($vwStart.Message)" }
+}
 if (-not $SelfTest -and -not $State.Low -and (Test-ZKVSThemesAutoSyncNeeded -Root $Root)) {
     try {
         $State.SyncJob = Start-ZKCatalogSyncJob -Root $Root -LowResources:$false
@@ -4465,8 +5000,8 @@ if ($SelfTest) {
     $report
     Show-Step ($Steps.Count - 1)
     '--- resumen ---'; $UI.Summary.Text
-    Write-Json $State.Config (Join-Path $CacheDir 'selftest-config.json')
-    '--- config de prueba guardada en cache\selftest-config.json ---'
+    Write-Json $State.Config (Join-Path $SelfTestDir 'selftest-config.json')
+    '--- config de prueba guardada en cache\selftest\selftest-config.json ---'
 
     # --- Pruebas unitarias y de integración (Fases 1, 2 y 3) ---
     '--- pruebas automatizadas (Fases 1-3) ---'
@@ -4523,7 +5058,7 @@ if ($SelfTest) {
     # TEST 3: ThemeComposerAgent.psm1 usa agentes de búsqueda en modo asíncrono, es aditivo y preserva themes.json y temas previos
     $officialPath = Join-Path $Root 'catalog\static\themes.json'
     $hashBefore = (Get-FileHash $officialPath -Algorithm SHA256).Hash
-    $testDir = Join-Path $CacheDir 'selftest-custom-themes'
+    $testDir = Join-Path $SelfTestDir 'custom-themes'
     if (Test-Path $testDir) { Remove-Item $testDir -Recurse -Force }
     try {
         $th1 = New-ZKThemeFromSelections -Config $State.Config -Root $Root -CustomName 'Selftest Selecciones' -CustomThemesDir $testDir -Build $Build
@@ -4543,8 +5078,8 @@ if ($SelfTest) {
         if ([double]$th1.contrastRatio -lt 4.5 -or [double]$th2.contrastRatio -lt 4.5) { throw "FAIL TEST 3d: Contraste WCAG menor que 4.5:1 ($($th1.contrastRatio) / $($th2.contrastRatio))." }
         $hashAfter = (Get-FileHash $officialPath -Algorithm SHA256).Hash
         if ($hashBefore -ne $hashAfter) { throw 'FAIL TEST 3e: catalog\static\themes.json fue modificado.' }
-        $autoPath = Save-ZKSessionAutosave -Config $State.Config -Root $Root
-        if (-not (Test-Path $autoPath)) { throw 'FAIL TEST 3f: No se guardó profiles\autosave-anterior.json.' }
+        $autoPath = Save-ZKSessionAutosave -Config $State.Config -Root $Root -Path $AutosavePath
+        if (-not (Test-Path $autoPath) -or $autoPath -notlike "$SelfTestDir*") { throw 'FAIL TEST 3f: el autoguardado de la prueba no quedó aislado en cache\selftest\.' }
         "[PASS] ThemeComposerAgent.psm1: 2 temas aditivos creados con puntuación de agentes ($($th2.agentReport.localMatches) coincidencias, contraste $($th1.contrastRatio):1 / $($th2.contrastRatio):1), manifest.json intacto y themes.json SHA-256 sin cambios."
 
         # TEST 4: Catálogos reales ampliados (32 paletas, 22 temas listos, temas comunitarios Windhawk, reloj con segundos/CPU), resize inteligente y Bajos recursos
@@ -4553,7 +5088,7 @@ if ($SelfTest) {
         if (-not (Find-Item 'taskbar' 'TranslucentTaskbar') -or -not (Find-Item 'startmenu' 'TranslucentStartMenu')) { throw 'FAIL TEST 4c: Faltan temas reales de Windhawk (TranslucentTaskbar / TranslucentStartMenu).' }
         if (-not (Find-Item 'clock' 'hud-cpu-ram')) { throw 'FAIL TEST 4d: Falta reloj de barra con segundos y CPU/RAM.' }
 
-        $tmpHidden = Join-Path $CacheDir 'selftest-hidden-official.json'
+        $tmpHidden = Join-Path $SelfTestDir 'hidden-official.json'
         try {
             $h1 = @(Hide-ZKOfficialTheme -ThemeId 'tokyo-cyber' -Root $Root -HiddenPath $tmpHidden)
             if ('tokyo-cyber' -notin $h1) { throw 'FAIL TEST 4e: Hide-ZKOfficialTheme no registró el tema oculto.' }
@@ -4615,7 +5150,7 @@ if ($SelfTest) {
         $syncRes = Get-ZKCatalogSyncResult $syncJob
         if (-not $syncRes -or -not $syncRes.Summary) { throw 'FAIL TEST 6a: Start-ZKCatalogSyncJob no devolvió resumen.' }
 
-        $tmpArchRoot = Join-Path $CacheDir 'selftest-safearchive'
+        $tmpArchRoot = Join-Path $SelfTestDir 'safearchive'
         if (Test-Path $tmpArchRoot) { Remove-Item $tmpArchRoot -Recurse -Force }
         New-Item -ItemType Directory -Path (Join-Path $tmpArchRoot 'src') -Force | Out-Null
         New-Item -ItemType Directory -Path (Join-Path $tmpArchRoot 'out') -Force | Out-Null
@@ -4634,7 +5169,7 @@ if ($SelfTest) {
 
         # 6b. Orbs: rechazo panorámico (300x100), aceptación 1:3 (64x192) y conversión BMP magenta -> PNG transparente
         Add-Type -AssemblyName System.Drawing
-        $tmpOrbDir = Join-Path $CacheDir 'selftest-orbs'
+        $tmpOrbDir = Join-Path $SelfTestDir 'orbs'
         if (Test-Path $tmpOrbDir) { Remove-Item $tmpOrbDir -Recurse -Force }
         New-Item -ItemType Directory -Path $tmpOrbDir -Force | Out-Null
         $panoPath = Join-Path $tmpOrbDir 'pano.png'
@@ -4734,7 +5269,7 @@ if ($SelfTest) {
         $cApp = Resolve-ClockLineColor -Line $cbSt.lines[0] -LineIdx 0 -DesktopPalette @{ primary = '#FF00AA' } -DefaultTextColor '#FFFFFF'
         if ($cApp -notmatch '^#[0-9A-Fa-f]{6}$') { throw "FAIL TEST 8d2: Modo app no devolvió hex válido ('$cApp')." }
         # 8e. Normalización WAV 44.1kHz/16-bit 90% pico + Import-ZKVSThemesSoundPack (solo .wav, 0 .exe/.msstyles)
-        $tmpSnd = Join-Path $CacheDir 'selftest-sounds'
+        $tmpSnd = Join-Path $SelfTestDir 'sounds'
         if (Test-Path $tmpSnd) { Remove-Item $tmpSnd -Recurse -Force }
         New-Item -ItemType Directory -Path (Join-Path $tmpSnd 'src') -Force | Out-Null
         $sampleWav = Join-Path $env:WINDIR 'Media\ding.wav'
@@ -4756,7 +5291,7 @@ if ($SelfTest) {
         "[PASS] 5 mejoras verificadas: $fPrevCount fuentes v2, $($lcRaw.Count) lockclock, colores dinámicos reloj, WAV 90% + vsthemes/sounds. Familias: $($famReport -join ' | ')"
 
         # TEST 9: Integrador VSThemes completo (Indexado híbrido + Ensure-ZKVSThemeItemReady + csc.exe .ico->.dll + auto-.inf cursores + Orbs multicolor vs MegaPack + Traductor VSThemes->Windhawk)
-        $tmpVst = Join-Path $CacheDir 'selftest-vsthemes-full'
+        $tmpVst = Join-Path $SelfTestDir 'vsthemes-full'
         if (Test-Path $tmpVst) { Remove-Item $tmpVst -Recurse -Force }
         New-Item -ItemType Directory -Path (Join-Path $tmpVst 'ico_src'), (Join-Path $tmpVst 'cur_src'), (Join-Path $tmpVst 'orb_multi'), (Join-Path $tmpVst 'orb_mega') -Force | Out-Null
         Add-Type -AssemblyName System.IO.Compression.FileSystem, System.Drawing
@@ -4813,6 +5348,332 @@ if ($SelfTest) {
         }
         Remove-Item $tmpVst -Recurse -Force -ErrorAction SilentlyContinue
         "[PASS] Integrador VSThemes verificado: csc.exe DLL ($($hyIco.Meta.IconCount) iconos, $($hyIco.PurgedUnsafe) inseguros purgados), auto-.inf ($($parsedInf.Values.Count) punteros), Orbs MulticolorFamily vs MegaPack y traductor Windhawk nativo."
+
+        # TEST 10: Casos límite reales (auditoría): reversibilidad, sin conexión, rutas inexistentes, colores inválidos,
+        # Bajos recursos + hashtables en Compat, limpieza profunda segura, 0 binarios externos, UTF-8 BOM y 0 tarjetas muertas
+        $t10 = Join-Path $SelfTestDir 'edge'
+        if (Test-Path $t10) { Remove-Item $t10 -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $t10 | Out-Null
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+        # 10a. Restore.ps1 acepta -All/-Force (el reinicio de fábrica los usa) y nunca elige una carpeta de simulación vacía
+        $rAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $Root 'Restore.ps1'), [ref]$null, [ref]$null)
+        $rParams = @($rAst.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
+        if ('Force' -notin $rParams -or 'All' -notin $rParams -or 'BackupDir' -notin $rParams) { throw "FAIL TEST 10a1: Restore.ps1 no declara -BackupDir/-All/-Force (tiene: $($rParams -join ', '))." }
+        $bkEmpty = Join-Path $t10 'bk-dryrun'; $bkReal = Join-Path $t10 'bk-real'
+        New-Item -ItemType Directory -Force -Path $bkEmpty, $bkReal | Out-Null
+        Set-Content (Join-Path $bkEmpty 'install.log') 'log' -Encoding Ascii
+        Set-Content (Join-Path $bkReal 'HKCU__Control_Panel_Desktop.reg') 'Windows Registry Editor Version 5.00' -Encoding Ascii
+        if ((Test-ZKRestorableBackupDir $bkEmpty) -or -not (Test-ZKRestorableBackupDir $bkReal)) { throw 'FAIL TEST 10a2: Test-ZKRestorableBackupDir no distingue simulaciones de copias reales.' }
+        $insTxt = Get-Content (Join-Path $Root 'Install.ps1') -Raw -Encoding UTF8
+        if ($insTxt -notmatch 'cache\\dryrun' -or $insTxt -notmatch 'exit \$script:ZKExitCode') { throw 'FAIL TEST 10a3: Install.ps1 -DryRun vuelve a escribir en backups\ o no propaga el código de salida.' }
+
+        # 10b. Sin conexión: hidratación VSThemes, resolución de enlaces y firma de comprimidos nunca lanzan ni ejecutan nada
+        $offRes = Ensure-ZKVSThemeItemReady -Item ([pscustomobject]@{ name = 'Offline'; downloadUrl = 'https://vsthemes.org/en/cursors/1-x.html'; apply = @{ section = 'cursors' } }) -Root $Root -OfflineOnly
+        if ($offRes.Ready -or -not $offRes.Reason) { throw 'FAIL TEST 10b1: Ensure-ZKVSThemeItemReady sin conexión no devolvió Ready=$false con motivo.' }
+        # 10b2. Respeta robots.txt: los enlaces con parámetros (/engine/download.php?...) y /dnew/ se rechazan; un .zip directo permitido se acepta
+        $rbFix = "User-agent: *`nDisallow: /dnew/`nDisallow: /*/dnew/`nDisallow: /*/page/`nDisallow: /*?`nAllow: /uploads/*?"
+        $fakeHtml = '<a href="/engine/download.php?id=4242&amp;area=files">Download</a><a href="https://vsthemes.org/en/dnew/4242.html">d</a><a href="/uploads/files/neon-4242.zip">zip</a><a href="http://evil.example/x.zip">x</a>'
+        $dlu = Resolve-ZKVSThemesDownloadUrl -Url 'https://vsthemes.org/en/cursors/4242-neon.html' -Html $fakeHtml -RobotsText $rbFix
+        if ($dlu -ne 'https://vsthemes.org/uploads/files/neon-4242.zip') { throw "FAIL TEST 10b2: robots.txt no respetado al resolver la descarga ($dlu)." }
+        if (Resolve-ZKVSThemesDownloadUrl -Url 'https://vsthemes.org/en/cursors/4242-neon.html' -Html '<a href="/engine/download.php?id=1">D</a>' -RobotsText $rbFix) { throw 'FAIL TEST 10b2b: se aceptó una URL con parámetros prohibida por robots.txt.' }
+        if ((Resolve-ZKVSThemesDownloadUrl -Url 'http://vsthemes.org/a.zip') -or (Resolve-ZKVSThemesDownloadUrl -Url 'https://evil.example/a.zip')) { throw 'FAIL TEST 10b3: se aceptó una descarga fuera de https://vsthemes.org.' }
+        $htmlF = Join-Path $t10 'page.bin'; Set-Content $htmlF '<!DOCTYPE html><html>' -Encoding Ascii
+        $zipDir = Join-Path $t10 'zsrc'; New-Item -ItemType Directory -Force -Path $zipDir | Out-Null; Set-Content (Join-Path $zipDir 'a.png') 'x' -Encoding Ascii
+        $zipF = Join-Path $t10 'ok.zip'; [IO.Compression.ZipFile]::CreateFromDirectory($zipDir, $zipF)
+        if ((Test-ZKArchiveSignature -Path $htmlF) -or -not (Test-ZKArchiveSignature -Path $zipF)) { throw 'FAIL TEST 10b4: Test-ZKArchiveSignature no distingue HTML de .zip.' }
+        $wavDir = Join-Path $t10 'wsrc'; New-Item -ItemType Directory -Force -Path $wavDir | Out-Null
+        Set-Content (Join-Path $wavDir 'ding.wav') 'RIFF' -Encoding Ascii; Set-Content (Join-Path $wavDir 'evil.exe') 'MZ' -Encoding Ascii
+        $wavZip = Join-Path $t10 'w.zip'; [IO.Compression.ZipFile]::CreateFromDirectory($wavDir, $wavZip)
+        $wx = Expand-ZKSafeArchive -ArchivePath $wavZip -DestDir (Join-Path $t10 'wout')
+        if (@($wx.KeptFiles | Where-Object { $_ -like '*.wav' }).Count -ne 1 -or @($wx.KeptFiles | Where-Object { $_ -like '*.exe' }).Count) { throw 'FAIL TEST 10b5: Expand-ZKSafeArchive debe conservar .wav y descartar .exe.' }
+
+        # 10c. Rutas inexistentes: ninguna función de catálogo/limpieza/sonido lanza excepción
+        $ghost = Join-Path $t10 'no-existe'
+        if (@(Get-ZKVSThemesIndexItems -Root $ghost -SectionKey 'icons').Count) { throw 'FAIL TEST 10c1: índice VSThemes inventado en una ruta inexistente.' }
+        $ghRep = Get-ZKDeepCleanReport -Root $ghost
+        if ($null -eq $ghRep -or $ghRep.Backups.TotalCount -ne 0) { throw 'FAIL TEST 10c2: Get-ZKDeepCleanReport falló con una ruta inexistente.' }
+        . (Join-Path $Root 'modules\22-Sounds.ps1') -Config $null -Root $Root
+        $ghMap = Get-ZKSoundSchemeMap -Scheme 'no-existe' -RootDir $ghost
+        if ($ghMap.Count -ne 7) { throw 'FAIL TEST 10c3: Get-ZKSoundSchemeMap no devolvió los 7 eventos con una ruta inexistente.' }
+
+        # 10d. Colores inválidos o tokens sin resolver jamás lanzan en la barra de estado ni en las tarjetas
+        foreach ($bad in @($null, '', '   ', '{primary}', '#GGGGGG', '#12', 'rgb(1,2,3)', 'Transparent', '#80FF0000')) {
+            $br = ConvertTo-ZKSafeBrush $bad 0.5
+            if (-not ($br -is [Windows.Media.SolidColorBrush]) -or -not $br.IsFrozen) { throw "FAIL TEST 10d: ConvertTo-ZKSafeBrush no devolvió un pincel congelado para '$bad'." }
+        }
+
+        # 10e. Compat.psm1 con hashtables (asistente) + Bajos recursos: la regla de cristal mínimo ya no se salta
+        $cfgH = [ordered]@{ modules = [ordered]@{}; theme = [ordered]@{ transparency = $true }
+            windhawk = [ordered]@{ mods = @([ordered]@{ id = 'windows-11-notification-center-styler'; enabled = $true
+                settings = [ordered]@{ theme = ''; 'controlStyles[0].target' = 'Grid'; 'controlStyles[0].styles[0]' = 'Background:=<AcrylicBrush TintColor="#10202020" TintOpacity="0.1"/>' } }) } }
+        [void](Repair-ZKConfig -Config $cfgH -Build $Build)
+        $stH = [string]$cfgH.windhawk.mods[0].settings['controlStyles[0].styles[0]']
+        if ($stH -notmatch 'TintColor="#4D' -or $stH -notmatch 'TintOpacity="0.3"') { throw "FAIL TEST 10e1: la regla de transparencia mínima no se aplicó a config en hashtable ($stH)." }
+        [void](Repair-ZKConfig -Config $cfgH -Build $Build -LowResources)
+        if ([string]$cfgH.windhawk.mods[0].settings['controlStyles[0].styles[0]'] -notmatch '^Background=#FF') { throw 'FAIL TEST 10e2: Bajos recursos no convirtió el acrílico en color sólido.' }
+
+        # 10f. Limpieza profunda: conserva el esquema de imported-catalog.json y los packs activos (localDir)
+        $dcRoot = Join-Path $t10 'dcroot'
+        New-Item -ItemType Directory -Force -Path (Join-Path $dcRoot 'catalog\generated'), (Join-Path $dcRoot 'assets\imported\cursors\pack-a'), (Join-Path $dcRoot 'assets\imported\cursors\pack-b') | Out-Null
+        Set-Content (Join-Path $dcRoot 'assets\imported\cursors\pack-a\arrow.cur') 'x' -Encoding Ascii
+        Set-Content (Join-Path $dcRoot 'assets\imported\cursors\pack-b\arrow2.cur') 'x' -Encoding Ascii
+        Write-Json ([ordered]@{ cursors = [ordered]@{ localDir = 'assets/imported/cursors/pack-a' }; wizard = [ordered]@{ selections = [ordered]@{ wallpaper = 'keep-1' } } }) (Join-Path $dcRoot 'config.json')
+        Write-Json ([ordered]@{ version = 1; lastAutoRun = $null; themeCursor = 0; sections = [ordered]@{ wallpaper = @([ordered]@{ id = 'keep-1' }, [ordered]@{ id = 'drop-2' }) } }) (Join-Path $dcRoot 'catalog\generated\imported-catalog.json')
+        [void](Invoke-ZKDeepClean -Root $dcRoot -Target UnusedImports)
+        $impAfter = Get-Content (Join-Path $dcRoot 'catalog\generated\imported-catalog.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ([int]$impAfter.version -ne 1 -or @($impAfter.sections.wallpaper).Count -ne 1 -or @($impAfter.sections.wallpaper)[0].id -ne 'keep-1') { throw 'FAIL TEST 10f1: la limpieza rompió el esquema de imported-catalog.json o borró entradas en uso.' }
+        if (-not (Test-Path (Join-Path $dcRoot 'assets\imported\cursors\pack-a\arrow.cur')) -or (Test-Path (Join-Path $dcRoot 'assets\imported\cursors\pack-b\arrow2.cur'))) { throw 'FAIL TEST 10f2: la limpieza borró un pack activo o conservó uno huérfano.' }
+
+        # 10g. 0 binarios externos en assets\ y cache\ (solo las DLL de iconos compiladas localmente)
+        Remove-Item $t10 -Recurse -Force -ErrorAction SilentlyContinue
+        $unsafe = @(Find-ZKUnsafeBinaries -Paths @((Join-Path $Root 'assets'), $CacheDir))
+        if ($unsafe.Count) { throw "FAIL TEST 10g: binarios/scripts externos en assets\ o cache\: $(($unsafe | Select-Object -First 5 | ForEach-Object { $_.FullName }) -join '; ')" }
+
+        # 10h. Todos los .ps1/.psm1 con UTF-8 BOM y sin errores de sintaxis en PowerShell 5.1
+        $encBad = @()
+        foreach ($sf in @(Get-ChildItem $Root -Recurse -File -Include '*.ps1', '*.psm1' | Where-Object { $_.FullName -notmatch '\\(backups|cache)\\' })) {
+            $hb = New-Object byte[] 3; $fsb = [IO.File]::OpenRead($sf.FullName); [void]$fsb.Read($hb, 0, 3); $fsb.Dispose()
+            $pe = $null; [void][Management.Automation.Language.Parser]::ParseFile($sf.FullName, [ref]$null, [ref]$pe)
+            if (-not ($hb[0] -eq 0xEF -and $hb[1] -eq 0xBB -and $hb[2] -eq 0xBF) -or @($pe).Count) { $encBad += $sf.Name }
+        }
+        if ($encBad.Count) { throw "FAIL TEST 10h: sin BOM o con errores de sintaxis: $($encBad -join ', ')" }
+
+        # 10i. Cero tarjetas muertas: cada tipo de 'apply' de todas las secciones (catálogo + VSThemes) tiene ejecutor
+        $selAst = (Get-Command Set-SelectionCore).ScriptBlock.Ast
+        $swAst = $selAst.Find({ param($n) $n -is [Management.Automation.Language.SwitchStatementAst] }, $true)
+        $handled = @($swAst.Clauses | ForEach-Object { [string]$_.Item1.Value })
+        foreach ($need in 'vsthemes-pending', 'icon-dll', 'cursor-local', 'wallpaper-local', 'sounds', 'animated', 'orb') {
+            if ($need -notin $handled) { throw "FAIL TEST 10i1: Set-SelectionCore no ejecuta el tipo '$need' (tarjetas de VSThemes muertas)." }
+        }
+        $dead = @()
+        foreach ($s in @($Steps | Where-Object { $_.Catalog -and $_.Kind -notin 'themes', 'profiles' })) {
+            foreach ($c in @(Get-StepItems $s)) {
+                foreach ($v in @($(if ($c.Variants) { $c.Variants } else { $c }))) {
+                    $ty = if ($v.Raw -and $v.Raw.apply) { [string]$v.Raw.apply.type } else { '' }
+                    if ($v.Id -ne 'none' -and $ty -and $ty -notin $handled) { $dead += "$($s.Key)/$($v.Id) ($ty)" }
+                }
+            }
+        }
+        if ($dead.Count) { throw "FAIL TEST 10i2: $($dead.Count) tarjeta(s) sin ejecutor: $(($dead | Select-Object -First 5) -join '; ')" }
+        "[PASS] Casos límite: Restore -All/-Force sin carpetas vacías, sin conexión (VSThemes https-only + firma .zip/.rar/.7z + .wav), rutas inexistentes, 9 colores inválidos, Compat hashtable + Bajos recursos, limpieza segura de importados, 0 binarios externos, UTF-8 BOM y 0 tarjetas muertas ($($handled.Count) ejecutores)."
+
+        # TEST 11: Consolidación: aislamiento de datos reales, 0 comandos/botones muertos, VSThemes con robots.txt + semilla real,
+        # orbs 1:1 ±5 %, Asistente IA, 6 sugerencias de 8 arquetipos, tarjetas expulsadas y recompilación segura de la batería
+        # 11a. Ninguna prueba escribió en profiles\autosave-anterior.json ni en backups\ del usuario
+        $realAuto = Join-Path $Root 'profiles\autosave-anterior.json'
+        $autoNow = if (Test-Path $realAuto) { (Get-FileHash $realAuto -Algorithm SHA256).Hash } else { '' }
+        if ($autoNow -ne $SelfTestGuard.AutosaveHash) { throw 'FAIL TEST 11a1: -SelfTest modificó profiles\autosave-anterior.json.' }
+        $bkNow = (@(Get-ChildItem (Join-Path $Root 'backups') -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }) -join '|')
+        if ($bkNow -ne $SelfTestGuard.Backups) { throw 'FAIL TEST 11a2: -SelfTest creó o borró carpetas en backups\.' }
+        if ($AutosavePath -notlike "$SelfTestDir*") { throw 'FAIL TEST 11a3: el autoguardado del asistente no apunta a cache\selftest\ durante las pruebas.' }
+
+        # 11b. Cada comando que invoca Wizard.ps1 existe y cada botón de Ajustes tiene su rama (nada cae en 'default' por error)
+        $wAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $Root 'Wizard.ps1'), [ref]$null, [ref]$null)
+        $undef = @($wAst.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } |
+                   Where-Object { $_ } | Sort-Object -Unique | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
+        if ($undef.Count) { throw "FAIL TEST 11b1: comandos sin definir (botones muertos): $($undef -join ', ')" }
+        $wTxt = [IO.File]::ReadAllText((Join-Path $Root 'Wizard.ps1'))
+        $btnKeys = @([regex]::Matches($wTxt, "@\{ K = '([\w.]+)';[^}]*T = 'button'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+        $swStart = $wTxt.IndexOf('$btn.Add_Click({ param($c) switch ($c.Tag) {'); $swEnd = $wTxt.IndexOf('default { Select-LocalWallpaper }', $swStart)
+        $swTxt = $wTxt.Substring($swStart, $swEnd - $swStart)
+        $orphanBtns = @($btnKeys | Where-Object { $_ -ne 'pick' -and $swTxt -notmatch "'$([regex]::Escape($_))' \{" })
+        if ($orphanBtns.Count) { throw "FAIL TEST 11b2: botones sin acción propia: $($orphanBtns -join ', ')" }
+
+        # 11c. VSThemes: robots.txt (página 1 sí, paginación y /dnew/ no), listado sin enlaces de navegación ni instaladores, semilla real
+        $rbRules = Get-ZKVSThemesRobotsRules -CacheDir $SelfTestDir -OfflineOnly -RobotsText "User-agent: *`nDisallow: /*/page/`nDisallow: /*/dnew/`nDisallow: /*?"
+        if (-not (Test-ZKRobotsAllowed -Url 'https://vsthemes.org/en/cursors/' -Rules $rbRules) -or (Test-ZKRobotsAllowed -Url 'https://vsthemes.org/en/cursors/page/2/' -Rules $rbRules) -or (Test-ZKRobotsAllowed -Url 'https://vsthemes.org/en/dnew/1.html' -Rules $rbRules)) {
+            throw 'FAIL TEST 11c1: Test-ZKRobotsAllowed no aplica las reglas de robots.txt.'
+        }
+        $lstHtml = '<a href="https://vsthemes.org/en/login.html">x</a><a href="https://vsthemes.org/en/icon/7tsp/1-a.html" class="shorty-img" title="Icons «Alpha» for Windows"> <img src="https://play.vsthemes.org/a.webp"></a>' +
+                   '<a href="https://vsthemes.org/en/icon/ipack/2-b.html" class="shorty-img" title="Icons «Beta»"> <img src="https://play.vsthemes.org/b.webp"></a><a href="https://vsthemes.org/en/icon/startorb/3-c.html" class="shorty-img" title="Orb «C»"> <img src="https://play.vsthemes.org/c.webp"></a>'
+        $lst = @(ConvertFrom-ZKVSThemesListing -Html $lstHtml -Base 'https://vsthemes.org/en/icon/' -Section 'icons')
+        if ($lst.Count -ne 1 -or $lst[0].Title -ne 'Alpha' -or $lst[0].NumId -ne '1') { throw "FAIL TEST 11c2: el listado no filtró navegación/ipack/orbs ($($lst.Count) fichas)." }
+        $seedPath = Join-Path $Root 'catalog\static\vsthemes-seed.json'
+        if (-not (Test-Path $seedPath)) { throw 'FAIL TEST 11c3: falta catalog\static\vsthemes-seed.json.' }
+        $seedObj = Get-Content $seedPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $seedAll = @($seedObj.sections.PSObject.Properties | ForEach-Object { @($_.Value) })
+        $seedBad = @($seedAll | Where-Object { [string]$_.reference -notmatch '^https://vsthemes\.org/en/.+/\d+-[\w-]+\.html$' -or [string]$_.reference -match '/(winrar|ipack|page|dnew)/' })
+        if ($seedAll.Count -lt 30 -or $seedBad.Count) { throw "FAIL TEST 11c4: semilla VSThemes inválida ($($seedAll.Count) entradas, $($seedBad.Count) no son fichas reales)." }
+        foreach ($vk in 'startbtn', 'cursors', 'wallpaper') {
+            if (@(Get-StepItems $StepByKey[$vk] | Where-Object { $_.Badge -eq 'VSThemes' -or ($_.Variants | Where-Object { $_.Badge -eq 'VSThemes' }) }).Count -lt 1) { throw "FAIL TEST 11c5: «$vk» no muestra tarjetas de VSThemes de la semilla." }
+        }
+
+        # 11d. Orbs: 1:1 con tolerancia ±5 % (108x100 se rechaza) y sin esfera artificial
+        $orbT = Join-Path $SelfTestDir 'orb-ratio'; New-Item -ItemType Directory -Force -Path $orbT | Out-Null
+        $bmpR = New-Object System.Drawing.Bitmap(100, 108); $bmpR.Save((Join-Path $orbT 'r.png'), [System.Drawing.Imaging.ImageFormat]::Png); $bmpR.Dispose()
+        if (Test-ZKOrbImageValid -Path (Join-Path $orbT 'r.png')) { throw 'FAIL TEST 11d: se aceptó un orb 100x108 (fuera de 1:1 ±5 %).' }
+        Remove-Item $orbT -Recurse -Force -ErrorAction SilentlyContinue
+
+        # 11e. Asistente IA como sección propia: chips, color, fuentes y acciones; 6 sugerencias desde los 8 arquetipos maestros
+        $aiIdx = [array]::IndexOf(@($Steps | ForEach-Object { $_.Key }), 'assistant')
+        if ($aiIdx -lt 0) { throw 'FAIL TEST 11e1: falta la sección «Asistente IA» en el menú lateral.' }
+        Show-Step $aiIdx
+        if ($UI.AssistantPanel.Visibility -ne 'Visible' -or $UI.AssistantHost.Children.Count -lt 4) { throw 'FAIL TEST 11e2: el panel del Asistente IA no se construyó.' }
+        if ($wTxt -notmatch 'Start-ZKThemeBatchJob -Root \$Root -Count 6') { throw 'FAIL TEST 11e3: «Refrescar opciones» no genera 6 sugerencias.' }
+        $archN = @((Read-Json (Join-Path $Root 'catalog\static\extreme-archetypes.json')).archetypes).Count
+        if ($archN -ne 8) { throw "FAIL TEST 11e4: se esperaban 8 arquetipos maestros ($archN)." }
+        Show-Step 0
+
+        # 11f. Batería: el script de compilación detiene la instancia, avisa si falta elevación y la relanza
+        $bbTxt = Get-Content (Join-Path $Root 'tools\battery\Build-BatteryBar.ps1') -Raw -Encoding UTF8
+        if ($bbTxt -notmatch '\$wasRunning' -or $bbTxt -notmatch 'Administrador' -or $bbTxt -notmatch 'Start-Process @sp') { throw 'FAIL TEST 11f: Build-BatteryBar.ps1 no detiene/relanza ZK-BatteryBar con seguridad.' }
+
+        $rejTxt = if ($State.RejectedCards -and $State.RejectedCards.Count) { ($State.RejectedCards.Keys | ForEach-Object { "$_=$($State.RejectedCards[$_].Count)" }) -join ' ' } else { 'ninguna' }
+        "[PASS] Consolidación: autosave y backups reales intactos, 0 comandos/botones muertos ($($btnKeys.Count) botones), robots.txt + semilla real ($($seedAll.Count) fichas), orbs 1:1 ±5 %, Asistente IA, 6 sugerencias/8 arquetipos y batería segura. Tarjetas expulsadas por no aplicar: $rejTxt."
+
+        # TEST 12: Orbs StartIsBack (55x120/55x90), packs en «Mis orbs», 7tsp (.res -> DLL), sitemap de VSThemes,
+        # miniaturas persistentes, vista previa de fondos animados y Asistente IA con vista previa
+        $t12 = Join-Path $SelfTestDir 't12'; New-Item -ItemType Directory -Force -Path $t12 | Out-Null
+        # 12a. Tiras de 3 estados con estados anchos (StartIsBack) válidas; 100x108 sigue rechazado
+        foreach ($wh in @(@(55, 120), @(55, 90), @(54, 162), @(36, 162), @(48, 162))) {   # StartIsBack, Windows 7 y Windows 10
+            $sb = New-Object System.Drawing.Bitmap($wh[0], $wh[1]); $sbp = Join-Path $t12 "s$($wh[0])x$($wh[1]).png"; $sb.Save($sbp, [System.Drawing.Imaging.ImageFormat]::Png); $sb.Dispose()
+            if (-not (Test-ZKOrbImageValid -Path $sbp)) { throw "FAIL TEST 12a: se rechazó una tira de 3 estados $($wh[0])x$($wh[1])." }
+        }
+        # 12b. Pack importado en subcarpeta de la biblioteca: aparece en «Mis orbs» como familia y con sus 3 estados
+        $pkDir = Join-Path $OrbLibrary 'zz-selftest-pack'; New-Item -ItemType Directory -Force -Path $pkDir | Out-Null
+        foreach ($cn in 'Red', 'Blue') { foreach ($sfx in '', '-hover', '-pressed') { $ob = New-Object System.Drawing.Bitmap(64, 64); $ob.Save((Join-Path $pkDir "ROG_$cn$sfx.png"), [System.Drawing.Imaging.ImageFormat]::Png); $ob.Dispose() } }
+        [IO.File]::WriteAllText((Join-Path $pkDir '_pack.json'), '{"name":"Selftest Pack","mode":"MulticolorFamily"}')
+        try {
+            $libIt = @(Get-LibraryOrbItems | Where-Object { $_.id -like 'lib-zz-selftest-pack/*' })
+            if ($libIt.Count -ne 2 -or $libIt[0].family -ne 'Selftest Pack' -or -not $libIt[0].apply.files.pressed) { throw "FAIL TEST 12b: «Mis orbs» no muestra el pack de la subcarpeta como familia con estados ($($libIt.Count))." }
+        } finally { Remove-Item $pkDir -Recurse -Force -ErrorAction SilentlyContinue }
+        # 12c. 7tsp: un .res con un grupo de iconos se convierte en DLL limpia con el MISMO id y se puede leer
+        $icoB = New-Object System.Drawing.Bitmap(32, 32); $gI = [System.Drawing.Graphics]::FromImage($icoB); $gI.Clear([System.Drawing.Color]::Orange); $gI.Dispose()
+        $hI = $icoB.GetHicon(); $icoObj = [System.Drawing.Icon]::FromHandle($hI); $icoMs = New-Object IO.MemoryStream; $icoObj.Save($icoMs); $icoRaw = $icoMs.ToArray(); $icoMs.Dispose(); $icoObj.Dispose(); $icoB.Dispose()
+        $imgOff = [BitConverter]::ToUInt32($icoRaw, 18); $imgLen = [BitConverter]::ToUInt32($icoRaw, 14)
+        $iconData = New-Object byte[] $imgLen; [Array]::Copy($icoRaw, [int]$imgOff, $iconData, 0, [int]$imgLen)
+        $grp = New-Object byte[] 20; [Array]::Copy($icoRaw, 0, $grp, 0, 6); [Array]::Copy($icoRaw, 6, $grp, 6, 12); $grp[18] = 1; $grp[19] = 0
+        $resDir = Join-Path $t12 'Resources'; New-Item -ItemType Directory -Force -Path $resDir | Out-Null
+        Write-ZKResFile -Path (Join-Path $resDir 'imageres.dll.mun.res') -Entries @([pscustomobject]@{ Type = 3; Name = 1; Language = 1033; Data = $iconData }, [pscustomobject]@{ Type = 14; Name = 3; Language = 1033; Data = $grp })
+        $rb = @(Read-ZKResFile -Path (Join-Path $resDir 'imageres.dll.mun.res'))
+        if ($rb.Count -ne 2) { throw "FAIL TEST 12c1: Read-ZKResFile no relee el .res escrito ($($rb.Count) entradas)." }
+        $t7 = Build-ZKIconDllsFrom7tsp -ResDir $resDir -PackName 'zz selftest 7tsp' -Root $Root
+        try {
+            if ($t7.Redirects.Count -ne 1 -or $t7.Redirects[0].Original -notlike '*\System32\imageres.dll' -or -not (Test-IconResource -File $t7.Redirects[0].Redirect -Id 3)) { throw 'FAIL TEST 12c2: el pack 7tsp no generó una DLL con el icono 3 redirigida a imageres.dll.' }
+        } finally { Remove-Item (Join-Path $Root 'assets\imported\icons\zz-selftest-7tsp') -Recurse -Force -ErrorAction SilentlyContinue }
+        # 12d. Sitemap de VSThemes: clasifica por sección, usa /en/ y la imagen estable de /uploads/; ignora el resto
+        $smXml = '<url><loc>https://vsthemes.org/cursors/games/76335-minecraft-dungeons.html</loc><image:image><image:loc>https://vsthemes.org/uploads/posts/2026-11/a.webp</image:loc></image:image></url>' +
+                 '<url><loc>https://vsthemes.org/steam/artwork/1-x.html</loc></url><url><loc>https://vsthemes.org/icon/ipack/2-y.html</loc></url><url><loc>https://vsthemes.org/icon/startorb/3-z-orb.html</loc></url>'
+        $smE = @(ConvertFrom-ZKVSThemesSitemap -Xml $smXml)
+        if ($smE.Count -ne 2 -or $smE[0].Url -ne 'https://vsthemes.org/en/cursors/games/76335-minecraft-dungeons.html' -or $smE[0].Thumb -notlike 'https://vsthemes.org/uploads/*' -or $smE[1].Section -ne 'startbtn') { throw "FAIL TEST 12d: el sitemap no se interpretó bien ($($smE.Count) fichas)." }
+        # 12e. Miniaturas persistentes fuera de cache\ y vista previa real de los fondos animados con la paleta
+        if ($ThumbDir -notlike (Join-Path $Root 'assets\thumbs')) { throw 'FAIL TEST 12e1: las miniaturas siguen en cache\ (se borrarían al limpiar).' }
+        $palT = @{ base = '#101010'; surface = '#202020'; primary = '#FF0000'; secondary = '#00FF00'; highlight = '#0000FF'; text = '#FFFFFF' }
+        $apPath = Get-ZKAnimatedPreviewPath -Root $Root -Style 'aurora' -Palette $palT
+        try {
+            [void](Build-ZKAnimatedPreviews -Root $Root -Palette $palT -Styles @('aurora'))
+            if (-not (Test-Path $apPath)) { Start-Sleep -Seconds 2; [void](Build-ZKAnimatedPreviews -Root $Root -Palette $palT -Styles @('aurora')) }   # 1 reintento: el primer arranque de Edge puede tardar
+            if (-not (Test-Path $apPath) -or (Get-Item $apPath).Length -lt 2000) { throw 'FAIL TEST 12e2: no se generó la vista previa real del fondo animado «aurora».' }
+        } finally { Remove-Item -LiteralPath $apPath -Force -ErrorAction SilentlyContinue }
+        # 12f. Asistente IA: una tarjeta de resultado se convierte en vista previa en la sección correcta
+        $hitT = [pscustomobject]@{ StepKey = 'palette'; Id = 'tokyo-night'; Name = 'Tokyo Night'; External = $false; Source = 'Local'; Preview = $null; Description = '' }
+        $cardT = Get-AsstHitCard $hitT
+        if (-not $cardT) { throw 'FAIL TEST 12f1: el Asistente IA no encuentra la tarjeta real de un resultado local.' }
+        Set-AsstPreview $hitT
+        if (-not $State.AsstPreview -or $State.AsstPreview.StepKey -ne 'palette') { throw 'FAIL TEST 12f2: el resultado señalado no pasa a la vista previa grande.' }
+        $State.AsstPreview = $null
+        # 12g. Ajustes de Windhawk ya resueltos con la paleta ([ordered]) llegan con sus valores, no en $null
+        $odT = [ordered]@{ 'images.imageSource' = '%APPDATA%\ZK-Custom\orbs\x.png'; 'images.iconSize' = 34; theme = 'Matter' }
+        $htT = ConvertTo-Hashtable $odT
+        if ($htT['images.imageSource'] -ne '%APPDATA%\ZK-Custom\orbs\x.png' -or $htT['images.iconSize'] -ne 34 -or $htT['theme'] -ne 'Matter') { throw 'FAIL TEST 12g: ConvertTo-Hashtable pierde los valores de un diccionario (todos los mods llegarían vacíos a Windhawk).' }
+        # 12h. Auto-detector de descargas de VSThemes: detecta un .zip válido recién descargado e ignora .crdownload/texto
+        $dlT = Join-Path $t12 'downloads'; New-Item -ItemType Directory -Force -Path $dlT | Out-Null
+        $sinceT = Get-Date
+        [IO.File]::WriteAllText((Join-Path $dlT 'not-an-archive.zip'), ('x' * 1024))
+        $zipOk = Join-Path $dlT 'cyber-pack_abc123_VSTHEMES-ORG.zip'
+        $zipSrc = Join-Path $t12 'zipsrc'; New-Item -ItemType Directory -Force -Path $zipSrc | Out-Null
+        $rndB = New-Object byte[] 2048; (New-Object Random).NextBytes($rndB)
+        [IO.File]::WriteAllBytes((Join-Path $zipSrc 'sample.bin'), $rndB)
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory($zipSrc, $zipOk)
+        [IO.File]::WriteAllText(($zipOk + '.crdownload'), 'partial')
+        if (Find-ZKNewVSThemesDownload -DownloadsDir $dlT -Since $sinceT) { throw 'FAIL TEST 12h1: se detectó un archivo con .crdownload pendiente.' }
+        Remove-Item -LiteralPath ($zipOk + '.crdownload') -Force
+        $det = Find-ZKNewVSThemesDownload -DownloadsDir $dlT -Since $sinceT
+        if ($det -ne $zipOk) { throw "FAIL TEST 12h2: Find-ZKNewVSThemesDownload no detectó el paquete válido ($det)." }
+        # 12h. Protección de datos del usuario: la purga de orbs solo borra restos de DeviantArt; sincronizar VSThemes conserva
+        #      los paquetes importados; la limpieza profunda considera en uso lo que referencia cualquier tarjeta
+        $pr = Join-Path $SelfTestDir 'purge-root'; New-Item -ItemType Directory -Force -Path (Join-Path $pr 'assets\orbs\library') | Out-Null
+        foreach ($fn in 'Rainmeter-Desktop.png', 'mi-orb-opaco.png', 'da-123456.png') { $bq = New-Object System.Drawing.Bitmap(80, 80); $bq.Save((Join-Path $pr "assets\orbs\library\$fn"), [System.Drawing.Imaging.ImageFormat]::Png); $bq.Dispose() }
+        [void](Invoke-ZKPurgeDeviantArtOrbs -Root $pr)
+        if (-not (Test-Path (Join-Path $pr 'assets\orbs\library\Rainmeter-Desktop.png')) -or -not (Test-Path (Join-Path $pr 'assets\orbs\library\mi-orb-opaco.png')) -or (Test-Path (Join-Path $pr 'assets\orbs\library\da-123456.png'))) { throw 'FAIL TEST 12h1: la purga de orbs borró orbs del usuario o conservó restos de DeviantArt.' }
+        # Sincronización simulada sin red: robots.txt, listados y sitemaps en caché
+        $cr = Join-Path $SelfTestDir 'crawl-root'; $crc = Join-Path $cr 'cache\vsthemes'; New-Item -ItemType Directory -Force -Path $crc, (Join-Path $cr 'catalog\generated') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $crc 'robots.txt'), "User-agent: *`nDisallow: /*/page/")
+        $lst = '<a href="https://vsthemes.org/en/icons/9-real-pack.html" class="shorty-img" title="Icons «Real pack»"> <img src="https://example.invalid/x.webp"></a>' + ('<!-- relleno -->' * 80)
+        foreach ($cfn in 'startbtn__en_icon_startorb', 'icons__en_icons', 'icons__en_icon', 'cursors__en_cursors', 'wallpaper__en_wallpapers', 'sounds__en_sounds', 'themes_ref__en_themes_windows11') { [IO.File]::WriteAllText((Join-Path $crc "$cfn.html"), $lst) }
+        foreach ($smn in 'news_pages', 'news_pages2', 'news_pages3') { [IO.File]::WriteAllText((Join-Path $crc "sitemap_$smn.xml"), '<urlset></urlset>') }
+        [void](Add-ZKVSThemesIndexItem -Root $cr -Section 'icons' -Item ([ordered]@{ id = 'vst-local-icons-mi-pack'; name = 'Mi pack'; reference = ''; apply = [ordered]@{ type = 'icon-dll'; dll = 'x' } }))
+        $crRes = Invoke-ZKVSThemesCrawl -Root $cr -MinDelayMs 0 -MaxDelayMs 0
+        $crIdx = Get-Content (Join-Path $cr 'catalog\generated\vsthemes-index.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        if (-not @($crIdx.sections.icons | Where-Object { $_.id -eq 'vst-local-icons-mi-pack' }).Count) { throw 'FAIL TEST 12h2: «Actualizar catálogo» borró un paquete importado a mano.' }
+        if ([int]$crRes.fetched -ne 0) { throw 'FAIL TEST 12h3: la sincronización simulada salió a internet.' }
+        $dcr = Join-Path $SelfTestDir 'dc-root'; New-Item -ItemType Directory -Force -Path (Join-Path $dcr 'assets\imported\icons\mi-pack'), (Join-Path $dcr 'catalog\generated') | Out-Null
+        Set-Content (Join-Path $dcr 'assets\imported\icons\mi-pack\zk-icons-mi-pack.dll') 'x' -Encoding Ascii
+        Write-Json ([ordered]@{ wizard = [ordered]@{ selections = [ordered]@{} } }) (Join-Path $dcr 'config.json')
+        Write-Json ([ordered]@{ sections = [ordered]@{ icons = @([ordered]@{ id = 'p'; apply = [ordered]@{ type = 'icon-dll'; dll = 'D:\x\assets\imported\icons\mi-pack\zk-icons-mi-pack.dll' } }) } }) (Join-Path $dcr 'catalog\generated\vsthemes-index.json')
+        if ((Get-ZKDeepCleanReport -Root $dcr).UnusedImports.FileCount -ne 0) { throw 'FAIL TEST 12h4: la limpieza profunda borraría un paquete importado que tiene tarjeta.' }
+        Remove-Item $pr, $cr, $dcr -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item $t12 -Recurse -Force -ErrorAction SilentlyContinue
+        "[PASS] Orbs StartIsBack 55x120/55x90, packs como familia en «Mis orbs», 7tsp .res -> DLL (id 3 en imageres), sitemap VSThemes, auto-detector de descargas, miniaturas persistentes, vista previa real de fondos animados y Asistente IA con vista previa."
+
+        # TEST 13: Control de solicitudes a vsthemes.org (presupuesto diario adaptativo + pausa creciente + aviso en la app)
+        $nr = Join-Path $SelfTestDir 'net-root'; New-Item -ItemType Directory -Force -Path (Join-Path $nr 'profiles'), (Join-Path $nr 'cache\vsthemes') | Out-Null
+        try {
+            if (Get-ZKVSThemesWait -Root $nr) { throw 'FAIL TEST 13a: estado inicial en pausa sin motivo.' }
+            if (-not (Request-ZKVSThemesSlot -Root $nr) -or (Get-ZKVSThemesNetState -Root $nr).used -ne 1) { throw 'FAIL TEST 13b: no se contabilizó la solicitud.' }
+            # Presupuesto agotado: no se sale a la red y no se programa la sincronización
+            $stN = Get-ZKVSThemesNetState -Root $nr; $stN.used = $stN.budget; Save-ZKVSThemesNetState -State $stN -Root $nr
+            $wB = Get-ZKVSThemesWait -Root $nr
+            if (-not $wB -or $wB.Reason -ne 'budget' -or (Request-ZKVSThemesSlot -Root $nr) -or (Test-ZKVSThemesAutoSyncNeeded -Root $nr)) { throw 'FAIL TEST 13c: con el presupuesto agotado se siguió pidiendo o sincronizando.' }
+            # 429 -> pausa de 1 h con aviso «exceso de solicitudes»; el presupuesto baja a lo gastado (límite observado)
+            $stN.used = 90; $stN.budget = 150; Save-ZKVSThemesNetState -State $stN -Root $nr
+            $s1 = Register-ZKVSThemesNetEvent -Kind limited -Root $nr
+            $w1 = Get-ZKVSThemesWait -Root $nr
+            if (-not $w1 -or $w1.Message -notmatch 'exceso de solicitudes' -or [int]$s1.budget -ne 90 -or ([datetime]$s1.cooldownUntil - (Get-Date)).TotalMinutes -lt 55) { throw 'FAIL TEST 13d: un 429 no generó pausa de 1 h, aviso o ajuste del presupuesto.' }
+            # Segundo fallo seguido -> 6 h (pausa creciente)
+            $s2 = Register-ZKVSThemesNetEvent -Kind timeout -Root $nr
+            if (([datetime]$s2.cooldownUntil - (Get-Date)).TotalHours -lt 5.9 -or (Get-ZKVSThemesWait -Root $nr).Message -notmatch 'no responde') { throw 'FAIL TEST 13e: la pausa no creció a 6 h tras el segundo fallo.' }
+            # Sincronización correcta -> sin pausa y presupuesto +25 (máx. 300)
+            $s3 = Register-ZKVSThemesNetEvent -Kind ok -Root $nr
+            if ((Get-ZKVSThemesWait -Root $nr) -and (Get-ZKVSThemesWait -Root $nr).Reason -ne 'budget' -or [int]$s3.failLevel -ne 0 -or [int]$s3.budget -ne 115) { throw "FAIL TEST 13f: tras una sincronización correcta no se levantó la pausa o no subió el presupuesto ($($s3.budget))." }
+            # Caída del sitio sin apenas solicitudes nuestras: pausa, pero el presupuesto no se recorta
+            $stN = Get-ZKVSThemesNetState -Root $nr; $stN.used = 3; Save-ZKVSThemesNetState -State $stN -Root $nr
+            if ([int](Register-ZKVSThemesNetEvent -Kind timeout -Root $nr).budget -ne 115) { throw 'FAIL TEST 13g: una caída ajena recortó el presupuesto.' }
+            # El estado vive en profiles\ (sobrevive a limpiar la caché o al reinicio de fábrica)
+            if (-not (Test-Path (Join-Path $nr 'profiles\vsthemes-netstate.json'))) { throw 'FAIL TEST 13h: el estado de solicitudes no está en profiles\.' }
+        } finally {
+            [void](Get-ZKVSThemesNetStatePath -Root $Root)   # el módulo vuelve a usar el estado real
+            Remove-Item $nr -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        if (-not (Get-Command Update-WindhawkStatus -ErrorAction SilentlyContinue) -or -not $DailySyncTimer -or $DailySyncTimer.Interval.TotalMinutes -ne 30) { throw 'FAIL TEST 13i: falta la sincronización diaria con la app abierta.' }
+        "[PASS] Solicitudes a vsthemes.org: presupuesto diario adaptativo (150 -> +25 / límite observado), pausa creciente 1 h -> 6 h, aviso en la app, sin sincronizar en pausa y sincronización diaria cada 30 min con la app abierta."
+
+        # TEST 14: Explorador estable al aplicar temas (mods con el Explorador cerrado), ajustes no declarados omitidos,
+        # Lively 2.x sin Livelycu.exe, reloj de bloqueo migrado y temas generados con los recursos propios del usuario
+        $insT = Get-Content (Join-Path $Root 'Install.ps1') -Raw -Encoding UTF8
+        $whT  = Get-Content (Join-Path $Root 'modules\30-Windhawk.ps1') -Raw -Encoding UTF8
+        if ($insT -notmatch 'ZKPendingMods' -or $insT -notmatch 'Invoke-PendingWindhawkChanges' -or $whT -notmatch '\$global:ZKPendingMods = @\{') { throw 'FAIL TEST 14a: los mods de Windhawk se vuelven a escribir con el Explorador abierto (error 0xc0000005).' }
+        if (-not (Get-Command Invoke-PendingWindhawkChanges -ErrorAction SilentlyContinue)) { throw 'FAIL TEST 14b: falta Invoke-PendingWindhawkChanges en Windhawk.psm1.' }
+        $wmT = (Get-Command Write-WindhawkModSettings).ScriptBlock.ToString()
+        if ($wmT.IndexOf('no declarados') -lt 0 -or $wmT.IndexOf('no declarados') -gt $wmT.IndexOf('Las listas por defecto')) { throw 'FAIL TEST 14c: los ajustes no declarados no se filtran (o se filtran después de quitar las listas por defecto).' }
+        $lcT = @(Read-Json (Join-Path $Root 'catalog\static\lockclock.json'))
+        $lcBad = @($lcT | ForEach-Object { if ($_.apply.settings) { @($_.apply.settings.Keys) } } | Where-Object { $_ -notin 'clockStyle', 'timeFormat', 'showSeconds', 'glassOpacity', 'clockFontSize', 'verticalOffset', 'clockAlignment', 'hideDefaultWidgets', 'hideDefaultClock', 'showDateCapsule', 'showBatteryStatus' } | Select-Object -Unique)
+        if ($lcBad.Count) { throw "FAIL TEST 14d: lockclock.json usa ajustes que lock-screen-clock-styler 0.6 no declara: $($lcBad -join ', ')" }
+        $anAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $Root 'modules\62-Animated.ps1'), [ref]$null, [ref]$null)
+        $glFn = $anAst.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-LivelyCu' }, $true)[0]
+        if (-not $glFn -or $glFn.Extent.Text -notmatch "'Lively\.exe'") { throw 'FAIL TEST 14e: con Lively 2.x (sin Livelycu.exe) el fondo animado fallaría.' }
+        # Temas generados: acento de un orb casi negro con borde de color y recursos propios del usuario como candidatos
+        $acDir = Join-Path $SelfTestDir 'accent'; New-Item -ItemType Directory -Force -Path $acDir | Out-Null
+        $ab = New-Object System.Drawing.Bitmap(64, 64); $ag = [System.Drawing.Graphics]::FromImage($ab); $ag.Clear([System.Drawing.Color]::FromArgb(255, 10, 10, 10))
+        $ag.DrawEllipse((New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(255, 0, 200, 210)), 3), 8, 8, 48, 48); $ag.Dispose(); $ab.Save((Join-Path $acDir 'orb.png'), [System.Drawing.Imaging.ImageFormat]::Png); $ab.Dispose()
+        $acHex = Get-ZKImageAccentHex -ImagePath (Join-Path $acDir 'orb.png')
+        Remove-Item $acDir -Recurse -Force -ErrorAction SilentlyContinue
+        if (-not $acHex -or [Convert]::ToInt32($acHex.Substring(5, 2), 16) -lt 120) { throw "FAIL TEST 14f: el color de acento de un orb oscuro con borde cian no se detectó ($acHex)." }
+        $ownT = Get-ZKUserOwnedCandidates -Root $Root
+        if (-not $ownT.ContainsKey('startbtn') -or -not $ownT.ContainsKey('icons')) { throw 'FAIL TEST 14g: los temas generados no consultan «Mis orbs» ni los packs importados.' }
+        "[PASS] Explorador estable (mods con el Explorador cerrado), ajustes no declarados omitidos, reloj de bloqueo migrado a lock-screen-clock-styler 0.6, Lively 2.x y temas generados con tus recursos propios ($(@($ownT.startbtn).Count) orbs, $(@($ownT.icons).Count) packs de iconos)."
     } finally {
         Remove-Item $testDir -Recurse -Force -ErrorAction SilentlyContinue
     }

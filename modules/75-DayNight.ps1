@@ -1,4 +1,4 @@
-# 75-DayNight.ps1 - cambia paleta y modo claro/oscuro segun la hora (tarea programada de tu usuario).
+﻿# 75-DayNight.ps1 - cambia paleta y modo claro/oscuro segun la hora (tarea programada de tu usuario).
 # config.json -> daynight: { "enabled": true, "day": "catppuccin-latte", "night": "tokyo-night", "dayHour": 7, "nightHour": 19 }
 param($Config, $Root)
 

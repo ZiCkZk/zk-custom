@@ -197,7 +197,8 @@ if ($Config -and $Root) {
         if ($curVal -and $curVal -ne '.None') { $activeScheme = [string]$curVal }
     } catch { }
 
-    $map = Get-ZKSoundSchemeMap -Scheme $sc -RootDir $Root -Normalize
+    # En simulacion no se escribe nada en assets\ (la normalizacion a 44.1 kHz / 16-bit genera archivos)
+    $map = Get-ZKSoundSchemeMap -Scheme $sc -RootDir $Root -Normalize:(-not (Get-ZKContext).DryRun)
     if ($map.Count -eq 0) { Write-Step "Esquema de sonidos desconocido: $sc" -Level Warn; return }
     foreach ($kv in $map.GetEnumerator()) {
         $evBase = "$baseKey\Apps\.Default\$($kv.Key)"

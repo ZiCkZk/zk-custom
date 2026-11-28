@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     Genera una vista previa EXACTA de cada pack de iconos: descarga el pack, extrae sus iconos reales

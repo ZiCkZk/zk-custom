@@ -115,10 +115,10 @@ function Get-ZKCustomThemesDir {
 
 function Save-ZKSessionAutosave {
     <# Guarda respaldo automático de la sesión actual antes de cargar cualquier tema sobre ella. #>
-    param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][string]$Root)
-    $dir = Join-Path $Root 'profiles'
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    $path = Join-Path $dir 'autosave-anterior.json'
+    param([Parameter(Mandatory)]$Config, [Parameter(Mandatory)][string]$Root, [string]$Path)
+    # -Path permite aislar las pruebas (-SelfTest usa cache\selftest\) sin tocar profiles\autosave-anterior.json
+    $path = if ($Path) { $Path } else { Join-Path (Join-Path $Root 'profiles') 'autosave-anterior.json' }
+    New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null
     $payload = [ordered]@{
         name    = 'Respaldo automático anterior'
         created = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
@@ -277,7 +277,7 @@ function Save-ZKCustomTheme {
     $dir = Get-ZKCustomThemesDir -Root $Root -CustomThemesDir $CustomThemesDir
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
 
-    $stamp = Get-Date -Format 'yyyyMMdd-HHMMSS'
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'   # antes 'HHMMSS': ponía el MES en lugar de los minutos y una 'SS' literal
     $rawName = if ($Theme.name) { [string]$Theme.name } else { 'tema-custom' }
     $slug = (($rawName -replace '[^\w\- ]', '') -replace '\s+', '-').Trim('-').ToLowerInvariant()
     if (-not $slug) { $slug = 'custom' }
@@ -554,6 +554,74 @@ function Invoke-ZKOptionalLlmComposer {
     $null
 }
 
+function Get-ZKImageAccentHex {
+    <# Color de ACENTO de una imagen (orbs, iconos): el tono saturado más presente, ignorando transparencia, negros,
+       blancos y grises. $null si la imagen es neutra (por ejemplo, un orb negro y blanco). #>
+    param([Parameter(Mandatory)][string]$ImagePath)
+    if (-not (Test-Path -LiteralPath $ImagePath)) { return $null }
+    Add-Type -AssemblyName System.Drawing
+    $bmp = $null; $small = $null; $g = $null
+    try {
+        $bmp = New-Object System.Drawing.Bitmap($ImagePath)
+        $small = New-Object System.Drawing.Bitmap(96, 96)
+        $g = [System.Drawing.Graphics]::FromImage($small); $g.InterpolationMode = 'NearestNeighbor'; $g.DrawImage($bmp, 0, 0, 96, 96)
+        $bins = @{}
+        for ($y = 0; $y -lt 96; $y++) { for ($x = 0; $x -lt 96; $x++) {
+            $px = $small.GetPixel($x, $y)
+            if ($px.A -lt 120) { continue }
+            $sat = $px.GetSaturation(); $bri = $px.GetBrightness()
+            if ($sat -lt 0.35 -or $bri -lt 0.18 -or $bri -gt 0.92) { continue }
+            $h = [int]($px.GetHue() / 15)
+            if (-not $bins.ContainsKey($h)) { $bins[$h] = [pscustomobject]@{ N = 0; R = 0; G = 0; B = 0 } }
+            $bn = $bins[$h]; $bn.N++; $bn.R += $px.R; $bn.G += $px.G; $bn.B += $px.B
+        } }
+        if (-not $bins.Count) { return $null }
+        $top = $bins.Values | Sort-Object N -Descending | Select-Object -First 1
+        if ($top.N -lt 6) { return $null }   # bordes finos (orbs ROG): basta con unos pocos píxeles de color
+        '#{0:X2}{1:X2}{2:X2}' -f [int]($top.R / $top.N), [int]($top.G / $top.N), [int]($top.B / $top.N)
+    } catch { $null } finally { if ($g) { $g.Dispose() }; if ($small) { $small.Dispose() }; if ($bmp) { $bmp.Dispose() } }
+}
+
+function Get-ZKUserOwnedCandidates {
+    <# Recursos PROPIOS del usuario para los temas generados: orbs de «Mis orbs» (incluidos los packs importados) y
+       paquetes de VSThemes ya convertidos (iconos, cursores, fondos). Cada uno con su color dominante. #>
+    param([Parameter(Mandatory)][string]$Root)
+    $out = @{ startbtn = @(); icons = @(); cursors = @(); wallpaper = @() }
+    # Orbs e iconos: color de acento (el dominante de un orb casi negro sería negro); fondos: color dominante
+    $colorOf = {
+        param([string]$path, [switch]$Accent)
+        if (-not $path -or -not (Test-Path -LiteralPath $path)) { return $null }
+        if ($Accent) { return (Get-ZKImageAccentHex -ImagePath $path) }
+        try { (Get-ZKImageDominantColors -ImagePath $path -Count 1).AccentHex } catch { $null }
+    }
+    $lib = Join-Path $Root 'assets\orbs\library'
+    if (Test-Path -LiteralPath $lib) {
+        foreach ($f in @(Get-ChildItem -LiteralPath $lib -Recurse -File -Filter '*.png' -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -notmatch '-(hover|pressed)$' })) {
+            $rel = $f.FullName.Substring($lib.Length).TrimStart('\') -replace '\\', '/'
+            if (@($rel -split '/').Count -gt 2) { continue }
+            # El color de algunos orbs (ROG) solo aparece al pasar el ratón o al pulsar: si el estado normal es neutro, se mira en esos
+            $hx = & $colorOf $f.FullName -Accent
+            foreach ($st in 'hover', 'pressed') { if (-not $hx) { $hx = & $colorOf (Join-Path $f.DirectoryName "$($f.BaseName)-$st$($f.Extension)") -Accent } }
+            $out.startbtn += [pscustomobject]@{ Id = "lib-$rel"; Hex = $hx; Neutral = $true }
+        }
+    }
+    if (-not (Get-Command Get-ZKVSThemesIndexItems -ErrorAction SilentlyContinue)) {
+        try { Import-Module (Join-Path $Root 'modules\CatalogExpanderAgent.psm1') -Force -DisableNameChecking -ErrorAction Stop } catch { }
+    }
+    if (Get-Command Get-ZKVSThemesIndexItems -ErrorAction SilentlyContinue) {
+        foreach ($sk in 'icons', 'cursors', 'wallpaper') {
+            foreach ($it in @(Get-ZKVSThemesIndexItems -Root $Root -SectionKey $sk)) {
+                if (-not $it.apply -or [string]$it.apply.type -eq 'vsthemes-pending') { continue }
+                $pv = [string]$it.preview
+                $abs = if ($pv -match '^https?://' -or -not $pv) { $null } elseif ([IO.Path]::IsPathRooted($pv)) { $pv } else { [IO.Path]::GetFullPath((Join-Path (Join-Path $Root 'catalog') $pv)) }
+                if (-not $abs -and $it.apply.file) { $abs = Join-Path $Root ([string]$it.apply.file) }
+                $out[$sk] += [pscustomobject]@{ Id = [string]$it.id; Hex = $(if ($sk -eq 'wallpaper') { & $colorOf $abs } else { & $colorOf $abs -Accent }); Neutral = ($sk -ne 'cursors') }
+            }
+        }
+    }
+    $out
+}
+
 function Invoke-ZKComposeThemeCore {
     <# Motor interno compartido por Modo 1 y Modo 2: rellena de forma armónica las 27 secciones respetando las bloqueadas. #>
     param(
@@ -759,7 +827,34 @@ function Invoke-ZKComposeThemeCore {
     & $setIfMissing 'daynight' 'none'
     & $setIfMissing 'animated' 'none'
 
+    # Recursos propios del usuario (orbs de «Mis orbs», packs de VSThemes importados): se eligen si su color encaja
+    # con la paleta del tema (distancia RGB <= 170 al color principal o secundario); si nada encaja, manda el catálogo
+    $owned = $null; try { $owned = Get-ZKUserOwnedCandidates -Root $Root } catch { $owned = $null }
+    $ownedUsed = New-Object System.Collections.Generic.List[string]
+    $pickOwned = {
+        param([string]$k)
+        if (-not $owned -or -not $owned[$k] -or -not @($owned[$k]).Count) { return $null }
+        $refs = @([string]$pal.primary, [string]$pal.secondary) | Where-Object { $_ -match '^#[0-9A-Fa-f]{6}$' }
+        $best = $null; $bd = [double]::MaxValue
+        foreach ($c in @($owned[$k])) {
+            # Sin color conocido: los cursores sin miniatura se aceptan (150); orbs/iconos neutros no se eligen por color
+            $d = if ($c.Neutral) { 999.0 } else { 150.0 }
+            if ($c.Hex -and $c.Hex -match '^#[0-9A-Fa-f]{6}$') {
+                $d = [double]::MaxValue
+                $a = ConvertFrom-ZKHexToRgb $c.Hex
+                foreach ($r in $refs) { $b = ConvertFrom-ZKHexToRgb $r; $dd = [Math]::Sqrt([Math]::Pow($a.R - $b.R, 2) + [Math]::Pow($a.G - $b.G, 2) + [Math]::Pow($a.B - $b.B, 2)); if ($dd -lt $d) { $d = $dd } }
+            }
+            if ($d -lt $bd) { $bd = $d; $best = $c }
+        }
+        if ($best -and $bd -le 170) { $ownedUsed.Add("$k=$($best.Id)"); return [string]$best.Id }
+        $null
+    }
+
     # Fondo de pantalla: prioriza hallazgo real de Wallhaven (si UseWebAgents) o mejor fondo cromático del índice local
+    if (-not $sel.Contains('wallpaper') -or -not $sel['wallpaper']) {
+        $ownW = & $pickOwned 'wallpaper'
+        if ($ownW) { & $setIfMissing 'wallpaper' $ownW }
+    }
     if (-not $sel.Contains('wallpaper') -or -not $sel['wallpaper']) {
         if ($discoveredWall) {
             & $setIfMissing 'wallpaper' ([string]$discoveredWall.id)
@@ -816,12 +911,14 @@ function Invoke-ZKComposeThemeCore {
                  elseif ($Moods -contains 'nature') { @('Everforest Blank', 'Fluent Keys Night', 'Arc Neutral Grey') }
                  elseif ($Moods -contains 'neon' -or $Moods -contains 'cyberpunk') { @('Catppuccin Mauve', 'Fluent Keys Night', 'Lumicons Symbols', 'Eyecandy') }
                  else { @('Fluent Keys Night', 'Catppuccin Mauve', 'Arc Neutral Grey') }
+    $ownI = & $pickOwned 'icons'; if ($ownI) { & $setIfMissing 'icons' $ownI }
     & $setIfMissing 'icons' (& $pickAgentLocalId 'icons' $iconCat $iconPrefs)
 
     $curPrefs = if ($isLight) { @('google-dot-white', 'nordzy-white', 'macos', 'bibata-modern-classic') }
                 elseif ($Moods -contains 'gaming' -or $Moods -contains 'warm') { @('google-dot-red', 'fuchsia-amber', 'bibata-modern-amber', 'fuchsia-red') }
                 elseif ($Moods -contains 'neon' -or $Moods -contains 'cyberpunk' -or $Moods -contains 'anime') { @('fuchsia-amber', 'fuchsia-pop', 'nordzy-dark', 'bibata-modern-ice') }
                 else { @('nordzy-dark', 'bibata-modern-ice', 'capitaine-nord', 'macos-white') }
+    $ownC = & $pickOwned 'cursors'; if ($ownC) { & $setIfMissing 'cursors' $ownC }
     & $setIfMissing 'cursors' (& $pickAgentLocalId 'cursors' $curCat $curPrefs)
 
     & $setIfMissing 'trail'     $(if ($LowResources -or $Moods -contains 'minimal' -or $isLight) { 'none' } elseif ($Moods -contains 'gaming') { 'valorant-red' } elseif ($Moods -contains 'anime') { 'sakura-pink' } elseif ($Moods -contains 'cyberpunk' -or $Moods -contains 'neon') { 'cyber' } else { 'neon-blue' })
@@ -840,6 +937,7 @@ function Invoke-ZKComposeThemeCore {
               elseif ($hslPri.H -lt 165) { 'orb-gamepad' }
               elseif ($hslPri.H -lt 250) { 'blue' }
               else { 'orb-star' }
+    $ownO = & $pickOwned 'startbtn'; if ($ownO) { & $setIfMissing 'startbtn' $ownO }
     & $setIfMissing 'startbtn' $sbAuto
 
     $fontPrefs = if ($Moods -contains 'gaming') { @('sharetech-mono-nf', 'zed-mono-nf', 'jetbrains-mono-nf') }
@@ -899,7 +997,8 @@ function Invoke-ZKComposeThemeCore {
     $themeName = if ($CustomName) { $CustomName.Trim() }
                  elseif ($llm -and $llm.name) { [string]$llm.name }
                  elseif ($Prompt) {
-                     $cleanP = ($Prompt.Trim() -replace '\s+', ' ')
+                     $cleanP = (($Prompt -replace '#[0-9A-Fa-f]{6}\b', '').Trim() -replace '\s+', ' ')
+                     if (-not $cleanP) { $cleanP = 'Tema IA' }
                      if ($cleanP.Length -gt 34) { $cleanP = $cleanP.Substring(0, 34).Trim() }
                      $cleanP.Substring(0, 1).ToUpper() + $cleanP.Substring(1)
                  }
@@ -922,6 +1021,7 @@ function Invoke-ZKComposeThemeCore {
         remoteMatches = $(if ($agentSearch) { [int]$agentSearch.Stats.RemoteCount } else { 0 })
         elapsedMs     = $(if ($agentSearch) { [int]$agentSearch.Stats.ElapsedMs } else { 0 })
         usedLlm       = [bool]$llm
+        ownedUsed     = @($ownedUsed)
     }
 
     $themeObj = [ordered]@{
@@ -1271,4 +1371,4 @@ function ConvertFrom-ZKVSThemeToWindhawk {
     $th
 }
 
-Export-ModuleMember -Function Get-ZKContrastRatio, Get-ZKAccessibleTextColor, Get-ZKImageDominantColors, Save-ZKSessionAutosave, Get-ZKCustomThemes, Save-ZKCustomTheme, Rename-ZKCustomTheme, Copy-ZKCustomTheme, Remove-ZKCustomTheme, Get-ZKHiddenOfficialThemes, Hide-ZKOfficialTheme, Restore-ZKOfficialThemes, Get-ZKSuggestedThemeBatch, Invoke-ZKComposeThemeCore, New-ZKThemeFromSelections, New-ZKThemeFromPrompt, Invoke-ZKThemeCompatValidation, Start-ZKThemeComposerJob, Start-ZKThemeBatchJob, Test-ZKThemeComposerCompleted, Get-ZKThemeComposerResult, ConvertFrom-ZKVSThemeToWindhawk
+Export-ModuleMember -Function Get-ZKUserOwnedCandidates, Get-ZKImageAccentHex, Get-ZKContrastRatio, Get-ZKAccessibleTextColor, Get-ZKImageDominantColors, Save-ZKSessionAutosave, Get-ZKCustomThemes, Save-ZKCustomTheme, Rename-ZKCustomTheme, Copy-ZKCustomTheme, Remove-ZKCustomTheme, Get-ZKHiddenOfficialThemes, Hide-ZKOfficialTheme, Restore-ZKOfficialThemes, Get-ZKSuggestedThemeBatch, Invoke-ZKComposeThemeCore, New-ZKThemeFromSelections, New-ZKThemeFromPrompt, Invoke-ZKThemeCompatValidation, Start-ZKThemeComposerJob, Start-ZKThemeBatchJob, Test-ZKThemeComposerCompleted, Get-ZKThemeComposerResult, ConvertFrom-ZKVSThemeToWindhawk

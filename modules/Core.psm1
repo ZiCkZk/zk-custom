@@ -2,6 +2,21 @@
 
 $script:Ctx = @{ Root = $null; BackupDir = $null; CacheDir = $null; DryRun = $false }
 $script:BackedUp = New-Object System.Collections.Generic.HashSet[string]
+# Extensiones que jamas se conservan de un paquete descargado (lista comun para todos los extractores)
+$script:ZKForbiddenExt = @('.exe', '.dll', '.msstyles', '.msi', '.bat', '.cmd', '.vbs', '.js', '.ps1', '.scr', '.com', '.hta', '.lnk', '.jar', '.reg')
+
+function Find-ZKUnsafeBinaries {
+    <# Lista los archivos con extension prohibida dentro de las carpetas dadas (assets\, cache\...). Las DLL de iconos
+       compiladas localmente por IconTools.ps1 (assets\imported\icons\<pack>\zk-icons-*.dll) son la unica excepcion. #>
+    param([Parameter(Mandatory)][string[]]$Paths)
+    foreach ($p in $Paths) {
+        if (-not (Test-Path -LiteralPath $p)) { continue }
+        Get-ChildItem -LiteralPath $p -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object {
+            $_.Extension.ToLowerInvariant() -in $script:ZKForbiddenExt -and
+            -not ($_.Name -like 'zk-icons-*.dll' -and $_.FullName -match '\\assets\\imported\\icons\\')
+        }
+    }
+}
 
 function Initialize-ZKCustom {
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$BackupDir, [switch]$DryRun)
@@ -33,6 +48,9 @@ function ConvertTo-Hashtable {
     param($InputObject)
     $h = [ordered]@{}
     if ($null -eq $InputObject) { return $h }
+    # Diccionarios (hashtable / [ordered]): se copian sus entradas. Por PSObject.Properties PowerShell 5.1 expone las
+    # claves pero con valor $null, y así llegaban vacíos a Windhawk todos los ajustes ya resueltos con la paleta.
+    if ($InputObject -is [Collections.IDictionary]) { foreach ($k in @($InputObject.Keys)) { $h[[string]$k] = $InputObject[$k] }; return $h }
     foreach ($p in $InputObject.PSObject.Properties) { $h[$p.Name] = $p.Value }
     $h
 }
@@ -223,6 +241,10 @@ function Expand-ToCache {
     if ($script:Ctx.DryRun) { return $dest }
     if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
     Expand-Archive -Path $ZipPath -DestinationPath $dest -Force
+    # Nunca se conservan ejecutables ni scripts de terceros (p. ej. uninstall.bat de los packs de cursores)
+    Get-ChildItem -LiteralPath $dest -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Extension.ToLowerInvariant() -in $script:ZKForbiddenExt } |
+        Remove-Item -Force -ErrorAction SilentlyContinue
     $dest
 }
 
@@ -439,6 +461,16 @@ function Test-ZKCatalogItemValid {
 
     $mod = [string](& $getP $apply 'mod')
     $settings = & $getP $apply 'settings'
+
+    # Tarjetas de VSThemes pendientes de descarga: solo fichas reales https://vsthemes.org/... y en su seccion
+    if ($atype -eq 'vsthemes-pending') {
+        $vu = [string](& $getP $apply 'url')
+        $vs = [string](& $getP $apply 'section')
+        if ($vu -notmatch '^https://vsthemes\.org/.+/\d+-[\w-]+\.html$') { return (& $fail 'Ficha de VSThemes sin URL real') }
+        if ($vs -and $vs -ne $SectionKey) { return (& $fail "Cruce de seccion: ficha de '$vs' en $SectionKey") }
+        if ($SectionKey -notin 'startbtn', 'icons', 'cursors', 'wallpaper', 'sounds', 'animated') { return (& $fail "VSThemes no aplica en $SectionKey") }
+        return (& $ok)
+    }
     $sKeys = @()
     if ($settings) {
         $sKeys = if ($settings -is [Collections.IDictionary]) { @($settings.Keys) } else { @($settings.PSObject.Properties | ForEach-Object { $_.Name }) }
@@ -496,7 +528,11 @@ function Test-ZKCatalogItemValid {
             return (& $ok)
         }
         'wallpaper' {
-            if ($atype -eq 'wallpaper-local') { return (& $ok) }
+            if ($atype -eq 'wallpaper-local') {
+                $wf = [string](& $getP $apply 'file')
+                if ($wf -and $Root -and -not [IO.Path]::IsPathRooted($wf) -and -not (Test-Path -LiteralPath (Join-Path $Root $wf))) { return (& $fail "No existe $wf") }
+                return (& $ok)
+            }
             if ($atype -ne 'wallpaper') { return (& $fail "Tipo '$atype' invalido para wallpaper") }
             $u = [string](& $getP $apply 'url')
             if ($u -notmatch '^https?://') { return (& $fail 'Wallpaper sin URL valida') }
@@ -508,11 +544,7 @@ function Test-ZKCatalogItemValid {
                 return (& $ok)
             }
             if ($atype -eq 'orb') { return (& $ok) }
-            if ($atype -eq 'orb-da') {
-                $u = [string](& $getP $apply 'url')
-                if ($u -notmatch '^https?://') { return (& $fail 'Orb DeviantArt sin URL valida') }
-                return (& $ok)
-            }
+            # 'orb-da' (DeviantArt) esta desconectado para siempre: se rechaza
             return (& $fail "Tipo '$atype' invalido para startbtn")
         }
         'clock' {
@@ -561,10 +593,21 @@ function Test-ZKCatalogItemValid {
         'icons' {
             if ($atype -eq 'windhawk-remove' -and $mod -eq 'icon-resource-redirect') { return (& $ok) }
             if ($atype -eq 'windhawk' -and $mod -eq 'icon-resource-redirect' -and (& $getP $settings 'iconTheme')) { return (& $ok) }
+            if ($atype -eq 'icon-dll') {
+                $dll = [string](& $getP $apply 'dll')
+                if ($dll -and $dll -like '*zk-icons-*.dll' -and (Test-Path -LiteralPath $dll)) { return (& $ok) }
+                return (& $fail 'DLL de iconos compilada no encontrada')
+            }
             return (& $fail "Icono invalido (mod='$mod')")
         }
         'cursors' {
             if ($atype -eq 'cursor-none') { return (& $ok) }
+            if ($atype -eq 'cursor-local') {
+                $ld = [string](& $getP $apply 'localDir')
+                if (-not $ld) { return (& $fail 'cursor-local sin localDir') }
+                if ($Root -and -not [IO.Path]::IsPathRooted($ld) -and -not (Test-Path -LiteralPath (Join-Path $Root $ld))) { return (& $fail "No existe $ld") }
+                return (& $ok)
+            }
             if ($atype -eq 'cursor-pack') {
                 $srcC = [string](& $getP $apply 'source')
                 if ($srcC -eq 'url' -and ([string](& $getP $apply 'url') -match '^https?://')) { return (& $ok) }

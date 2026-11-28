@@ -1,4 +1,4 @@
-# 55-Folders.ps1 - carpetas de colores: cada carpeta elegida lleva un icono de carpeta de su color.
+﻿# 55-Folders.ps1 - carpetas de colores: cada carpeta elegida lleva un icono de carpeta de su color.
 # Se hace con el desktop.ini de la carpeta (IconResource), que es lo que usa Windows; no toca el sistema.
 # config.json -> folders: { "C:\\Users\\yo\\Documents": "#7AA2F7", "D:\\Juegos": "none" }
 param($Config, $Root)

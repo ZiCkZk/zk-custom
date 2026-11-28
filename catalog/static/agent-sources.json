@@ -4,11 +4,6 @@
     "apis": [
       { "name": "nekos.best (SFW)", "url": "https://nekos.best/api/v2/neko", "enabled": true, "type": "json" },
       { "name": "waifu.pics (SFW)", "url": "https://api.waifu.pics/sfw/waifu", "enabled": true, "type": "json" }
-    ],
-    "deviantartRss": [
-      { "name": "DeviantArt Anime PNG Renders", "url": "https://backend.deviantart.com/rss.xml?q=anime+render+png+transparent", "enabled": true },
-      { "name": "DeviantArt Gaming Start Orbs", "url": "https://backend.deviantart.com/rss.xml?q=gaming+start+orb+png", "enabled": true },
-      { "name": "DeviantArt Cyberpunk Renders", "url": "https://backend.deviantart.com/rss.xml?q=cyberpunk+character+png", "enabled": true }
     ]
   },
   "wallhaven": {

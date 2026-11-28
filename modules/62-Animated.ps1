@@ -1,4 +1,4 @@
-# 62-Animated.ps1 - fondos animados y salvapantallas con Lively Wallpaper (libre, GPL-3.0), en segundo plano.
+﻿# 62-Animated.ps1 - fondos animados y salvapantallas con Lively Wallpaper (libre, GPL-3.0), en segundo plano.
 # Los fondos "aurora", "constelacion"... son paginas HTML propias que toman los colores de tu paleta.
 # config.json -> animated: { "style": "aurora" | "none" | "video", "file": "assets/animated/mi-video.mp4",
 #                            "hideLively": true, "screensaver": true, "saverMinutes": 10 }
@@ -10,8 +10,14 @@ $ctx = Get-ZKContext
 $desk = 'HKCU:\Control Panel\Desktop'
 
 function Get-LivelyCu {
-    @("$env:LOCALAPPDATA\Programs\Lively Wallpaper\Livelycu.exe", "$env:ProgramFiles\Lively Wallpaper\Livelycu.exe", "${env:ProgramFiles(x86)}\Lively Wallpaper\Livelycu.exe") |
-        Where-Object { Test-Path $_ } | Select-Object -First 1
+    # Lively 1.x trae Livelycu.exe (utilidad de línea de comandos). En Lively 2.x ya no existe: el propio Lively.exe
+    # acepta los mismos comandos (setwp, closewp...). Se busca primero Livelycu.exe y, si no, Lively.exe.
+    $dirs = @("$env:LOCALAPPDATA\Programs\Lively Wallpaper", "$env:ProgramFiles\Lively Wallpaper", "${env:ProgramFiles(x86)}\Lively Wallpaper")
+    foreach ($n in 'Livelycu.exe', 'Lively.exe') {
+        $hit = $dirs | ForEach-Object { Join-Path $_ $n } | Where-Object { Test-Path $_ } | Select-Object -First 1
+        if ($hit) { return $hit }
+    }
+    $null
 }
 
 function Set-LivelyScreensaver([bool]$On) {
@@ -53,7 +59,7 @@ if (-not $cu) {
     $cu = Get-LivelyCu
 }
 if ($ctx.DryRun) { Write-Step "Fondo animado '$($a.style)' con Lively (en segundo plano)" -Level Skip; Set-LivelyScreensaver ([bool]$a.screensaver); return }
-if (-not $cu) { throw 'Lively Wallpaper no se ha podido instalar (no aparece Livelycu.exe).' }
+if (-not $cu) { throw 'Lively Wallpaper no se ha podido instalar (no aparece Lively.exe ni Livelycu.exe).' }
 
 # Lively se abre sin permisos de administrador (a traves del Explorador) y arranca con Windows
 $exe = Join-Path (Split-Path $cu) 'Lively.exe'

@@ -136,7 +136,7 @@ if ($store.sections.Contains('startbtn')) {
         @('Tech',   'apple macos start orb')
     )
     $addedOrbs = 0
-    foreach ($tq in $thematicQueries) {
+    foreach ($tq in @()) {  # DeviantArt desconectado de forma permanente para orbs (solo Vector HD, VSThemes startorb y assets\orbs\packs\)
         $catTag, $qStr = $tq
         try {
             $pg = (Invoke-WebRequest ('https://www.deviantart.com/search?q=' + [uri]::EscapeDataString($qStr)) -UseBasicParsing -Headers $daH -TimeoutSec 10).Content

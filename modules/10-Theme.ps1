@@ -1,4 +1,4 @@
-# 10-Theme.ps1 - modo oscuro, transparencias y color de acento neon
+﻿# 10-Theme.ps1 - modo oscuro, transparencias y color de acento neon
 param($Config, $Root)
 
 $p     = $Config.palette

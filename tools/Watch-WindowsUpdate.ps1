@@ -50,7 +50,12 @@ if ($Register) {
         $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`""
         $trg = New-ScheduledTaskTrigger -AtLogOn
         $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
-        Register-ScheduledTask -TaskName $TaskName -Action $act -Trigger $trg -Settings $set -Force | Out-Null
+        # Con privilegios elevados: Install.ps1 necesita administrador y, sin esto, pediria UAC en cada inicio de sesion
+        # (o fallaria en silencio porque la tarea es oculta). Solo para el usuario actual y en su sesion interactiva.
+        $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+        $prn = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
+        $trg.UserId = $user
+        Register-ScheduledTask -TaskName $TaskName -Action $act -Trigger $trg -Settings $set -Principal $prn -Force | Out-Null
     } catch { }
     Write-Output "[OK] UpdateGuard registrado (Build $($cur.build).$($cur.ubr))."
     return
@@ -100,7 +105,9 @@ try {
     }
     $cfgFile = Join-Path $Root 'config.json'
     if (Test-Path $cfgFile) {
-        & (Join-Path $Root 'Install.ps1') -ConfigPath $cfgFile -SkipRestorePoint | Out-Null
+        # En un proceso aparte: Install.ps1 termina con 'exit <codigo>' y asi se lee su resultado real
+        $ip = Start-Process powershell.exe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $Root 'Install.ps1')`"", '-ConfigPath', "`"$cfgFile`"", '-SkipRestorePoint') -WindowStyle Hidden -Wait -PassThru
+        if ($ip.ExitCode -ne 0) { throw "Install.ps1 devolvio $($ip.ExitCode)" }
         Add-Content -Path $LogPath -Value "[$stamp] config.json reaplicado correctamente." -Encoding UTF8
     }
 } catch {

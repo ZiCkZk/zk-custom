@@ -1,0 +1,1388 @@
+{
+    "version":  1,
+    "source":  "https://vsthemes.org (página 1 de cada categoría; rutas permitidas por robots.txt)",
+    "verifiedAt":  "2026-11-27",
+    "note":  "Fichas reales comprobadas al crearse. Las miniaturas son URL firmadas por el sitio y pueden caducar: «Actualizar catálogo» las renueva y cache\\thumbs guarda la copia ya vista.",
+    "sections":  {
+                     "startbtn":  [
+                                      {
+                                          "id":  "vst-startbtn-37908",
+                                          "name":  "Windows 11, insider version",
+                                          "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                          "category":  "VSThemes",
+                                          "source":  "VSThemes",
+                                          "page":  1,
+                                          "reference":  "https://vsthemes.org/en/icon/startorb/37908-windows-11-insider.html",
+                                          "downloadUrl":  "https://vsthemes.org/en/icon/startorb/37908-windows-11-insider.html",
+                                          "preview":  "https://play.vsthemes.org/nova/640480/535/0665352736ec941ba5b8fc0341266651.webp?md5=HxsJoNJZCq162K9Cz12WMQ\u0026expires=1795861407",
+                                          "vsthemesHydrated":  false,
+                                          "apply":  {
+                                                        "type":  "vsthemes-pending",
+                                                        "section":  "startbtn",
+                                                        "url":  "https://vsthemes.org/en/icon/startorb/37908-windows-11-insider.html",
+                                                        "title":  "Windows 11, insider version"
+                                                    },
+                                          "seed":  true
+                                      },
+                                      {
+                                          "id":  "vst-startbtn-52359",
+                                          "name":  "Animated Windows 11 flag",
+                                          "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                          "category":  "VSThemes",
+                                          "source":  "VSThemes",
+                                          "page":  1,
+                                          "reference":  "https://vsthemes.org/en/icon/startorb/52359-win11-animated.html",
+                                          "downloadUrl":  "https://vsthemes.org/en/icon/startorb/52359-win11-animated.html",
+                                          "preview":  "https://play.vsthemes.org/nova/640480/8e7/dd68e767be39202040cf04cd00bca58b.webp?md5=TFurwt1kwu_FMp1zCjf4zQ\u0026expires=1795861407",
+                                          "vsthemesHydrated":  false,
+                                          "apply":  {
+                                                        "type":  "vsthemes-pending",
+                                                        "section":  "startbtn",
+                                                        "url":  "https://vsthemes.org/en/icon/startorb/52359-win11-animated.html",
+                                                        "title":  "Animated Windows 11 flag"
+                                                    },
+                                          "seed":  true
+                                      },
+                                      {
+                                          "id":  "vst-startbtn-24996",
+                                          "name":  "Gradient flag",
+                                          "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                          "category":  "VSThemes",
+                                          "source":  "VSThemes",
+                                          "page":  1,
+                                          "reference":  "https://vsthemes.org/en/icon/startorb/24996-gradient-surface.html",
+                                          "downloadUrl":  "https://vsthemes.org/en/icon/startorb/24996-gradient-surface.html",
+                                          "preview":  "https://play.vsthemes.org/nova/640480/479/6bf47928e7d520d5b4c97a9ac9aca939.webp?md5=6ILcluerzZOyQkHyq9w72A\u0026expires=1795861407",
+                                          "vsthemesHydrated":  false,
+                                          "apply":  {
+                                                        "type":  "vsthemes-pending",
+                                                        "section":  "startbtn",
+                                                        "url":  "https://vsthemes.org/en/icon/startorb/24996-gradient-surface.html",
+                                                        "title":  "Gradient flag"
+                                                    },
+                                          "seed":  true
+                                      },
+                                      {
+                                          "id":  "vst-startbtn-24444",
+                                          "name":  "Mega Pack, 611 icons",
+                                          "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                          "category":  "VSThemes",
+                                          "source":  "VSThemes",
+                                          "page":  1,
+                                          "reference":  "https://vsthemes.org/en/icon/startorb/24444-mega-pack-150.html",
+                                          "downloadUrl":  "https://vsthemes.org/en/icon/startorb/24444-mega-pack-150.html",
+                                          "preview":  "https://play.vsthemes.org/nova/640480/b04/2ebb0434c117f20f1832c40675333ef5.webp?md5=nb4IVSgwgUClnB6Z9BUyhw\u0026expires=1795861407",
+                                          "vsthemesHydrated":  false,
+                                          "apply":  {
+                                                        "type":  "vsthemes-pending",
+                                                        "section":  "startbtn",
+                                                        "url":  "https://vsthemes.org/en/icon/startorb/24444-mega-pack-150.html",
+                                                        "title":  "Mega Pack, 611 icons"
+                                                    },
+                                          "seed":  true
+                                      },
+                                      {
+                                          "id":  "vst-startbtn-36697",
+                                          "name":  "The Windows 11 Pixel flag",
+                                          "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                          "category":  "VSThemes",
+                                          "source":  "VSThemes",
+                                          "page":  1,
+                                          "reference":  "https://vsthemes.org/en/icon/startorb/36697-windows-11-new-pack.html",
+                                          "downloadUrl":  "https://vsthemes.org/en/icon/startorb/36697-windows-11-new-pack.html",
+                                          "preview":  "https://play.vsthemes.org/nova/640480/b52/68fb523c27632c02ad70e6645c6e7efe.webp?md5=7yiUJB9H8iczRWHU-Nl6XQ\u0026expires=1795861407",
+                                          "vsthemesHydrated":  false,
+                                          "apply":  {
+                                                        "type":  "vsthemes-pending",
+                                                        "section":  "startbtn",
+                                                        "url":  "https://vsthemes.org/en/icon/startorb/36697-windows-11-new-pack.html",
+                                                        "title":  "The Windows 11 Pixel flag"
+                                                    },
+                                          "seed":  true
+                                      },
+                                      {
+                                          "id":  "vst-startbtn-34637",
+                                          "name":  "Flag Windows 11, a smaller version",
+                                          "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                          "category":  "VSThemes",
+                                          "source":  "VSThemes",
+                                          "page":  1,
+                                          "reference":  "https://vsthemes.org/en/icon/startorb/34637-win11-start-orb-small.html",
+                                          "downloadUrl":  "https://vsthemes.org/en/icon/startorb/34637-win11-start-orb-small.html",
+                                          "preview":  "https://play.vsthemes.org/nova/640480/39d/3c139d005dc78b982442c56baefddae3.webp?md5=2DpYDFUh7j7RckVgsVLz-A\u0026expires=1795861407",
+                                          "vsthemesHydrated":  false,
+                                          "apply":  {
+                                                        "type":  "vsthemes-pending",
+                                                        "section":  "startbtn",
+                                                        "url":  "https://vsthemes.org/en/icon/startorb/34637-win11-start-orb-small.html",
+                                                        "title":  "Flag Windows 11, a smaller version"
+                                                    },
+                                          "seed":  true
+                                      },
+                                      {
+                                          "id":  "vst-startbtn-1015",
+                                          "name":  "Sagiri from the anime Eromanga-sensei",
+                                          "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                          "category":  "VSThemes",
+                                          "source":  "VSThemes",
+                                          "page":  1,
+                                          "reference":  "https://vsthemes.org/en/icon/startorb/1015-sagiri-eromanga-sensei.html",
+                                          "downloadUrl":  "https://vsthemes.org/en/icon/startorb/1015-sagiri-eromanga-sensei.html",
+                                          "preview":  "https://play.vsthemes.org/nova/640480/b85/f21b853c0e9aace5fd2860a44d7d6fed.webp?md5=pg4pDxcKFkCfP6fK-r2HuA\u0026expires=1795861407",
+                                          "vsthemesHydrated":  false,
+                                          "apply":  {
+                                                        "type":  "vsthemes-pending",
+                                                        "section":  "startbtn",
+                                                        "url":  "https://vsthemes.org/en/icon/startorb/1015-sagiri-eromanga-sensei.html",
+                                                        "title":  "Sagiri from the anime Eromanga-sensei"
+                                                    },
+                                          "seed":  true
+                                      },
+                                      {
+                                          "id":  "vst-startbtn-48804",
+                                          "name":  "Outline Windows 8 logo",
+                                          "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                          "category":  "VSThemes",
+                                          "source":  "VSThemes",
+                                          "page":  1,
+                                          "reference":  "https://vsthemes.org/en/icon/startorb/48804-icons-8-custom.html",
+                                          "downloadUrl":  "https://vsthemes.org/en/icon/startorb/48804-icons-8-custom.html",
+                                          "preview":  "https://play.vsthemes.org/nova/640480/c76/8e3c764132ce764db6262df609b4f13e.webp?md5=Vp6P4syv3P8HHgIs53R0bg\u0026expires=1795861407",
+                                          "vsthemesHydrated":  false,
+                                          "apply":  {
+                                                        "type":  "vsthemes-pending",
+                                                        "section":  "startbtn",
+                                                        "url":  "https://vsthemes.org/en/icon/startorb/48804-icons-8-custom.html",
+                                                        "title":  "Outline Windows 8 logo"
+                                                    },
+                                          "seed":  true
+                                      },
+                                      {
+                                          "id":  "vst-startbtn-14741",
+                                          "name":  "Multicolored Windows X Flag",
+                                          "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                          "category":  "VSThemes",
+                                          "source":  "VSThemes",
+                                          "page":  1,
+                                          "reference":  "https://vsthemes.org/en/icon/startorb/14741-windows-10x-startmenu.html",
+                                          "downloadUrl":  "https://vsthemes.org/en/icon/startorb/14741-windows-10x-startmenu.html",
+                                          "preview":  "https://play.vsthemes.org/nova/640480/e0a/b73e0ae74c3b563978ec292210f49fee.webp?md5=mI7U-Vwxv9YxdtPmM4QWqQ\u0026expires=1795861407",
+                                          "vsthemesHydrated":  false,
+                                          "apply":  {
+                                                        "type":  "vsthemes-pending",
+                                                        "section":  "startbtn",
+                                                        "url":  "https://vsthemes.org/en/icon/startorb/14741-windows-10x-startmenu.html",
+                                                        "title":  "Multicolored Windows X Flag"
+                                                    },
+                                          "seed":  true
+                                      },
+                                      {
+                                          "id":  "vst-startbtn-1335",
+                                          "name":  "Circles and squares, six options",
+                                          "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                          "category":  "VSThemes",
+                                          "source":  "VSThemes",
+                                          "page":  1,
+                                          "reference":  "https://vsthemes.org/en/icon/startorb/1335-circles.html",
+                                          "downloadUrl":  "https://vsthemes.org/en/icon/startorb/1335-circles.html",
+                                          "preview":  "https://play.vsthemes.org/nova/640480/332/6d43329257208a2576bb30aeb9236453.webp?md5=jmHpkKSN-qMDla5QbbcZtQ\u0026expires=1795861407",
+                                          "vsthemesHydrated":  false,
+                                          "apply":  {
+                                                        "type":  "vsthemes-pending",
+                                                        "section":  "startbtn",
+                                                        "url":  "https://vsthemes.org/en/icon/startorb/1335-circles.html",
+                                                        "title":  "Circles and squares, six options"
+                                                    },
+                                          "seed":  true
+                                      },
+                                      {
+                                          "id":  "vst-startbtn-45781",
+                                          "name":  "Blue and multicolored Windows 10 flag",
+                                          "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                          "category":  "VSThemes",
+                                          "source":  "VSThemes",
+                                          "page":  1,
+                                          "reference":  "https://vsthemes.org/en/icon/startorb/45781-windows-10-start-buttons.html",
+                                          "downloadUrl":  "https://vsthemes.org/en/icon/startorb/45781-windows-10-start-buttons.html",
+                                          "preview":  "https://play.vsthemes.org/nova/640480/8e5/b868e58c49ce459c8d5b8c63fe87fee9.webp?md5=Hc3WakQA6Gd4w7hfPrJOSw\u0026expires=1795861407",
+                                          "vsthemesHydrated":  false,
+                                          "apply":  {
+                                                        "type":  "vsthemes-pending",
+                                                        "section":  "startbtn",
+                                                        "url":  "https://vsthemes.org/en/icon/startorb/45781-windows-10-start-buttons.html",
+                                                        "title":  "Blue and multicolored Windows 10 flag"
+                                                    },
+                                          "seed":  true
+                                      },
+                                      {
+                                          "id":  "vst-startbtn-50610",
+                                          "name":  "Cats paw, 24 options",
+                                          "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                          "category":  "VSThemes",
+                                          "source":  "VSThemes",
+                                          "page":  1,
+                                          "reference":  "https://vsthemes.org/en/icon/startorb/50610-cat-paw.html",
+                                          "downloadUrl":  "https://vsthemes.org/en/icon/startorb/50610-cat-paw.html",
+                                          "preview":  "https://play.vsthemes.org/nova/640480/f60/7b1f605570b52512fd01e5bc56aa97d0.webp?md5=BXgqj9Kk2g69kNmghvTqKA\u0026expires=1795861407",
+                                          "vsthemesHydrated":  false,
+                                          "apply":  {
+                                                        "type":  "vsthemes-pending",
+                                                        "section":  "startbtn",
+                                                        "url":  "https://vsthemes.org/en/icon/startorb/50610-cat-paw.html",
+                                                        "title":  "Cats paw, 24 options"
+                                                    },
+                                          "seed":  true
+                                      }
+                                  ],
+                     "icons":  [
+                                   {
+                                       "id":  "vst-icons-75895",
+                                       "name":  "Black nightmare",
+                                       "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                       "category":  "VSThemes",
+                                       "source":  "VSThemes",
+                                       "page":  1,
+                                       "reference":  "https://vsthemes.org/en/icon/icopng/75895-black-nightmare.html",
+                                       "downloadUrl":  "https://vsthemes.org/en/icon/icopng/75895-black-nightmare.html",
+                                       "preview":  "https://play.vsthemes.org/nova/640480/5a5/1155a50faa4f6ebe40c0a6a80b617ab6.webp?md5=7wtzgjtalMV_uooD47MWRg\u0026expires=1795861407",
+                                       "vsthemesHydrated":  false,
+                                       "apply":  {
+                                                     "type":  "vsthemes-pending",
+                                                     "section":  "icons",
+                                                     "url":  "https://vsthemes.org/en/icon/icopng/75895-black-nightmare.html",
+                                                     "title":  "Black nightmare"
+                                                 },
+                                       "seed":  true
+                                   },
+                                   {
+                                       "id":  "vst-icons-75888",
+                                       "name":  "White Nightmare",
+                                       "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                       "category":  "VSThemes",
+                                       "source":  "VSThemes",
+                                       "page":  1,
+                                       "reference":  "https://vsthemes.org/en/icon/icopng/75888-white-nightmare.html",
+                                       "downloadUrl":  "https://vsthemes.org/en/icon/icopng/75888-white-nightmare.html",
+                                       "preview":  "https://play.vsthemes.org/nova/640480/1c3/4201c349777fbc5331adea2993a1476c.webp?md5=vvu_0jWjuVP3NqH4zNpyuw\u0026expires=1795861407",
+                                       "vsthemesHydrated":  false,
+                                       "apply":  {
+                                                     "type":  "vsthemes-pending",
+                                                     "section":  "icons",
+                                                     "url":  "https://vsthemes.org/en/icon/icopng/75888-white-nightmare.html",
+                                                     "title":  "White Nightmare"
+                                                 },
+                                       "seed":  true
+                                   },
+                                   {
+                                       "id":  "vst-icons-51849",
+                                       "name":  "Pop cat Recycle bin",
+                                       "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                       "category":  "VSThemes",
+                                       "source":  "VSThemes",
+                                       "page":  1,
+                                       "reference":  "https://vsthemes.org/en/icon/icopng/51849-pop-cat.html",
+                                       "downloadUrl":  "https://vsthemes.org/en/icon/icopng/51849-pop-cat.html",
+                                       "preview":  "https://play.vsthemes.org/nova/640480/2a3/d0b2a36e32f34855a7dc020d3385f538.webp?md5=NBY7NlRq5MZutVYxtfNX4g\u0026expires=1795861407",
+                                       "vsthemesHydrated":  false,
+                                       "apply":  {
+                                                     "type":  "vsthemes-pending",
+                                                     "section":  "icons",
+                                                     "url":  "https://vsthemes.org/en/icon/icopng/51849-pop-cat.html",
+                                                     "title":  "Pop cat Recycle bin"
+                                                 },
+                                       "seed":  true
+                                   },
+                                   {
+                                       "id":  "vst-icons-14872",
+                                       "name":  "Apple Mac OS Big Sur, Standard style",
+                                       "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                       "category":  "VSThemes",
+                                       "source":  "VSThemes",
+                                       "page":  1,
+                                       "reference":  "https://vsthemes.org/en/icon/7tsp/14872-big-sur-icon-theme.html",
+                                       "downloadUrl":  "https://vsthemes.org/en/icon/7tsp/14872-big-sur-icon-theme.html",
+                                       "preview":  "https://play.vsthemes.org/nova/640480/5cc/b085cc92bd243bbcb756d4d8b4ac3609.webp?md5=z8QmGEh7ahI5Rw91gMsmCA\u0026expires=1795861407",
+                                       "vsthemesHydrated":  false,
+                                       "apply":  {
+                                                     "type":  "vsthemes-pending",
+                                                     "section":  "icons",
+                                                     "url":  "https://vsthemes.org/en/icon/7tsp/14872-big-sur-icon-theme.html",
+                                                     "title":  "Apple Mac OS Big Sur, Standard style"
+                                                 },
+                                       "seed":  true
+                                   },
+                                   {
+                                       "id":  "vst-icons-76237",
+                                       "name":  "IconVision",
+                                       "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                       "category":  "VSThemes",
+                                       "source":  "VSThemes",
+                                       "page":  1,
+                                       "reference":  "https://vsthemes.org/en/icon/icopng/76237-iconvision.html",
+                                       "downloadUrl":  "https://vsthemes.org/en/icon/icopng/76237-iconvision.html",
+                                       "preview":  "https://play.vsthemes.org/nova/640480/488/18e488292b8a478566115b29ab30fb5e.webp?md5=o0wbLz6Mp-zwnsc6f7zVDA\u0026expires=1795861407",
+                                       "vsthemesHydrated":  false,
+                                       "apply":  {
+                                                     "type":  "vsthemes-pending",
+                                                     "section":  "icons",
+                                                     "url":  "https://vsthemes.org/en/icon/icopng/76237-iconvision.html",
+                                                     "title":  "IconVision"
+                                                 },
+                                       "seed":  true
+                                   },
+                                   {
+                                       "id":  "vst-icons-73031",
+                                       "name":  "MacOS 26 Tahoe",
+                                       "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                       "category":  "VSThemes",
+                                       "source":  "VSThemes",
+                                       "page":  1,
+                                       "reference":  "https://vsthemes.org/en/icon/icopng/73031-macos-26-tahoe.html",
+                                       "downloadUrl":  "https://vsthemes.org/en/icon/icopng/73031-macos-26-tahoe.html",
+                                       "preview":  "https://play.vsthemes.org/nova/640480/ba9/a1cba90fddb420c15ab0cb188ad9bc1c.webp?md5=JKupjbSluhrDvQLDkuDqhw\u0026expires=1795861407",
+                                       "vsthemesHydrated":  false,
+                                       "apply":  {
+                                                     "type":  "vsthemes-pending",
+                                                     "section":  "icons",
+                                                     "url":  "https://vsthemes.org/en/icon/icopng/73031-macos-26-tahoe.html",
+                                                     "title":  "MacOS 26 Tahoe"
+                                                 },
+                                       "seed":  true
+                                   },
+                                   {
+                                       "id":  "vst-icons-76045",
+                                       "name":  "White nightmare: Everything",
+                                       "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                       "category":  "VSThemes",
+                                       "source":  "VSThemes",
+                                       "page":  1,
+                                       "reference":  "https://vsthemes.org/en/icon/icopng/76045-white-nightmare-everything.html",
+                                       "downloadUrl":  "https://vsthemes.org/en/icon/icopng/76045-white-nightmare-everything.html",
+                                       "preview":  "https://play.vsthemes.org/nova/640480/541/3745415f3cf857dafa538d0ec1838c05.webp?md5=3qqK9dDmoPtPL6iOqpy1Hw\u0026expires=1795861407",
+                                       "vsthemesHydrated":  false,
+                                       "apply":  {
+                                                     "type":  "vsthemes-pending",
+                                                     "section":  "icons",
+                                                     "url":  "https://vsthemes.org/en/icon/icopng/76045-white-nightmare-everything.html",
+                                                     "title":  "White nightmare: Everything"
+                                                 },
+                                       "seed":  true
+                                   },
+                                   {
+                                       "id":  "vst-icons-52396",
+                                       "name":  "In the style of Windows XP",
+                                       "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                       "category":  "VSThemes",
+                                       "source":  "VSThemes",
+                                       "page":  1,
+                                       "reference":  "https://vsthemes.org/en/icon/icopng/52396-windows-xp.html",
+                                       "downloadUrl":  "https://vsthemes.org/en/icon/icopng/52396-windows-xp.html",
+                                       "preview":  "https://play.vsthemes.org/nova/640480/3d3/fef3d3893e80e3d16e990f37102f07da.webp?md5=modlMeFGerJBzG_3g0xN5w\u0026expires=1795861407",
+                                       "vsthemesHydrated":  false,
+                                       "apply":  {
+                                                     "type":  "vsthemes-pending",
+                                                     "section":  "icons",
+                                                     "url":  "https://vsthemes.org/en/icon/icopng/52396-windows-xp.html",
+                                                     "title":  "In the style of Windows XP"
+                                                 },
+                                       "seed":  true
+                                   },
+                                   {
+                                       "id":  "vst-icons-67878",
+                                       "name":  "Beauty Dream",
+                                       "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                       "category":  "VSThemes",
+                                       "source":  "VSThemes",
+                                       "page":  1,
+                                       "reference":  "https://vsthemes.org/en/icon/7tsp/67878-beauty-dream.html",
+                                       "downloadUrl":  "https://vsthemes.org/en/icon/7tsp/67878-beauty-dream.html",
+                                       "preview":  "https://play.vsthemes.org/nova/640480/b0a/331b0a81153e9fe312ac04ba0679a58e.webp?md5=ksPcKRqj8ueGliytRIZjAg\u0026expires=1795861407",
+                                       "vsthemesHydrated":  false,
+                                       "apply":  {
+                                                     "type":  "vsthemes-pending",
+                                                     "section":  "icons",
+                                                     "url":  "https://vsthemes.org/en/icon/7tsp/67878-beauty-dream.html",
+                                                     "title":  "Beauty Dream"
+                                                 },
+                                       "seed":  true
+                                   },
+                                   {
+                                       "id":  "vst-icons-35650",
+                                       "name":  "Line X",
+                                       "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                       "category":  "VSThemes",
+                                       "source":  "VSThemes",
+                                       "page":  1,
+                                       "reference":  "https://vsthemes.org/en/icon/icopng/35650-linex-icon-pack.html",
+                                       "downloadUrl":  "https://vsthemes.org/en/icon/icopng/35650-linex-icon-pack.html",
+                                       "preview":  "https://play.vsthemes.org/nova/640480/90f/aa490fb0aab8a31a0c8520b87be2ec38.webp?md5=ebCHwPNfH8pihLQjnVn5VQ\u0026expires=1795861407",
+                                       "vsthemesHydrated":  false,
+                                       "apply":  {
+                                                     "type":  "vsthemes-pending",
+                                                     "section":  "icons",
+                                                     "url":  "https://vsthemes.org/en/icon/icopng/35650-linex-icon-pack.html",
+                                                     "title":  "Line X"
+                                                 },
+                                       "seed":  true
+                                   },
+                                   {
+                                       "id":  "vst-icons-73026",
+                                       "name":  "Liquid Glass",
+                                       "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                       "category":  "VSThemes",
+                                       "source":  "VSThemes",
+                                       "page":  1,
+                                       "reference":  "https://vsthemes.org/en/icon/7tsp/73026-liquid-glass.html",
+                                       "downloadUrl":  "https://vsthemes.org/en/icon/7tsp/73026-liquid-glass.html",
+                                       "preview":  "https://play.vsthemes.org/nova/640480/506/8af50607270a4abd9bee76135b7cc531.webp?md5=DA8qcu3zdyo3qnTX7oA9cA\u0026expires=1795861407",
+                                       "vsthemesHydrated":  false,
+                                       "apply":  {
+                                                     "type":  "vsthemes-pending",
+                                                     "section":  "icons",
+                                                     "url":  "https://vsthemes.org/en/icon/7tsp/73026-liquid-glass.html",
+                                                     "title":  "Liquid Glass"
+                                                 },
+                                       "seed":  true
+                                   },
+                                   {
+                                       "id":  "vst-icons-47670",
+                                       "name":  "Cyclops 3G",
+                                       "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                       "category":  "VSThemes",
+                                       "source":  "VSThemes",
+                                       "page":  1,
+                                       "reference":  "https://vsthemes.org/en/icon/icopng/47670-cyclop-3g.html",
+                                       "downloadUrl":  "https://vsthemes.org/en/icon/icopng/47670-cyclop-3g.html",
+                                       "preview":  "https://play.vsthemes.org/nova/640480/9d3/1399d3c0f192fe157a13796aa9f7e629.webp?md5=4rxGqvr10AJFNG2Rlet51A\u0026expires=1795861407",
+                                       "vsthemesHydrated":  false,
+                                       "apply":  {
+                                                     "type":  "vsthemes-pending",
+                                                     "section":  "icons",
+                                                     "url":  "https://vsthemes.org/en/icon/icopng/47670-cyclop-3g.html",
+                                                     "title":  "Cyclops 3G"
+                                                 },
+                                       "seed":  true
+                                   }
+                               ],
+                     "cursors":  [
+                                     {
+                                         "id":  "vst-cursors-76119",
+                                         "name":  "OutLier",
+                                         "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                         "category":  "VSThemes",
+                                         "source":  "VSThemes",
+                                         "page":  1,
+                                         "reference":  "https://vsthemes.org/en/cursors/static/76119-outlier.html",
+                                         "downloadUrl":  "https://vsthemes.org/en/cursors/static/76119-outlier.html",
+                                         "preview":  "https://play.vsthemes.org/nova/640480/03b/43803b7a9c543b6e29808d24798354d1.webp?md5=X-31GN3tXcCNvanXzR8qSQ\u0026expires=1795861407",
+                                         "vsthemesHydrated":  false,
+                                         "apply":  {
+                                                       "type":  "vsthemes-pending",
+                                                       "section":  "cursors",
+                                                       "url":  "https://vsthemes.org/en/cursors/static/76119-outlier.html",
+                                                       "title":  "OutLier"
+                                                   },
+                                         "seed":  true
+                                     },
+                                     {
+                                         "id":  "vst-cursors-76118",
+                                         "name":  "Minimalistic v5",
+                                         "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                         "category":  "VSThemes",
+                                         "source":  "VSThemes",
+                                         "page":  1,
+                                         "reference":  "https://vsthemes.org/en/cursors/neon/76118-minimalistic-v5.html",
+                                         "downloadUrl":  "https://vsthemes.org/en/cursors/neon/76118-minimalistic-v5.html",
+                                         "preview":  "https://play.vsthemes.org/nova/640480/067/f9e067a222d4ca48d46b89a179b0c0f3.webp?md5=Li9NScrW3HT2_TzCanf1WA\u0026expires=1795861407",
+                                         "vsthemesHydrated":  false,
+                                         "apply":  {
+                                                       "type":  "vsthemes-pending",
+                                                       "section":  "cursors",
+                                                       "url":  "https://vsthemes.org/en/cursors/neon/76118-minimalistic-v5.html",
+                                                       "title":  "Minimalistic v5"
+                                                   },
+                                         "seed":  true
+                                     },
+                                     {
+                                         "id":  "vst-cursors-76152",
+                                         "name":  "Fu Hua (Honkai Impact)",
+                                         "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                         "category":  "VSThemes",
+                                         "source":  "VSThemes",
+                                         "page":  1,
+                                         "reference":  "https://vsthemes.org/en/cursors/games/76152-fu-hua-honkai-impact.html",
+                                         "downloadUrl":  "https://vsthemes.org/en/cursors/games/76152-fu-hua-honkai-impact.html",
+                                         "preview":  "https://play.vsthemes.org/nova/640480/4fa/af04facc9159e1ec70d6367faf41cf3d.webp?md5=xeRU-r2i7lcshbZ5VKo4Gg\u0026expires=1795861407",
+                                         "vsthemesHydrated":  false,
+                                         "apply":  {
+                                                       "type":  "vsthemes-pending",
+                                                       "section":  "cursors",
+                                                       "url":  "https://vsthemes.org/en/cursors/games/76152-fu-hua-honkai-impact.html",
+                                                       "title":  "Fu Hua (Honkai Impact)"
+                                                   },
+                                         "seed":  true
+                                     },
+                                     {
+                                         "id":  "vst-cursors-75919",
+                                         "name":  "Cyberpunk 2077 (Neon Red)",
+                                         "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                         "category":  "VSThemes",
+                                         "source":  "VSThemes",
+                                         "page":  1,
+                                         "reference":  "https://vsthemes.org/en/cursors/games/75919-cyberpunk-2077-neon-red.html",
+                                         "downloadUrl":  "https://vsthemes.org/en/cursors/games/75919-cyberpunk-2077-neon-red.html",
+                                         "preview":  "https://play.vsthemes.org/nova/640480/eeb/20aeebd315b629a72822b9345f21740b.webp?md5=F3q-_qJTI9O1xOuRvHa_8g\u0026expires=1795861407",
+                                         "vsthemesHydrated":  false,
+                                         "apply":  {
+                                                       "type":  "vsthemes-pending",
+                                                       "section":  "cursors",
+                                                       "url":  "https://vsthemes.org/en/cursors/games/75919-cyberpunk-2077-neon-red.html",
+                                                       "title":  "Cyberpunk 2077 (Neon Red)"
+                                                   },
+                                         "seed":  true
+                                     },
+                                     {
+                                         "id":  "vst-cursors-76157",
+                                         "name":  "Red Loto",
+                                         "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                         "category":  "VSThemes",
+                                         "source":  "VSThemes",
+                                         "page":  1,
+                                         "reference":  "https://vsthemes.org/en/cursors/animated/76157-red-loto.html",
+                                         "downloadUrl":  "https://vsthemes.org/en/cursors/animated/76157-red-loto.html",
+                                         "preview":  "https://play.vsthemes.org/nova/640480/4f6/4504f6a2e54b89a3262ed01ab09c8f4d.webp?md5=6KeW-VzIKORrw-ygii0nlw\u0026expires=1795861407",
+                                         "vsthemesHydrated":  false,
+                                         "apply":  {
+                                                       "type":  "vsthemes-pending",
+                                                       "section":  "cursors",
+                                                       "url":  "https://vsthemes.org/en/cursors/animated/76157-red-loto.html",
+                                                       "title":  "Red Loto"
+                                                   },
+                                         "seed":  true
+                                     },
+                                     {
+                                         "id":  "vst-cursors-76293",
+                                         "name":  "OutLier Lightsout v2",
+                                         "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                         "category":  "VSThemes",
+                                         "source":  "VSThemes",
+                                         "page":  1,
+                                         "reference":  "https://vsthemes.org/en/cursors/static/76293-outlier-lightsout-v2.html",
+                                         "downloadUrl":  "https://vsthemes.org/en/cursors/static/76293-outlier-lightsout-v2.html",
+                                         "preview":  "https://play.vsthemes.org/nova/640480/7c2/4977c204f6afc9b8a4d772450c7e1384.webp?md5=Trv8TyPeOYcWhGfGQmRTOQ\u0026expires=1795861407",
+                                         "vsthemesHydrated":  false,
+                                         "apply":  {
+                                                       "type":  "vsthemes-pending",
+                                                       "section":  "cursors",
+                                                       "url":  "https://vsthemes.org/en/cursors/static/76293-outlier-lightsout-v2.html",
+                                                       "title":  "OutLier Lightsout v2"
+                                                   },
+                                         "seed":  true
+                                     },
+                                     {
+                                         "id":  "vst-cursors-76120",
+                                         "name":  "Outlier Lightsout",
+                                         "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                         "category":  "VSThemes",
+                                         "source":  "VSThemes",
+                                         "page":  1,
+                                         "reference":  "https://vsthemes.org/en/cursors/static/76120-outlier-lightsout.html",
+                                         "downloadUrl":  "https://vsthemes.org/en/cursors/static/76120-outlier-lightsout.html",
+                                         "preview":  "https://play.vsthemes.org/nova/640480/0c2/5810c2e0eae3998e30ef81f0be9bdcb2.webp?md5=9lw-J_u0dIqaguljKQG37w\u0026expires=1795861407",
+                                         "vsthemesHydrated":  false,
+                                         "apply":  {
+                                                       "type":  "vsthemes-pending",
+                                                       "section":  "cursors",
+                                                       "url":  "https://vsthemes.org/en/cursors/static/76120-outlier-lightsout.html",
+                                                       "title":  "Outlier Lightsout"
+                                                   },
+                                         "seed":  true
+                                     },
+                                     {
+                                         "id":  "vst-cursors-75885",
+                                         "name":  "Kami V2 (KDE)",
+                                         "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                         "category":  "VSThemes",
+                                         "source":  "VSThemes",
+                                         "page":  1,
+                                         "reference":  "https://vsthemes.org/en/cursors/linux/75885-kami-v2-kde.html",
+                                         "downloadUrl":  "https://vsthemes.org/en/cursors/linux/75885-kami-v2-kde.html",
+                                         "preview":  "https://play.vsthemes.org/nova/640480/0f5/8eb0f5742eadafea91b7c193f66af800.webp?md5=ZwYfRtJcJGGt7r5GN8QxGQ\u0026expires=1795861407",
+                                         "vsthemesHydrated":  false,
+                                         "apply":  {
+                                                       "type":  "vsthemes-pending",
+                                                       "section":  "cursors",
+                                                       "url":  "https://vsthemes.org/en/cursors/linux/75885-kami-v2-kde.html",
+                                                       "title":  "Kami V2 (KDE)"
+                                                   },
+                                         "seed":  true
+                                     },
+                                     {
+                                         "id":  "vst-cursors-76153",
+                                         "name":  "Rimuru Tempest Slime",
+                                         "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                         "category":  "VSThemes",
+                                         "source":  "VSThemes",
+                                         "page":  1,
+                                         "reference":  "https://vsthemes.org/en/cursors/anime/76153-rimuru-tempest-slime.html",
+                                         "downloadUrl":  "https://vsthemes.org/en/cursors/anime/76153-rimuru-tempest-slime.html",
+                                         "preview":  "https://play.vsthemes.org/nova/640480/cad/6e1cad84367695277e4641234d627747.webp?md5=8XLLJuAZhBeVB58RTdiJug\u0026expires=1795861407",
+                                         "vsthemesHydrated":  false,
+                                         "apply":  {
+                                                       "type":  "vsthemes-pending",
+                                                       "section":  "cursors",
+                                                       "url":  "https://vsthemes.org/en/cursors/anime/76153-rimuru-tempest-slime.html",
+                                                       "title":  "Rimuru Tempest Slime"
+                                                   },
+                                         "seed":  true
+                                     },
+                                     {
+                                         "id":  "vst-cursors-76158",
+                                         "name":  "Heart pendant",
+                                         "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                         "category":  "VSThemes",
+                                         "source":  "VSThemes",
+                                         "page":  1,
+                                         "reference":  "https://vsthemes.org/en/cursors/animated/76158-heart-pendant.html",
+                                         "downloadUrl":  "https://vsthemes.org/en/cursors/animated/76158-heart-pendant.html",
+                                         "preview":  "https://play.vsthemes.org/nova/640480/bfa/7b7bfa299b0526573f94927c56f5c11a.webp?md5=k5E3Vgc5KTQCmyO9KB5lrA\u0026expires=1795861407",
+                                         "vsthemesHydrated":  false,
+                                         "apply":  {
+                                                       "type":  "vsthemes-pending",
+                                                       "section":  "cursors",
+                                                       "url":  "https://vsthemes.org/en/cursors/animated/76158-heart-pendant.html",
+                                                       "title":  "Heart pendant"
+                                                   },
+                                         "seed":  true
+                                     },
+                                     {
+                                         "id":  "vst-cursors-75281",
+                                         "name":  "Minecraft Fabric",
+                                         "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                         "category":  "VSThemes",
+                                         "source":  "VSThemes",
+                                         "page":  1,
+                                         "reference":  "https://vsthemes.org/en/cursors/games/75281-minecraft-cursore.html",
+                                         "downloadUrl":  "https://vsthemes.org/en/cursors/games/75281-minecraft-cursore.html",
+                                         "preview":  "https://play.vsthemes.org/nova/640480/7a0/c1f7a0e14826fe3426495b4a0d39997f.webp?md5=awv0Ze5xoHOCTg8BOstisA\u0026expires=1795861407",
+                                         "vsthemesHydrated":  false,
+                                         "apply":  {
+                                                       "type":  "vsthemes-pending",
+                                                       "section":  "cursors",
+                                                       "url":  "https://vsthemes.org/en/cursors/games/75281-minecraft-cursore.html",
+                                                       "title":  "Minecraft Fabric"
+                                                   },
+                                         "seed":  true
+                                     },
+                                     {
+                                         "id":  "vst-cursors-75917",
+                                         "name":  "FTBIY",
+                                         "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                         "category":  "VSThemes",
+                                         "source":  "VSThemes",
+                                         "page":  1,
+                                         "reference":  "https://vsthemes.org/en/cursors/black/75917-ftbiy.html",
+                                         "downloadUrl":  "https://vsthemes.org/en/cursors/black/75917-ftbiy.html",
+                                         "preview":  "https://play.vsthemes.org/nova/640480/2e8/6352e8d1e2ca933c708cc9ecdbdf58c5.webp?md5=5vs2ilqc7VGnFSFWzgIorg\u0026expires=1795861407",
+                                         "vsthemesHydrated":  false,
+                                         "apply":  {
+                                                       "type":  "vsthemes-pending",
+                                                       "section":  "cursors",
+                                                       "url":  "https://vsthemes.org/en/cursors/black/75917-ftbiy.html",
+                                                       "title":  "FTBIY"
+                                                   },
+                                         "seed":  true
+                                     }
+                                 ],
+                     "wallpaper":  [
+                                       {
+                                           "id":  "vst-wallpaper-76246",
+                                           "name":  "One Snow Leopard (MeiMei)",
+                                           "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                           "category":  "VSThemes",
+                                           "source":  "VSThemes",
+                                           "page":  1,
+                                           "reference":  "https://vsthemes.org/en/wallpapers/animals/76246-one-snow-leopard-meimei.html",
+                                           "downloadUrl":  "https://vsthemes.org/en/wallpapers/animals/76246-one-snow-leopard-meimei.html",
+                                           "preview":  "https://play.vsthemes.org/nova/640480/cfc/8e6cfca70847e63142f223b96ce73025.webp?md5=gOJD7oKQC9t-UJOjH0APjw\u0026expires=1795861407",
+                                           "vsthemesHydrated":  false,
+                                           "apply":  {
+                                                         "type":  "vsthemes-pending",
+                                                         "section":  "wallpaper",
+                                                         "url":  "https://vsthemes.org/en/wallpapers/animals/76246-one-snow-leopard-meimei.html",
+                                                         "title":  "One Snow Leopard (MeiMei)"
+                                                     },
+                                           "seed":  true
+                                       },
+                                       {
+                                           "id":  "vst-wallpaper-76230",
+                                           "name":  "Snow Leopard (Mei Mei)",
+                                           "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                           "category":  "VSThemes",
+                                           "source":  "VSThemes",
+                                           "page":  1,
+                                           "reference":  "https://vsthemes.org/en/wallpapers/animals/76230-snow-leopard.html",
+                                           "downloadUrl":  "https://vsthemes.org/en/wallpapers/animals/76230-snow-leopard.html",
+                                           "preview":  "https://play.vsthemes.org/nova/640480/a52/826a529c02a5a825269059201b5322f2.webp?md5=ZHM1b_FpRnE0pn_sWRJCtw\u0026expires=1795861407",
+                                           "vsthemesHydrated":  false,
+                                           "apply":  {
+                                                         "type":  "vsthemes-pending",
+                                                         "section":  "wallpaper",
+                                                         "url":  "https://vsthemes.org/en/wallpapers/animals/76230-snow-leopard.html",
+                                                         "title":  "Snow Leopard (Mei Mei)"
+                                                     },
+                                           "seed":  true
+                                       },
+                                       {
+                                           "id":  "vst-wallpaper-75937",
+                                           "name":  "Yuta Okkotsu with sword",
+                                           "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                           "category":  "VSThemes",
+                                           "source":  "VSThemes",
+                                           "page":  1,
+                                           "reference":  "https://vsthemes.org/en/wallpapers/anime/75937-yuta-okkotsu-with-sword.html",
+                                           "downloadUrl":  "https://vsthemes.org/en/wallpapers/anime/75937-yuta-okkotsu-with-sword.html",
+                                           "preview":  "https://play.vsthemes.org/nova/640480/c1d/325c1d39ca2c133249a1d24e8d0425da.webp?md5=XJAJ8GpDWWTv5YZQRtegkQ\u0026expires=1795861407",
+                                           "vsthemesHydrated":  false,
+                                           "apply":  {
+                                                         "type":  "vsthemes-pending",
+                                                         "section":  "wallpaper",
+                                                         "url":  "https://vsthemes.org/en/wallpapers/anime/75937-yuta-okkotsu-with-sword.html",
+                                                         "title":  "Yuta Okkotsu with sword"
+                                                     },
+                                           "seed":  true
+                                       },
+                                       {
+                                           "id":  "vst-wallpaper-76161",
+                                           "name":  "Hatsune Miku monitoring",
+                                           "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                           "category":  "VSThemes",
+                                           "source":  "VSThemes",
+                                           "page":  1,
+                                           "reference":  "https://vsthemes.org/en/wallpapers/anime/76161-hatsune-miku-monitoring.html",
+                                           "downloadUrl":  "https://vsthemes.org/en/wallpapers/anime/76161-hatsune-miku-monitoring.html",
+                                           "preview":  "https://play.vsthemes.org/nova/640480/b2f/27db2f6ec8d4815bc2f94cf59bd86f24.webp?md5=XYZvs6KnjSlN_5VLQGzm4Q\u0026expires=1795861407",
+                                           "vsthemesHydrated":  false,
+                                           "apply":  {
+                                                         "type":  "vsthemes-pending",
+                                                         "section":  "wallpaper",
+                                                         "url":  "https://vsthemes.org/en/wallpapers/anime/76161-hatsune-miku-monitoring.html",
+                                                         "title":  "Hatsune Miku monitoring"
+                                                     },
+                                           "seed":  true
+                                       },
+                                       {
+                                           "id":  "vst-wallpaper-76282",
+                                           "name":  "Teto and Miku (Halloween)",
+                                           "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                           "category":  "VSThemes",
+                                           "source":  "VSThemes",
+                                           "page":  1,
+                                           "reference":  "https://vsthemes.org/en/wallpapers/anime/76282-teto-and-miku-halloween.html",
+                                           "downloadUrl":  "https://vsthemes.org/en/wallpapers/anime/76282-teto-and-miku-halloween.html",
+                                           "preview":  "https://play.vsthemes.org/nova/640480/3be/46e3be7050bb64595d9b9d1a92601557.webp?md5=KXwJcAVWiIKZGnYaIaYqyw\u0026expires=1795861407",
+                                           "vsthemesHydrated":  false,
+                                           "apply":  {
+                                                         "type":  "vsthemes-pending",
+                                                         "section":  "wallpaper",
+                                                         "url":  "https://vsthemes.org/en/wallpapers/anime/76282-teto-and-miku-halloween.html",
+                                                         "title":  "Teto and Miku (Halloween)"
+                                                     },
+                                           "seed":  true
+                                       },
+                                       {
+                                           "id":  "vst-wallpaper-75538",
+                                           "name":  "Asian Temple in the Mountains",
+                                           "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                           "category":  "VSThemes",
+                                           "source":  "VSThemes",
+                                           "page":  1,
+                                           "reference":  "https://vsthemes.org/en/wallpapers/nature/75538-asian-temple-mountains.html",
+                                           "downloadUrl":  "https://vsthemes.org/en/wallpapers/nature/75538-asian-temple-mountains.html",
+                                           "preview":  "https://play.vsthemes.org/nova/640480/46f/e0746fdc8f1daedce6b0e13bf6991df4.webp?md5=KvXzY9zNOW2ZxidNibxN9Q\u0026expires=1795861407",
+                                           "vsthemesHydrated":  false,
+                                           "apply":  {
+                                                         "type":  "vsthemes-pending",
+                                                         "section":  "wallpaper",
+                                                         "url":  "https://vsthemes.org/en/wallpapers/nature/75538-asian-temple-mountains.html",
+                                                         "title":  "Asian Temple in the Mountains"
+                                                     },
+                                           "seed":  true
+                                       },
+                                       {
+                                           "id":  "vst-wallpaper-75962",
+                                           "name":  "Minimalist HUD terminal",
+                                           "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                           "category":  "VSThemes",
+                                           "source":  "VSThemes",
+                                           "page":  1,
+                                           "reference":  "https://vsthemes.org/en/wallpapers/computer/75962-minimalist-hud-terminal.html",
+                                           "downloadUrl":  "https://vsthemes.org/en/wallpapers/computer/75962-minimalist-hud-terminal.html",
+                                           "preview":  "https://play.vsthemes.org/nova/640480/428/98742875b79590dc0851dab37800bd13.webp?md5=zPRov_oWYnQ-ZE4hPs91YA\u0026expires=1795861407",
+                                           "vsthemesHydrated":  false,
+                                           "apply":  {
+                                                         "type":  "vsthemes-pending",
+                                                         "section":  "wallpaper",
+                                                         "url":  "https://vsthemes.org/en/wallpapers/computer/75962-minimalist-hud-terminal.html",
+                                                         "title":  "Minimalist HUD terminal"
+                                                     },
+                                           "seed":  true
+                                       },
+                                       {
+                                           "id":  "vst-wallpaper-76231",
+                                           "name":  "Melancholy Hour",
+                                           "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                           "category":  "VSThemes",
+                                           "source":  "VSThemes",
+                                           "page":  1,
+                                           "reference":  "https://vsthemes.org/en/wallpapers/nature/76231-melancholy-hour.html",
+                                           "downloadUrl":  "https://vsthemes.org/en/wallpapers/nature/76231-melancholy-hour.html",
+                                           "preview":  "https://play.vsthemes.org/nova/640480/b2d/459b2dbc666b812fdceffd277d77056c.webp?md5=K__e60tswLEOpCmS161k0w\u0026expires=1795861407",
+                                           "vsthemesHydrated":  false,
+                                           "apply":  {
+                                                         "type":  "vsthemes-pending",
+                                                         "section":  "wallpaper",
+                                                         "url":  "https://vsthemes.org/en/wallpapers/nature/76231-melancholy-hour.html",
+                                                         "title":  "Melancholy Hour"
+                                                     },
+                                           "seed":  true
+                                       },
+                                       {
+                                           "id":  "vst-wallpaper-76036",
+                                           "name":  "Rem Dance",
+                                           "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                           "category":  "VSThemes",
+                                           "source":  "VSThemes",
+                                           "page":  1,
+                                           "reference":  "https://vsthemes.org/en/wallpapers/anime/76036-rem-dance.html",
+                                           "downloadUrl":  "https://vsthemes.org/en/wallpapers/anime/76036-rem-dance.html",
+                                           "preview":  "https://play.vsthemes.org/nova/640480/3a5/f443a59c0915d83a27f96f44a050e1dc.webp?md5=psEiSHGOuGzPBvArDMjCGg\u0026expires=1795861407",
+                                           "vsthemesHydrated":  false,
+                                           "apply":  {
+                                                         "type":  "vsthemes-pending",
+                                                         "section":  "wallpaper",
+                                                         "url":  "https://vsthemes.org/en/wallpapers/anime/76036-rem-dance.html",
+                                                         "title":  "Rem Dance"
+                                                     },
+                                           "seed":  true
+                                       },
+                                       {
+                                           "id":  "vst-wallpaper-75797",
+                                           "name":  "Dancing cats (AI slop, Windows XP)",
+                                           "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                           "category":  "VSThemes",
+                                           "source":  "VSThemes",
+                                           "page":  1,
+                                           "reference":  "https://vsthemes.org/en/wallpapers/memes/75797-ai-slop-dancing-cats.html",
+                                           "downloadUrl":  "https://vsthemes.org/en/wallpapers/memes/75797-ai-slop-dancing-cats.html",
+                                           "preview":  "https://play.vsthemes.org/nova/640480/584/576584842a1a6a0606f3666074250b80.webp?md5=CloVGV728AMFaRm-c58r0g\u0026expires=1795861407",
+                                           "vsthemesHydrated":  false,
+                                           "apply":  {
+                                                         "type":  "vsthemes-pending",
+                                                         "section":  "wallpaper",
+                                                         "url":  "https://vsthemes.org/en/wallpapers/memes/75797-ai-slop-dancing-cats.html",
+                                                         "title":  "Dancing cats (AI slop, Windows XP)"
+                                                     },
+                                           "seed":  true
+                                       },
+                                       {
+                                           "id":  "vst-wallpaper-75903",
+                                           "name":  "Crazed cat in Minecraft (static)",
+                                           "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                           "category":  "VSThemes",
+                                           "source":  "VSThemes",
+                                           "page":  1,
+                                           "reference":  "https://vsthemes.org/en/wallpapers/games/75903-crazed-cat-minecraft.html",
+                                           "downloadUrl":  "https://vsthemes.org/en/wallpapers/games/75903-crazed-cat-minecraft.html",
+                                           "preview":  "https://play.vsthemes.org/nova/640480/59b/af859b3d9e3990f1e0f27242a2fdd373.webp?md5=cjB-kTwZbo1W_oNU4JThiw\u0026expires=1795861407",
+                                           "vsthemesHydrated":  false,
+                                           "apply":  {
+                                                         "type":  "vsthemes-pending",
+                                                         "section":  "wallpaper",
+                                                         "url":  "https://vsthemes.org/en/wallpapers/games/75903-crazed-cat-minecraft.html",
+                                                         "title":  "Crazed cat in Minecraft (static)"
+                                                     },
+                                           "seed":  true
+                                       },
+                                       {
+                                           "id":  "vst-wallpaper-76107",
+                                           "name":  "Cat eating chips and a cat-worm (v2.0)",
+                                           "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                           "category":  "VSThemes",
+                                           "source":  "VSThemes",
+                                           "page":  1,
+                                           "reference":  "https://vsthemes.org/en/wallpapers/memes/76107-cat-eating-chips-cat-worm.html",
+                                           "downloadUrl":  "https://vsthemes.org/en/wallpapers/memes/76107-cat-eating-chips-cat-worm.html",
+                                           "preview":  "https://play.vsthemes.org/nova/640480/d55/baad55692e0bf44a549a90d6b6ae3210.webp?md5=h28ACpVYtfYsjWgUoqsTuA\u0026expires=1795861407",
+                                           "vsthemesHydrated":  false,
+                                           "apply":  {
+                                                         "type":  "vsthemes-pending",
+                                                         "section":  "wallpaper",
+                                                         "url":  "https://vsthemes.org/en/wallpapers/memes/76107-cat-eating-chips-cat-worm.html",
+                                                         "title":  "Cat eating chips and a cat-worm (v2.0)"
+                                                     },
+                                           "seed":  true
+                                       }
+                                   ],
+                     "sounds":  [
+                                    {
+                                        "id":  "vst-sounds-24834",
+                                        "name":  "Jarvis",
+                                        "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                        "category":  "VSThemes",
+                                        "source":  "VSThemes",
+                                        "page":  1,
+                                        "reference":  "https://vsthemes.org/en/themes/sounds/24834-jarvis-voice-pack.html",
+                                        "downloadUrl":  "https://vsthemes.org/en/themes/sounds/24834-jarvis-voice-pack.html",
+                                        "preview":  "https://play.vsthemes.org/nova/640480/bcc/c3fbcc59b131fa63a65095746533b683.webp?md5=vyQ9rupYXapQcCwYZDrKhw\u0026expires=1795861407",
+                                        "vsthemesHydrated":  false,
+                                        "apply":  {
+                                                      "type":  "vsthemes-pending",
+                                                      "section":  "sounds",
+                                                      "url":  "https://vsthemes.org/en/themes/sounds/24834-jarvis-voice-pack.html",
+                                                      "title":  "Jarvis"
+                                                  },
+                                        "seed":  true
+                                    },
+                                    {
+                                        "id":  "vst-sounds-36938",
+                                        "name":  "Windows 11",
+                                        "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                        "category":  "VSThemes",
+                                        "source":  "VSThemes",
+                                        "page":  1,
+                                        "reference":  "https://vsthemes.org/en/themes/sounds/36938-windows-11.html",
+                                        "downloadUrl":  "https://vsthemes.org/en/themes/sounds/36938-windows-11.html",
+                                        "preview":  "https://play.vsthemes.org/nova/640480/877/79487775548460b9717114373c756a4e.webp?md5=KHBB5mZ9euIa2WoqyeMJ5g\u0026expires=1795861407",
+                                        "vsthemesHydrated":  false,
+                                        "apply":  {
+                                                      "type":  "vsthemes-pending",
+                                                      "section":  "sounds",
+                                                      "url":  "https://vsthemes.org/en/themes/sounds/36938-windows-11.html",
+                                                      "title":  "Windows 11"
+                                                  },
+                                        "seed":  true
+                                    },
+                                    {
+                                        "id":  "vst-sounds-24846",
+                                        "name":  "Mac OS",
+                                        "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                        "category":  "VSThemes",
+                                        "source":  "VSThemes",
+                                        "page":  1,
+                                        "reference":  "https://vsthemes.org/en/themes/sounds/24846-mac-os.html",
+                                        "downloadUrl":  "https://vsthemes.org/en/themes/sounds/24846-mac-os.html",
+                                        "preview":  "https://play.vsthemes.org/nova/640480/8f5/9528f5fd327513193cbb5567fde5a6a8.webp?md5=qR-6Rj_QM0iA6yHLSTHYhA\u0026expires=1795861407",
+                                        "vsthemesHydrated":  false,
+                                        "apply":  {
+                                                      "type":  "vsthemes-pending",
+                                                      "section":  "sounds",
+                                                      "url":  "https://vsthemes.org/en/themes/sounds/24846-mac-os.html",
+                                                      "title":  "Mac OS"
+                                                  },
+                                        "seed":  true
+                                    },
+                                    {
+                                        "id":  "vst-sounds-12790",
+                                        "name":  "Windows XP",
+                                        "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                        "category":  "VSThemes",
+                                        "source":  "VSThemes",
+                                        "page":  1,
+                                        "reference":  "https://vsthemes.org/en/themes/sounds/12790-windows-xp.html",
+                                        "downloadUrl":  "https://vsthemes.org/en/themes/sounds/12790-windows-xp.html",
+                                        "preview":  "https://play.vsthemes.org/nova/640480/884/843884b6e07dd4322da40e9d1da8e238.webp?md5=jfJz7iJU3QUJGIS3G12UKA\u0026expires=1795861407",
+                                        "vsthemesHydrated":  false,
+                                        "apply":  {
+                                                      "type":  "vsthemes-pending",
+                                                      "section":  "sounds",
+                                                      "url":  "https://vsthemes.org/en/themes/sounds/12790-windows-xp.html",
+                                                      "title":  "Windows XP"
+                                                  },
+                                        "seed":  true
+                                    },
+                                    {
+                                        "id":  "vst-sounds-12784",
+                                        "name":  "Windows 10",
+                                        "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                        "category":  "VSThemes",
+                                        "source":  "VSThemes",
+                                        "page":  1,
+                                        "reference":  "https://vsthemes.org/en/themes/sounds/12784-windows-10.html",
+                                        "downloadUrl":  "https://vsthemes.org/en/themes/sounds/12784-windows-10.html",
+                                        "preview":  "https://play.vsthemes.org/nova/640480/9f8/3989f86bfd128167c5d221b241511df8.webp?md5=cx8UD0PsubrNeU401sF5Tw\u0026expires=1795861407",
+                                        "vsthemesHydrated":  false,
+                                        "apply":  {
+                                                      "type":  "vsthemes-pending",
+                                                      "section":  "sounds",
+                                                      "url":  "https://vsthemes.org/en/themes/sounds/12784-windows-10.html",
+                                                      "title":  "Windows 10"
+                                                  },
+                                        "seed":  true
+                                    },
+                                    {
+                                        "id":  "vst-sounds-14612",
+                                        "name":  "Krayzis 2",
+                                        "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                        "category":  "VSThemes",
+                                        "source":  "VSThemes",
+                                        "page":  1,
+                                        "reference":  "https://vsthemes.org/en/themes/sounds/14612-crysis-2-sounds.html",
+                                        "downloadUrl":  "https://vsthemes.org/en/themes/sounds/14612-crysis-2-sounds.html",
+                                        "preview":  "https://play.vsthemes.org/nova/640480/d1b/5e9d1bd7b4f4eab6b98c7a1641e08b68.webp?md5=w3tHP0U43ltoEGxtGyEPMg\u0026expires=1795861407",
+                                        "vsthemesHydrated":  false,
+                                        "apply":  {
+                                                      "type":  "vsthemes-pending",
+                                                      "section":  "sounds",
+                                                      "url":  "https://vsthemes.org/en/themes/sounds/14612-crysis-2-sounds.html",
+                                                      "title":  "Krayzis 2"
+                                                  },
+                                        "seed":  true
+                                    },
+                                    {
+                                        "id":  "vst-sounds-14472",
+                                        "name":  "Longhorn",
+                                        "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                        "category":  "VSThemes",
+                                        "source":  "VSThemes",
+                                        "page":  1,
+                                        "reference":  "https://vsthemes.org/en/themes/sounds/14472-longhorn.html",
+                                        "downloadUrl":  "https://vsthemes.org/en/themes/sounds/14472-longhorn.html",
+                                        "preview":  "https://play.vsthemes.org/nova/640480/fc7/3f6fc70add9aede0e2980399646684b7.webp?md5=Re39--if295QgBnflzKlYg\u0026expires=1795861407",
+                                        "vsthemesHydrated":  false,
+                                        "apply":  {
+                                                      "type":  "vsthemes-pending",
+                                                      "section":  "sounds",
+                                                      "url":  "https://vsthemes.org/en/themes/sounds/14472-longhorn.html",
+                                                      "title":  "Longhorn"
+                                                  },
+                                        "seed":  true
+                                    },
+                                    {
+                                        "id":  "vst-sounds-14613",
+                                        "name":  "Female voice",
+                                        "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                        "category":  "VSThemes",
+                                        "source":  "VSThemes",
+                                        "page":  1,
+                                        "reference":  "https://vsthemes.org/en/themes/sounds/14613-zhenskij-golos.html",
+                                        "downloadUrl":  "https://vsthemes.org/en/themes/sounds/14613-zhenskij-golos.html",
+                                        "preview":  "https://play.vsthemes.org/nova/640480/8ef/73e8efacc12fb15ec329a7e59357df93.webp?md5=EQ48PP8354PjCAQURKtBzg\u0026expires=1795861407",
+                                        "vsthemesHydrated":  false,
+                                        "apply":  {
+                                                      "type":  "vsthemes-pending",
+                                                      "section":  "sounds",
+                                                      "url":  "https://vsthemes.org/en/themes/sounds/14613-zhenskij-golos.html",
+                                                      "title":  "Female voice"
+                                                  },
+                                        "seed":  true
+                                    },
+                                    {
+                                        "id":  "vst-sounds-24844",
+                                        "name":  "Ubuntu Linux",
+                                        "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                        "category":  "VSThemes",
+                                        "source":  "VSThemes",
+                                        "page":  1,
+                                        "reference":  "https://vsthemes.org/en/themes/sounds/24844-ubuntu.html",
+                                        "downloadUrl":  "https://vsthemes.org/en/themes/sounds/24844-ubuntu.html",
+                                        "preview":  "https://play.vsthemes.org/nova/640480/247/3be2470b3ad152fbea8c6b66942ff31b.webp?md5=PbsphHXNWHELQAepkqTKJQ\u0026expires=1795861407",
+                                        "vsthemesHydrated":  false,
+                                        "apply":  {
+                                                      "type":  "vsthemes-pending",
+                                                      "section":  "sounds",
+                                                      "url":  "https://vsthemes.org/en/themes/sounds/24844-ubuntu.html",
+                                                      "title":  "Ubuntu Linux"
+                                                  },
+                                        "seed":  true
+                                    },
+                                    {
+                                        "id":  "vst-sounds-14469",
+                                        "name":  "Playstation 4",
+                                        "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                        "category":  "VSThemes",
+                                        "source":  "VSThemes",
+                                        "page":  1,
+                                        "reference":  "https://vsthemes.org/en/themes/sounds/14469-playstation-4.html",
+                                        "downloadUrl":  "https://vsthemes.org/en/themes/sounds/14469-playstation-4.html",
+                                        "preview":  "https://play.vsthemes.org/nova/640480/729/3d5729781990853a71d7c5923c13a3f7.webp?md5=gkrPcoFD6zWitFJf8HwM6g\u0026expires=1795861407",
+                                        "vsthemesHydrated":  false,
+                                        "apply":  {
+                                                      "type":  "vsthemes-pending",
+                                                      "section":  "sounds",
+                                                      "url":  "https://vsthemes.org/en/themes/sounds/14469-playstation-4.html",
+                                                      "title":  "Playstation 4"
+                                                  },
+                                        "seed":  true
+                                    },
+                                    {
+                                        "id":  "vst-sounds-14949",
+                                        "name":  "Portal 2",
+                                        "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                        "category":  "VSThemes",
+                                        "source":  "VSThemes",
+                                        "page":  1,
+                                        "reference":  "https://vsthemes.org/en/themes/sounds/14949-portal-2.html",
+                                        "downloadUrl":  "https://vsthemes.org/en/themes/sounds/14949-portal-2.html",
+                                        "preview":  "https://play.vsthemes.org/nova/640480/255/f592551c14bc75c0e8586a56187da4bb.webp?md5=wx9cJCcQcHwRjApUwUiuCA\u0026expires=1795861407",
+                                        "vsthemesHydrated":  false,
+                                        "apply":  {
+                                                      "type":  "vsthemes-pending",
+                                                      "section":  "sounds",
+                                                      "url":  "https://vsthemes.org/en/themes/sounds/14949-portal-2.html",
+                                                      "title":  "Portal 2"
+                                                  },
+                                        "seed":  true
+                                    },
+                                    {
+                                        "id":  "vst-sounds-24830",
+                                        "name":  "Alien Isolation",
+                                        "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                        "category":  "VSThemes",
+                                        "source":  "VSThemes",
+                                        "page":  1,
+                                        "reference":  "https://vsthemes.org/en/themes/sounds/24830-alien-isolation.html",
+                                        "downloadUrl":  "https://vsthemes.org/en/themes/sounds/24830-alien-isolation.html",
+                                        "preview":  "https://play.vsthemes.org/nova/640480/478/5244785f243e3575846b481cc64d32d8.webp?md5=vY9Iy1ZT_MHa0hIRPqkokg\u0026expires=1795861407",
+                                        "vsthemesHydrated":  false,
+                                        "apply":  {
+                                                      "type":  "vsthemes-pending",
+                                                      "section":  "sounds",
+                                                      "url":  "https://vsthemes.org/en/themes/sounds/24830-alien-isolation.html",
+                                                      "title":  "Alien Isolation"
+                                                  },
+                                        "seed":  true
+                                    }
+                                ],
+                     "themes_ref":  [
+                                        {
+                                            "id":  "vst-themes_ref-70054",
+                                            "name":  "Goruda V2",
+                                            "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                            "category":  "VSThemes",
+                                            "source":  "VSThemes",
+                                            "page":  1,
+                                            "reference":  "https://vsthemes.org/en/themes/windows11/70054-goruda-v2.html",
+                                            "downloadUrl":  "https://vsthemes.org/en/themes/windows11/70054-goruda-v2.html",
+                                            "preview":  "https://play.vsthemes.org/nova/640480/e3d/1d6e3d4315ade25943656c1478b6dee9.webp?md5=yLExJ13Wvj_UsBCcr69R1w\u0026expires=1795861407",
+                                            "vsthemesHydrated":  false,
+                                            "apply":  {
+                                                          "type":  "vsthemes-pending",
+                                                          "section":  "themes_ref",
+                                                          "url":  "https://vsthemes.org/en/themes/windows11/70054-goruda-v2.html",
+                                                          "title":  "Goruda V2"
+                                                      },
+                                            "seed":  true
+                                        },
+                                        {
+                                            "id":  "vst-themes_ref-48334",
+                                            "name":  "Mac OS Style",
+                                            "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                            "category":  "VSThemes",
+                                            "source":  "VSThemes",
+                                            "page":  1,
+                                            "reference":  "https://vsthemes.org/en/themes/windows11/48334-macos.html",
+                                            "downloadUrl":  "https://vsthemes.org/en/themes/windows11/48334-macos.html",
+                                            "preview":  "https://play.vsthemes.org/nova/640480/8bd/5928bd9410cf63a656fbad162c3e784d.webp?md5=OEE_ss5dMdq6sbzWPQ2b5g\u0026expires=1795861407",
+                                            "vsthemesHydrated":  false,
+                                            "apply":  {
+                                                          "type":  "vsthemes-pending",
+                                                          "section":  "themes_ref",
+                                                          "url":  "https://vsthemes.org/en/themes/windows11/48334-macos.html",
+                                                          "title":  "Mac OS Style"
+                                                      },
+                                            "seed":  true
+                                        },
+                                        {
+                                            "id":  "vst-themes_ref-36810",
+                                            "name":  "Bib 3",
+                                            "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                            "category":  "VSThemes",
+                                            "source":  "VSThemes",
+                                            "page":  1,
+                                            "reference":  "https://vsthemes.org/en/themes/windows11/36810-bib3.html",
+                                            "downloadUrl":  "https://vsthemes.org/en/themes/windows11/36810-bib3.html",
+                                            "preview":  "https://play.vsthemes.org/nova/640480/e5f/46be5f7cb45e28e38fa9abaaf0e90b38.webp?md5=QUCqfFY2JO6PsYr0gzRZWw\u0026expires=1795861407",
+                                            "vsthemesHydrated":  false,
+                                            "apply":  {
+                                                          "type":  "vsthemes-pending",
+                                                          "section":  "themes_ref",
+                                                          "url":  "https://vsthemes.org/en/themes/windows11/36810-bib3.html",
+                                                          "title":  "Bib 3"
+                                                      },
+                                            "seed":  true
+                                        },
+                                        {
+                                            "id":  "vst-themes_ref-67446",
+                                            "name":  "Syntwave 84",
+                                            "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                            "category":  "VSThemes",
+                                            "source":  "VSThemes",
+                                            "page":  1,
+                                            "reference":  "https://vsthemes.org/en/themes/windows11/67446-synthwave-84.html",
+                                            "downloadUrl":  "https://vsthemes.org/en/themes/windows11/67446-synthwave-84.html",
+                                            "preview":  "https://play.vsthemes.org/nova/640480/de2/48bde2a6fc4efaa8684ba36c40b679ab.webp?md5=QLeJ4BksTGqavhNaONHfLA\u0026expires=1795861407",
+                                            "vsthemesHydrated":  false,
+                                            "apply":  {
+                                                          "type":  "vsthemes-pending",
+                                                          "section":  "themes_ref",
+                                                          "url":  "https://vsthemes.org/en/themes/windows11/67446-synthwave-84.html",
+                                                          "title":  "Syntwave 84"
+                                                      },
+                                            "seed":  true
+                                        },
+                                        {
+                                            "id":  "vst-themes_ref-71967",
+                                            "name":  "Windows 12 Light and Dark",
+                                            "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                            "category":  "VSThemes",
+                                            "source":  "VSThemes",
+                                            "page":  1,
+                                            "reference":  "https://vsthemes.org/en/themes/windows11/71967-windows-12.html",
+                                            "downloadUrl":  "https://vsthemes.org/en/themes/windows11/71967-windows-12.html",
+                                            "preview":  "https://play.vsthemes.org/nova/640480/f76/7bcf7657b0fb00c2fb67718ca6277d6e.webp?md5=pmXMtK_5J5yukRepoaGdvw\u0026expires=1795861407",
+                                            "vsthemesHydrated":  false,
+                                            "apply":  {
+                                                          "type":  "vsthemes-pending",
+                                                          "section":  "themes_ref",
+                                                          "url":  "https://vsthemes.org/en/themes/windows11/71967-windows-12.html",
+                                                          "title":  "Windows 12 Light and Dark"
+                                                      },
+                                            "seed":  true
+                                        },
+                                        {
+                                            "id":  "vst-themes_ref-12174",
+                                            "name":  "Lovelace",
+                                            "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                            "category":  "VSThemes",
+                                            "source":  "VSThemes",
+                                            "page":  1,
+                                            "reference":  "https://vsthemes.org/en/themes/windows11/12174-lovelace.html",
+                                            "downloadUrl":  "https://vsthemes.org/en/themes/windows11/12174-lovelace.html",
+                                            "preview":  "https://play.vsthemes.org/nova/640480/13e/a5d13eb86d45a1c0ae8a1b5a8f5dbc1d.webp?md5=Uzj25Kg45oL2OkxZVscuqg\u0026expires=1795861407",
+                                            "vsthemesHydrated":  false,
+                                            "apply":  {
+                                                          "type":  "vsthemes-pending",
+                                                          "section":  "themes_ref",
+                                                          "url":  "https://vsthemes.org/en/themes/windows11/12174-lovelace.html",
+                                                          "title":  "Lovelace"
+                                                      },
+                                            "seed":  true
+                                        },
+                                        {
+                                            "id":  "vst-themes_ref-53289",
+                                            "name":  "Everforest",
+                                            "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                            "category":  "VSThemes",
+                                            "source":  "VSThemes",
+                                            "page":  1,
+                                            "reference":  "https://vsthemes.org/en/themes/windows11/53289-everforest-windows-10-11.html",
+                                            "downloadUrl":  "https://vsthemes.org/en/themes/windows11/53289-everforest-windows-10-11.html",
+                                            "preview":  "https://play.vsthemes.org/nova/640480/6d7/49d6d7457e48122670a19427405567f3.webp?md5=aOYizWEELP6CnlRCkAjcRg\u0026expires=1795861407",
+                                            "vsthemesHydrated":  false,
+                                            "apply":  {
+                                                          "type":  "vsthemes-pending",
+                                                          "section":  "themes_ref",
+                                                          "url":  "https://vsthemes.org/en/themes/windows11/53289-everforest-windows-10-11.html",
+                                                          "title":  "Everforest"
+                                                      },
+                                            "seed":  true
+                                        },
+                                        {
+                                            "id":  "vst-themes_ref-69906",
+                                            "name":  "Night Owl",
+                                            "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                            "category":  "VSThemes",
+                                            "source":  "VSThemes",
+                                            "page":  1,
+                                            "reference":  "https://vsthemes.org/en/themes/windows11/69906-night-owl.html",
+                                            "downloadUrl":  "https://vsthemes.org/en/themes/windows11/69906-night-owl.html",
+                                            "preview":  "https://play.vsthemes.org/nova/640480/05e/bf705e184a193372f3f194b9438aef6c.webp?md5=GaAqlg4sTiPuQY2ZytGKzA\u0026expires=1795861407",
+                                            "vsthemesHydrated":  false,
+                                            "apply":  {
+                                                          "type":  "vsthemes-pending",
+                                                          "section":  "themes_ref",
+                                                          "url":  "https://vsthemes.org/en/themes/windows11/69906-night-owl.html",
+                                                          "title":  "Night Owl"
+                                                      },
+                                            "seed":  true
+                                        },
+                                        {
+                                            "id":  "vst-themes_ref-67571",
+                                            "name":  "Andromeda",
+                                            "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                            "category":  "VSThemes",
+                                            "source":  "VSThemes",
+                                            "page":  1,
+                                            "reference":  "https://vsthemes.org/en/themes/windows11/67571-andromeda.html",
+                                            "downloadUrl":  "https://vsthemes.org/en/themes/windows11/67571-andromeda.html",
+                                            "preview":  "https://play.vsthemes.org/nova/640480/0f5/5680f50611587438231180762261c7df.webp?md5=ULdQ5NsNaPBu9m--ilU_cQ\u0026expires=1795861407",
+                                            "vsthemesHydrated":  false,
+                                            "apply":  {
+                                                          "type":  "vsthemes-pending",
+                                                          "section":  "themes_ref",
+                                                          "url":  "https://vsthemes.org/en/themes/windows11/67571-andromeda.html",
+                                                          "title":  "Andromeda"
+                                                      },
+                                            "seed":  true
+                                        },
+                                        {
+                                            "id":  "vst-themes_ref-52001",
+                                            "name":  "Minimalism",
+                                            "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                            "category":  "VSThemes",
+                                            "source":  "VSThemes",
+                                            "page":  1,
+                                            "reference":  "https://vsthemes.org/en/themes/windows11/52001-minimializm-windows11.html",
+                                            "downloadUrl":  "https://vsthemes.org/en/themes/windows11/52001-minimializm-windows11.html",
+                                            "preview":  "https://play.vsthemes.org/nova/640480/3f3/4d03f3dd7e840a991211dd457c40c9b7.webp?md5=fYIegqcDsoW2QN5Qp8Au9w\u0026expires=1795861407",
+                                            "vsthemesHydrated":  false,
+                                            "apply":  {
+                                                          "type":  "vsthemes-pending",
+                                                          "section":  "themes_ref",
+                                                          "url":  "https://vsthemes.org/en/themes/windows11/52001-minimializm-windows11.html",
+                                                          "title":  "Minimalism"
+                                                      },
+                                            "seed":  true
+                                        },
+                                        {
+                                            "id":  "vst-themes_ref-69323",
+                                            "name":  "Goruda",
+                                            "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                            "category":  "VSThemes",
+                                            "source":  "VSThemes",
+                                            "page":  1,
+                                            "reference":  "https://vsthemes.org/en/themes/windows11/69323-goruda.html",
+                                            "downloadUrl":  "https://vsthemes.org/en/themes/windows11/69323-goruda.html",
+                                            "preview":  "https://play.vsthemes.org/nova/640480/82b/89b82bb041ae08f1943f9b489153f26a.webp?md5=V1a-RBudZpmffcH5rwHJgg\u0026expires=1795861407",
+                                            "vsthemesHydrated":  false,
+                                            "apply":  {
+                                                          "type":  "vsthemes-pending",
+                                                          "section":  "themes_ref",
+                                                          "url":  "https://vsthemes.org/en/themes/windows11/69323-goruda.html",
+                                                          "title":  "Goruda"
+                                                      },
+                                            "seed":  true
+                                        },
+                                        {
+                                            "id":  "vst-themes_ref-71137",
+                                            "name":  "Windows XP 2025",
+                                            "description":  "Recurso de VSThemes. Clic: abre su ficha para descargarlo; después impórtalo con «Importar paquete de VSThemes...».",
+                                            "category":  "VSThemes",
+                                            "source":  "VSThemes",
+                                            "page":  1,
+                                            "reference":  "https://vsthemes.org/en/themes/windows11/71137-windows-xp-2025.html",
+                                            "downloadUrl":  "https://vsthemes.org/en/themes/windows11/71137-windows-xp-2025.html",
+                                            "preview":  "https://play.vsthemes.org/nova/640480/a63/f65a63908dda2ab0148b2a2c48ee0b5d.webp?md5=1MvB9BVhV7WBCsyLbpZVow\u0026expires=1795861407",
+                                            "vsthemesHydrated":  false,
+                                            "apply":  {
+                                                          "type":  "vsthemes-pending",
+                                                          "section":  "themes_ref",
+                                                          "url":  "https://vsthemes.org/en/themes/windows11/71137-windows-xp-2025.html",
+                                                          "title":  "Windows XP 2025"
+                                                      },
+                                            "seed":  true
+                                        }
+                                    ]
+                 }
+}

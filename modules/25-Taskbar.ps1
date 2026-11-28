@@ -1,4 +1,4 @@
-# 25-Taskbar.ps1 - ajustes nativos de la barra de tareas (los estilos visuales van en 30-Windhawk)
+﻿# 25-Taskbar.ps1 - ajustes nativos de la barra de tareas (los estilos visuales van en 30-Windhawk)
 param($Config, $Root)
 
 $t   = $Config.taskbar

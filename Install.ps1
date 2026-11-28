@@ -18,6 +18,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$script:ZKExitCode = 0
 $Root = $PSScriptRoot
 if (-not $ConfigPath) { $ConfigPath = Join-Path $Root 'config.json' }
 if ($Only) { $Only = $Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } }
@@ -36,14 +37,18 @@ if (-not $isAdmin -and -not $DryRun) {
 }
 
 # --- Preparacion ---
-if (-not $BackupDir) { $BackupDir = Join-Path $Root ("backups\" + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
+# En simulacion no se crea nada en backups\ (asi Restore.ps1 y la limpieza nunca eligen una carpeta vacia como "ultima copia")
+if (-not $BackupDir) {
+    $BackupDir = if ($DryRun) { Join-Path $Root ("cache\dryrun\" + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
+                 else { Join-Path $Root ("backups\" + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
+}
 New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
 Start-Transcript -Path (Join-Path $BackupDir 'install.log') | Out-Null
 
 try {
     Import-Module (Join-Path $Root 'modules\Core.psm1') -Force -DisableNameChecking -Global
     Import-Module (Join-Path $Root 'modules\Windhawk.psm1') -Force -DisableNameChecking -Global
-    $global:ZKPendingIcon = $null
+    $global:ZKPendingIcon = $null; $global:ZKPendingMods = $null
     $Config = Get-Content $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
     Initialize-ZKCustom -Root $Root -BackupDir $BackupDir -DryRun:$DryRun
 
@@ -82,7 +87,8 @@ try {
 
     # Un solo reinicio del Explorador (el cambio de iconos va dentro, con el Explorador cerrado).
     # Se detiene Lively antes de reiniciar Explorer y se relanza despues para evitar su error de "Explorer reiniciado dos veces en 30s".
-    if (-not $NoExplorerRestart -or $global:ZKPendingIcon) {
+    # Hay mods de Windhawk pendientes: el reinicio es obligatorio (se aplican con el Explorador cerrado)
+    if (-not $NoExplorerRestart -or $global:ZKPendingIcon -or $global:ZKPendingMods) {
         $livelyExe = $null
         $livelyWasRunning = $false
         if (-not $DryRun) {
@@ -94,7 +100,7 @@ try {
                 Start-Sleep -Milliseconds 600
             }
         }
-        Restart-Explorer -WhileStopped { Invoke-PendingIconChange }
+        Restart-Explorer -WhileStopped { Invoke-PendingWindhawkChanges }
         if ($livelyWasRunning -and -not $DryRun) {
             if (-not $livelyExe) {
                 $livelyExe = @("$env:LOCALAPPDATA\Programs\Lively Wallpaper\Lively.exe", "$env:ProgramFiles\Lively Wallpaper\Lively.exe", "${env:ProgramFiles(x86)}\Lively Wallpaper\Lively.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -115,9 +121,16 @@ try {
     }
 
     Write-Section 'Listo'
-    if ($failed) { Write-Step "$failed modulo(s) con errores; revisa el log." -Level Warn }
-    Write-Step "Para deshacer: .\Restore.ps1 -BackupDir `"$BackupDir`"" -Level Ok
+    if ($failed) { Write-Step "$failed modulo(s) con errores; revisa el log." -Level Warn; $script:ZKExitCode = 1 }
+    if ($DryRun) { Write-Step 'Simulacion terminada: no se ha cambiado nada en Windows ni en backups' -Level Ok }
+    else { Write-Step "Para deshacer: .\Restore.ps1 -BackupDir `"$BackupDir`"" -Level Ok }
+}
+catch {
+    $msg = "Instalacion detenida: $($_.Exception.Message)"
+    if (Get-Command Write-Step -ErrorAction SilentlyContinue) { Write-Step $msg -Level Error } else { Write-Host "[XX] $msg" -ForegroundColor Red }
+    $script:ZKExitCode = 1
 }
 finally {
     Stop-Transcript | Out-Null
 }
+exit $script:ZKExitCode

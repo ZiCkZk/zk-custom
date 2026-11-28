@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     Lo ejecuta la tarea programada "ZK-Custom Dia y noche": aplica la paleta de dia o de noche segun la hora.
