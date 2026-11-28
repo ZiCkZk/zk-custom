@@ -16,7 +16,7 @@
 
 1. **Antes de cambiar nada:**
    - Ejecuta la batería de pruebas y anota el resultado base:
-     `powershell -STA -ExecutionPolicy Bypass -File .\Wizard.ps1 -SelfTest` (debe dar `ExitCode 0` y 14 `[PASS]`).
+     `powershell -STA -ExecutionPolicy Bypass -File .\Wizard.ps1 -SelfTest` (debe dar `ExitCode 0` y 15 `[PASS]`).
    - El SelfTest está aislado en `cache\selftest\`: **no** toca `profiles\autosave-anterior.json` ni `backups\` (TEST 11 lo verifica con hash).
 2. **Al editar `.ps1` / `.psm1`:**
    - Guarda siempre en **UTF-8 con BOM**.
@@ -95,6 +95,7 @@ Los **módulos de aplicación** se ejecutan desde `Install.ps1` como `& .\module
 | `ThemeComposerAgent.psm1` | Composición de temas (§7), WCAG (`Get-ZKContrastRatio` ≥ 4,5:1), temas propios (`Save/Rename/Copy/Remove-ZKCustomTheme`), temas oficiales ocultos, `Save-ZKSessionAutosave -Path`, `Get-ZKImageDominantColors`, `Get-ZKImageAccentHex`, `Get-ZKUserOwnedCandidates`, `Start-ZKThemeComposerJob`, `Start-ZKThemeBatchJob`, `ConvertFrom-ZKVSThemeToWindhawk`. |
 | `OrbArt.ps1`, `OrbPremium.ps1` | Orbs vectoriales (`Build-ZKVectorOrbsHD`, 16 HD), validación (`Test-ZKOrbImageValid`, `Test-ZKOrbStripShape`), `ConvertTo-OrbSet` (3 estados a 256 px, **sin esfera artificial**), `Convert-ZKOrbBmpToPng`, `Import-ZKVSThemesOrbPack`, `Import-ZKOrbPacksFromFolder`, `Invoke-ZKPurgeDeviantArtOrbs` (solo `da-*`/`deviant*`). |
 | `IconTools.ps1` | `Get-IconBitmap`, `Test-IconResource`, `Build-ZKIconPackDll` (`.ico` → DLL), `Read-ZKResFile`/`Write-ZKResFile`, `Build-ZKIconDllsFrom7tsp` (§6.4). |
+| `Shortcuts.ps1` | Accesos directos con el icono de la app: `Repair-ZKShortcuts` (escritorio, menú Inicio y barra de tareas anclada; solo `.lnk` cuyo destino es `ZK-Custom.exe`/`Wizard.cmd`; corrige destino/icono inexistentes, p. ej. tras mover la carpeta, y pone el AppUserModelID `ZiCk.ZK-Custom` de la ventana vía `IPropertyStore`), `New-ZKShortcut`, `Get-ZKLinkAppId` (lectura por `Shell.Application`; el `GetAppId` de C# no lee bien). |
 | `AnimatedPreview.ps1` | `Build-ZKAnimatedPreviews` (captura con Edge de cada plantilla HTML con la paleta, modo `#preview`), `Get-ZKAnimatedPreviewPath`, `Save-ZKVideoThumbnail` (miniatura del Explorador vía `IShellItemImageFactory`). |
 
 ### 2.3 Catálogo (`catalog\`)
@@ -155,10 +156,11 @@ Los **módulos de aplicación** se ejecutan desde `Install.ps1` como `& .\module
 1. **Elevación:** se autoeleva si no es administrador (salvo `-SelfTest`).
 2. **Rutas:** `$CacheDir`, `$SelfTestDir` (`cache\selftest`) y `$AutosavePath` (en `-SelfTest` apunta a `cache\selftest\`). Además se guarda la huella `$SelfTestGuard` (hash del autosave real y lista de `backups\`).
 3. **`$ThumbDir = assets\thumbs`:** migra lo que quede en `cache\thumbs`.
-4. **Módulos:** importa `Core`, `Compat`, `Windhawk`, `SearchAgents`, `CatalogExpanderAgent` y `ThemeComposerAgent`; carga con *dot-source* `OrbArt`, `OrbPremium`, `IconTools`, `90-DeepClean` y `AnimatedPreview`.
+4. **Módulos:** importa `Core`, `Compat`, `Windhawk`, `SearchAgents`, `CatalogExpanderAgent` y `ThemeComposerAgent`; carga con *dot-source* `OrbArt`, `OrbPremium`, `IconTools`, `90-DeepClean`, `AnimatedPreview` y `Shortcuts`.
 5. **Orbs:** ejecuta `Invoke-ZKPurgeDeviantArtOrbs` (solo restos de DeviantArt), `Build-ZKVectorOrbsHD` si falta `startbtn.json` e `Import-ZKOrbPacksFromFolder`.
 6. **Interfaz:** construye `$Steps` (31 secciones, §3.2), `$OptSpecs` (ajustes por sección), el XAML y `$UI`.
 7. **Monitor de batería huérfano:** si `battery.enabled` no es verdadero y `ZK-BatteryBar` está en marcha, se detiene y se quita su tarea.
+7b. **Accesos directos:** fuera de SelfTest, `Start-ZKUiJob 'repair-shortcuts'` ejecuta `Repair-ZKShortcuts` en segundo plano y refresca la caché de iconos (`ie4uinit -show`) si reparó alguno. Botón `createShortcut` en Mis perfiles → `New-ZKAppShortcuts` (escritorio + menú Inicio).
 8. **`$DailySyncTimer`:** cada 30 min comprueba si toca sincronizar VSThemes. Además, al arrancar se muestra el aviso de pausa si lo hay y se lanza la sincronización si `Test-ZKVSThemesAutoSyncNeeded` (no en Bajos recursos ni en SelfTest).
 
 ### 3.2 Secciones (`$Steps`)
@@ -483,7 +485,7 @@ Una carpeta es **restaurable** si contiene alguno de esos marcadores (`Test-ZKRe
 
 ## 9. Pruebas
 
-### 9.1 `Wizard.ps1 -SelfTest` (14 suites, aisladas en `cache\selftest\`)
+### 9.1 `Wizard.ps1 -SelfTest` (15 suites, aisladas en `cache\selftest\`)
 
 | Test | Cubre |
 |---|---|
@@ -501,6 +503,7 @@ Una carpeta es **restaurable** si contiene alguno de esos marcadores (`Test-ZKRe
 | 12 | Tiras StartIsBack/Win7/Win10, packs en «Mis orbs», 7tsp `.res` → DLL, sitemap, miniaturas persistentes, previa de fondos animados, Asistente IA, `ConvertTo-Hashtable` (12g), protección de datos (12h: purga, sincronización sin red, DeepClean), detección de descargas. |
 | 13 | Presupuesto y pausa de VSThemes, aviso, sincronización diaria. |
 | 14 | Mods con el Explorador cerrado, ajustes no declarados, lockclock 0.6, Lively 2.x, recursos propios en temas generados. |
+| 15 | Accesos directos: icono y destino de una ruta antigua reparados, AppUserModelID, idempotencia, `.lnk` ajenos intactos, botón y reparación al abrir. |
 
 ### 9.2 Contrato de verificación (antes de cada commit)
 
@@ -511,7 +514,7 @@ Get-ChildItem $r -Recurse -Include *.ps1,*.psm1 -File | ? { $_.FullName -notmatc
   $b=[IO.File]::ReadAllBytes($_.FullName); $e=$null; [void][Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$null,[ref]$e)
   if (-not ($b[0] -eq 0xEF -and $b[1] -eq 0xBB) -or $e.Count -or [regex]::IsMatch([IO.File]::ReadAllText($_.FullName),'[\x00-\x08\x0B\x0C\x0E-\x1F]')) { $_.FullName } }
 # 2) Pruebas
-powershell -STA -ExecutionPolicy Bypass -File .\Wizard.ps1 -SelfTest      # ExitCode 0, 14 [PASS]
+powershell -STA -ExecutionPolicy Bypass -File .\Wizard.ps1 -SelfTest      # ExitCode 0, 15 [PASS]
 .\Install.cmd -DryRun                                                      # ExitCode 0, backups\ sin cambios
 # 3) Si se tocó el catálogo o las fuentes
 powershell -STA -ExecutionPolicy Bypass -File .\catalog\Build-Catalog.ps1

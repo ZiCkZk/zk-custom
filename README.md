@@ -51,7 +51,7 @@ Al aplicar estilos de Windhawk, el **Explorador se cierra unos segundos y vuelve
 ## Secciones
 
 ### Inicio
-- **Mis perfiles:** guarda tu estilo con nombre, vuelve a él con un clic, expórtalo o impórtalo (`profiles\`).
+- **Mis perfiles:** guarda tu estilo con nombre, vuelve a él con un clic, expórtalo o impórtalo (`profiles\`). Desde aquí también puedes **crear el acceso directo** de ZK-Custom en el escritorio y en el menú Inicio (con su icono). Si mueves la carpeta del programa, al abrirlo repara solo los accesos directos antiguos para que no pierdan el icono.
 - **Temas listos:** 22 temas curados, tus temas propios («Mis temas») y sugerencias generadas.
   - **«🔄 Refrescar opciones»** crea 6 sugerencias a partir de 8 arquetipos maestros: Desk Anime, Garuda Cyber-Neon, MacOS Spatial Glass, Synthwave 84, Valorant HUD, Nothing OS, Everforest/Night Owl y Windows XP/Aero.
   - **⭐ Guardar** pasa una sugerencia a «Mis temas». También puedes renombrar, duplicar, eliminar y «Crear tema con mis elecciones».
@@ -207,7 +207,7 @@ Tras una actualización de Windows (cambio de compilación o UBR), una tarea pro
 .\Restore.ps1 -BackupDir .\backups\20261128-001815-aplicar
 .\Restore.ps1 -All -Force
 
-# Batería de pruebas automáticas (14 suites, aislada en cache\selftest\)
+# Batería de pruebas automáticas (15 suites, aislada en cache\selftest\)
 powershell -STA -ExecutionPolicy Bypass -File .\Wizard.ps1 -SelfTest
 
 # Recompilar el monitor de batería (lo detiene y lo relanza; si corre como administrador, usa una consola de administrador)

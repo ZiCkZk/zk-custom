@@ -85,6 +85,7 @@ Import-Module (Join-Path $Root 'modules\CatalogExpanderAgent.psm1') -Force -Disa
 . (Join-Path $Root 'modules\IconTools.ps1')
 . (Join-Path $Root 'modules\90-DeepClean.ps1')
 . (Join-Path $Root 'modules\AnimatedPreview.ps1')
+. (Join-Path $Root 'modules\Shortcuts.ps1')
 . (Join-Path $Root 'modules\22-Sounds.ps1') -Config $null -Root $Root
 . (Join-Path $Root 'modules\40-Cursors.ps1') -Config $null -Root $Root
 
@@ -1070,6 +1071,7 @@ $OptSpecs = @{
     )
     profiles = @(
         @{ K = 'saveProfile';   L = 'Guardar mi estilo actual como perfil...'; T = 'button' }
+        @{ K = 'createShortcut'; L = 'Crear acceso directo de ZK-Custom (escritorio e Inicio)'; T = 'button' }
         @{ K = 'exportProfile'; L = 'Exportar el perfil elegido...';           T = 'button' }
         @{ K = 'importProfile'; L = 'Importar un perfil...';                   T = 'button' }
         @{ K = 'deleteProfile'; L = 'Borrar el perfil elegido';                T = 'button' }
@@ -3259,7 +3261,7 @@ function Build-Options {
                 $btn = New-Object Windows.Controls.Button -Property @{ Content = $s.L; Margin = '0,10,0,0'; HorizontalAlignment = 'Left'; Tag = $s.K }
                 $btn.Add_Click({ param($c) switch ($c.Tag) {
                     'uploadOrb' { Select-CustomOrb } 'importOrbs' { Import-OrbLibrary } 'removeOrb' { Remove-LibraryOrb }
-                    'pickVideo' { Select-AnimatedVideo } 'saveProfile' { Save-Profile } 'exportProfile' { Export-Profile }
+                    'pickVideo' { Select-AnimatedVideo } 'createShortcut' { New-ZKAppShortcuts } 'saveProfile' { Save-Profile } 'exportProfile' { Export-Profile }
                     'importProfile' { Import-Profile } 'deleteProfile' { Remove-Profile } 'noGlass' { Select-NoGlassApps }
                     'factoryReset' { Invoke-FactoryResetAndCleanBackups }
                     'composeFromSel' { Invoke-ComposeFromSelections } 'duplicateTheme' { Invoke-DuplicateCustomTheme }
@@ -4925,6 +4927,26 @@ if ($State.FixMsg) { Set-Status $State.FixMsg }
 if ($State.LowAuto -and $State.LowAuto.LowEnd) {
     Set-Status "Este equipo tiene $($State.LowAuto.Reasons -join ', '): se activó «Bajos recursos» (arriba a la derecha). Puedes quitarlo cuando quieras."
 }
+function New-ZKAppShortcuts {
+    try {
+        $d = New-ZKShortcut -Root $Root -Where Desktop; $m = New-ZKShortcut -Root $Root -Where StartMenu
+        Start-Process ie4uinit.exe -ArgumentList '-show' -WindowStyle Hidden
+        Set-Status "Accesos directos creados con el icono de ZK-Custom: $d y $m."
+    } catch { Set-Status "No se pudo crear el acceso directo: $($_.Exception.Message)" }
+}
+# Accesos directos de ZK-Custom con icono o destino perdidos (p. ej. tras mover la carpeta): se reparan solos al abrir,
+# en segundo plano, y se agrupan con la ventana en la barra de tareas (AppUserModelID)
+if (-not $SelfTest) {
+    Start-ZKUiJob 'repair-shortcuts' {
+        param($r)
+        . (Join-Path $r 'modules\Shortcuts.ps1')
+        @(Repair-ZKShortcuts -Root $r)
+    } @($Root) {
+        param($res, $err, $ctx)
+        $n = @($res | Where-Object { $_ -and $_.Shortcut }).Count
+        if ($n -gt 0) { Start-Process ie4uinit.exe -ArgumentList '-show' -WindowStyle Hidden; Set-Status "$n acceso(s) directo(s) de ZK-Custom reparados (icono y agrupación en la barra de tareas)." }
+    }
+}
 # Sincronización silenciosa en segundo plano de VSThemes (máximo 1 vez cada 24 h; desactivada en Bajos recursos y SelfTest)
 # Monitor de batería huérfano: si está desactivado en config.json no debe seguir sondeando dispositivos en segundo plano
 if (-not $SelfTest -and -not ($State.Config.battery -and $State.Config.battery.enabled)) {
@@ -5674,6 +5696,22 @@ if ($SelfTest) {
         $ownT = Get-ZKUserOwnedCandidates -Root $Root
         if (-not $ownT.ContainsKey('startbtn') -or -not $ownT.ContainsKey('icons')) { throw 'FAIL TEST 14g: los temas generados no consultan «Mis orbs» ni los packs importados.' }
         "[PASS] Explorador estable (mods con el Explorador cerrado), ajustes no declarados omitidos, reloj de bloqueo migrado a lock-screen-clock-styler 0.6, Lively 2.x y temas generados con tus recursos propios ($(@($ownT.startbtn).Count) orbs, $(@($ownT.icons).Count) packs de iconos)."
+
+        # TEST 15: accesos directos de ZK-Custom con el icono de la aplicación (destino/icono de una carpeta antigua → se
+        # reparan) y agrupados con la ventana (AppUserModelID); los accesos de otras aplicaciones no se tocan
+        $lkDir = Join-Path $SelfTestDir 'shortcuts'; Remove-Item $lkDir -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force -Path $lkDir | Out-Null
+        $lkSh = New-Object -ComObject WScript.Shell
+        $lkOld = $lkSh.CreateShortcut((Join-Path $lkDir 'ZK viejo.lnk')); $lkOld.TargetPath = 'C:\ZK-Ruta-Que-No-Existe\ZK-Custom.exe'; $lkOld.IconLocation = 'C:\ZK-Ruta-Que-No-Existe\ZK-Custom.exe,0'; $lkOld.Save()
+        $lkOther = $lkSh.CreateShortcut((Join-Path $lkDir 'Bloc.lnk')); $lkOther.TargetPath = "$env:windir\notepad.exe"; $lkOther.Save()
+        $lkFix = @(Repair-ZKShortcuts -Root $Root -Folders @($lkDir))
+        $lkRe = $lkSh.CreateShortcut((Join-Path $lkDir 'ZK viejo.lnk')); $lkExe = Join-Path $Root 'ZK-Custom.exe'
+        if ($lkFix.Count -ne 1 -or $lkRe.TargetPath -ne $lkExe -or $lkRe.IconLocation -ne "$lkExe,0") { throw "FAIL TEST 15a: un acceso directo con la ruta antigua no recupera el icono de ZK-Custom ($($lkRe.IconLocation))." }
+        if ((Get-ZKLinkAppId -Path (Join-Path $lkDir 'ZK viejo.lnk')) -ne 'ZiCk.ZK-Custom') { throw 'FAIL TEST 15b: el acceso directo no se agrupa con la ventana (AppUserModelID).' }
+        if (@(Repair-ZKShortcuts -Root $Root -Folders @($lkDir)).Count) { throw 'FAIL TEST 15c: la reparación no es idempotente.' }
+        Remove-Item $lkDir -Recurse -Force -ErrorAction SilentlyContinue
+        $wzT = Get-Content (Join-Path $Root 'Wizard.ps1') -Raw -Encoding UTF8
+        if ($wzT -notmatch "'createShortcut' \{ New-ZKAppShortcuts \}" -or $wzT -notmatch "Start-ZKUiJob 'repair-shortcuts'") { throw 'FAIL TEST 15d: falta el botón «Crear acceso directo» o la reparación al abrir.' }
+        "[PASS] Accesos directos: icono de ZK-Custom recuperado tras mover la carpeta, agrupados con la ventana y sin tocar los de otras aplicaciones."
     } finally {
         Remove-Item $testDir -Recurse -Force -ErrorAction SilentlyContinue
     }
