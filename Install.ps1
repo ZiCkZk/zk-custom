@@ -30,7 +30,7 @@ if (-not $isAdmin -and -not $DryRun) {
     foreach ($kv in $PSBoundParameters.GetEnumerator()) {
         if ($kv.Value -is [System.Management.Automation.SwitchParameter]) { if ($kv.Value.IsPresent) { $argList += "-$($kv.Key)" } }
         elseif ($kv.Value -is [array]) { $argList += "-$($kv.Key)", ($kv.Value -join ',') }
-        else { $argList += "-$($kv.Key)", "`"$($kv.Value)`"" }
+        else { $safeVal = ([string]$kv.Value) -replace '"', '\"'; $argList += "-$($kv.Key)", "`"$safeVal`"" }
     }
     Start-Process powershell.exe -Verb RunAs -ArgumentList $argList
     exit
@@ -51,6 +51,12 @@ try {
     $global:ZKPendingIcon = $null; $global:ZKPendingMods = $null
     $Config = Get-Content $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
     Initialize-ZKCustom -Root $Root -BackupDir $BackupDir -DryRun:$DryRun
+    $iu = Get-ZKInteractiveUserContext
+    if ($iu -and $iu.IsDifferentAccount -and -not $DryRun) {
+        if ($iu.AppData)      { $env:APPDATA      = $iu.AppData }
+        if ($iu.LocalAppData) { $env:LOCALAPPDATA = $iu.LocalAppData }
+        Write-Step "Elevacion UAC bajo otra cuenta: redirigiendo perfil y registro al usuario interactivo $($iu.UserName) ($($iu.SID))" -Level Ok
+    }
 
     Write-Section "ZK-Custom :: $($Config.meta.name) v$($Config.meta.version)"
     $build = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuild
@@ -61,7 +67,7 @@ try {
     Import-Module (Join-Path $Root 'modules\Compat.psm1') -Force -DisableNameChecking -Global
     $low = [bool](Get-ZKProp (Get-ZKProp $Config 'performance') 'lowResources')
     Write-Section $(if ($low) { 'Compatibilidad (modo bajos recursos)' } else { 'Compatibilidad' })
-    $compat = Repair-ZKConfig -Config $Config -Build $build -LowResources:$low
+    $compat = Repair-ZKConfig -Config $Config -Build $build -LowResources:$low -SafeModeMods (Get-ZKSafeModeMods $Root)
     if ($compat.Fixes.Count) { foreach ($f in $compat.Fixes) { Write-Step $f -Level Warn } }
     else { Write-Step 'Ninguna combinacion problematica' -Level Ok }
     # Lo corregido se aplica aunque no estuviera entre los cambios pendientes
@@ -75,6 +81,9 @@ try {
     $modules = Get-ChildItem (Join-Path $Root 'modules') -Filter '*.ps1' |
                Where-Object { $_.Name -match '^\d\d-' } | Sort-Object Name
     $failed = 0
+    # El aviso 0xc0000005 en ventanas de carpeta tenia causa raiz en Send-SettingChange (lParam no nulo, corregido el
+    # 30/11/2026); ya no se cierran las carpetas al aplicar. Close-ZKFolderWindows sigue en Core.psm1 por si hiciera falta.
+    $global:ZKReopenFolders = @()
     foreach ($m in $modules) {
         $name = $m.BaseName -replace '^\d\d-', ''
         if ($Only) { if ($name -notin $Only) { continue } }
@@ -100,17 +109,38 @@ try {
                 Start-Sleep -Milliseconds 600
             }
         }
+        $restartAt = Get-Date
         Restart-Explorer -WhileStopped { Invoke-PendingWindhawkChanges }
+        # Vigilancia: 10 s tras el reinicio sin cierres (ID 1000) ni avisos 0xc0000005 (ID 26) de explorer.exe
+        if (-not $DryRun) {
+            $health = Test-ZKExplorerHealth -Since $restartAt -WaitSec 10
+            if ($health.Healthy) { Write-Step 'Explorador estable: 0 cierres y 0 avisos 0xc0000005 en los 10 s posteriores' -Level Ok }
+            else {
+                foreach ($c in $health.Crashes) { Write-Step "explorer.exe se cerro: modulo $($c.Module) codigo $($c.Code) desplazamiento $($c.Offset)" -Level Error }
+                foreach ($pp in $health.Popups) { Write-Step "Aviso del sistema en explorer.exe: $($pp.Text)" -Level Warn }
+                if ($health.SuspectMods) {
+                    Set-ZKSafeMode -Root $Root -ModIds $health.SuspectMods -Reason 'cierre de explorer.exe tras aplicar'
+                    Write-Step "Perfil seguro: desactivado(s) $($health.SuspectMods -join ', ') para evitar bucles de reinicio" -Level Warn
+                }
+            }
+        }
         if ($livelyWasRunning -and -not $DryRun) {
             if (-not $livelyExe) {
                 $livelyExe = @("$env:LOCALAPPDATA\Programs\Lively Wallpaper\Lively.exe", "$env:ProgramFiles\Lively Wallpaper\Lively.exe", "${env:ProgramFiles(x86)}\Lively Wallpaper\Lively.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
             }
-            if ($livelyExe -and (Test-Path $livelyExe)) {
+            if ($livelyExe -and (Test-Path -LiteralPath $livelyExe)) {
                 Start-Sleep -Seconds 2
-                Start-Process explorer.exe -ArgumentList "`"$livelyExe`""
+                $safeLively = $livelyExe -replace '"', ''
+                Start-Process explorer.exe -ArgumentList "`"$safeLively`""
                 Write-Step 'Lively Wallpaper relanzado limpiamente tras reiniciar Explorer' -Level Ok
             }
         }
+    }
+    # Sin reinicio del Explorador: las carpetas cerradas al empezar se reabren aqui
+    if (-not $DryRun -and @($global:ZKReopenFolders).Count) {
+        foreach ($f in @($global:ZKReopenFolders)) { $sf = ([string]$f) -replace '"', ''; Start-Process explorer.exe -ArgumentList "`"$sf`"" -ErrorAction SilentlyContinue }
+        Write-Step "Carpetas abiertas restauradas: $(@($global:ZKReopenFolders).Count)" -Level Ok
+        $global:ZKReopenFolders = @()
     }
     # Registrar UpdateGuard (blindaje automatico post-actualizacion de Windows)
     $ug = Join-Path $Root 'tools\Watch-WindowsUpdate.ps1'

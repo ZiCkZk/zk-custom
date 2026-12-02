@@ -27,17 +27,23 @@ Set-RegValue $desk 'TileWallpaper'  $styles[$style][1] -Type String
 Set-RegValue $desk 'Wallpaper'      $dst -Type String
 
 if ($w.lockScreen) {
-    # Pantalla de bloqueo con la misma imagen (clave del proveedor de personalizacion; se deshace con Restore)
-    $lockFile = Join-Path $env:ProgramData ('ZK-Custom\lockscreen' + [IO.Path]::GetExtension($src))
-    $csp = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'
-    Set-RegValue $csp 'LockScreenImagePath'   $lockFile -Type String
-    Set-RegValue $csp 'LockScreenImageUrl'    $lockFile -Type String
-    Set-RegValue $csp 'LockScreenImageStatus' 1
-    if (-not $ctx.DryRun) {
-        New-Item -ItemType Directory -Force -Path (Split-Path $lockFile) | Out-Null
-        Copy-Item $src $lockFile -Force
+    $caps = if (Get-Command Get-ZKOsCapabilities -ErrorAction SilentlyContinue) { Get-ZKOsCapabilities } else { $null }
+    if ($caps -and -not $caps.SupportsPersonalizationCSP) {
+        Write-Step "Pantalla de bloqueo: la edicion '$($caps.Edition)' suele ignorar PersonalizationCSP; se omite con seguridad" -Level Warn
+    } else {
+        # Pantalla de bloqueo con la misma imagen (clave del proveedor de personalizacion; se deshace con Restore)
+        $lockFile = Join-Path $env:ProgramData ('ZK-Custom\lockscreen' + [IO.Path]::GetExtension($src))
+        $csp = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'
+        Set-RegValue $csp 'LockScreenImagePath'   $lockFile -Type String
+        Set-RegValue $csp 'LockScreenImageUrl'    $lockFile -Type String
+        Set-RegValue $csp 'LockScreenImageStatus' 1
+        if (-not $ctx.DryRun) {
+            New-Item -ItemType Directory -Force -Path (Split-Path $lockFile) | Out-Null
+            Copy-Item -LiteralPath $src -Destination $lockFile -Force
+            Register-CreatedFile $lockFile
+        }
+        Write-Step 'Mismo fondo en la pantalla de bloqueo' -Level Ok
     }
-    Write-Step 'Mismo fondo en la pantalla de bloqueo' -Level Ok
 }
 
 if ($ctx.DryRun) { return }

@@ -51,12 +51,17 @@ foreach ($it in $items) {
         if (-not $bmps.Count) { throw 'el pack no trae iconos que se puedan leer' }
         # Lienzo 480x270: 6 x 2 iconos
         $canvas = New-Object Drawing.Bitmap 480, 270
-        $g = [Drawing.Graphics]::FromImage($canvas); $g.Clear($bg); $g.InterpolationMode = 'HighQualityBicubic'
-        $n = [Math]::Min(12, $bmps.Count); $cols = [Math]::Min(6, $n); $rows = [Math]::Ceiling($n / $cols)
-        $sz = 64; $gx = (480 - $cols * $sz) / ($cols + 1); $gy = (270 - $rows * $sz) / ($rows + 1)
-        for ($i = 0; $i -lt $n; $i++) { $g.DrawImage($bmps[$i], [int]($gx + ($i % $cols) * ($sz + $gx)), [int]($gy + [Math]::Floor($i / $cols) * ($sz + $gy)), $sz, $sz) }
-        $g.Dispose(); $canvas.Save($png, [Drawing.Imaging.ImageFormat]::Png); $canvas.Dispose()
-        foreach ($b in $bmps) { $b.Dispose() }
+        $g = [Drawing.Graphics]::FromImage($canvas)
+        try {
+            $g.Clear($bg); $g.InterpolationMode = 'HighQualityBicubic'
+            $n = [Math]::Min(12, $bmps.Count); $cols = [Math]::Min(6, $n); $rows = [Math]::Ceiling($n / $cols)
+            $sz = 64; $gx = (480 - $cols * $sz) / ($cols + 1); $gy = (270 - $rows * $sz) / ($rows + 1)
+            for ($i = 0; $i -lt $n; $i++) { $g.DrawImage($bmps[$i], [int]($gx + ($i % $cols) * ($sz + $gx)), [int]($gy + [Math]::Floor($i / $cols) * ($sz + $gy)), $sz, $sz) }
+            $g.Dispose(); $canvas.Save($png, [Drawing.Imaging.ImageFormat]::Png)
+        } finally {
+            $g.Dispose(); $canvas.Dispose()
+            foreach ($b in $bmps) { $b.Dispose() }
+        }
         $done++
         Write-Host ("[{0}/{1}] {2}: {3} iconos" -f $done, $items.Count, $it.id, $n)
     } catch { $fail++; Write-Host "[!!] $($it.id): $($_.Exception.Message)" -ForegroundColor Yellow }

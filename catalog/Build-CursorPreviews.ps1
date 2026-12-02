@@ -50,17 +50,22 @@ foreach ($c in $packs) {
         if (-not $files) { $files = @(Get-ChildItem $inf.Directory.FullName -File | Where-Object { $_.Extension -in '.cur', '.ani' } | Select-Object -First 8 | ForEach-Object FullName) }
         $files = @($files | Select-Object -First 6)
         # Fila de arriba sobre oscuro, fila de abajo sobre claro: se ve bien sea el cursor blanco o negro
-        $canvas = New-Object Drawing.Bitmap 480, 270; $g = [Drawing.Graphics]::FromImage($canvas)
-        $dark = [Drawing.Color]::FromArgb(30, 31, 41); $light = [Drawing.Color]::FromArgb(230, 233, 239)
-        $g.Clear($dark); $g.FillRectangle((New-Object Drawing.SolidBrush $light), 0, 135, 480, 135)
-        $gap = (480 - $files.Count * 64) / ($files.Count + 1)
-        for ($i = 0; $i -lt $files.Count; $i++) {
-            foreach ($row in @(@(35, $dark), @(170, $light))) {
-                $b = Get-CursorBitmap -File $files[$i] -Size 64 -Back $row[1]
-                if ($b) { $g.DrawImage($b, [int]($gap + $i * (64 + $gap)), $row[0], 64, 64); $b.Dispose() }
+        $canvas = New-Object Drawing.Bitmap 480, 270; $g = [Drawing.Graphics]::FromImage($canvas); $lightBr = $null
+        try {
+            $dark = [Drawing.Color]::FromArgb(30, 31, 41); $light = [Drawing.Color]::FromArgb(230, 233, 239)
+            $lightBr = New-Object Drawing.SolidBrush $light
+            $g.Clear($dark); $g.FillRectangle($lightBr, 0, 135, 480, 135)
+            $gap = (480 - $files.Count * 64) / ($files.Count + 1)
+            for ($i = 0; $i -lt $files.Count; $i++) {
+                foreach ($row in @(@(35, $dark), @(170, $light))) {
+                    $b = Get-CursorBitmap -File $files[$i] -Size 64 -Back $row[1]
+                    if ($b) { try { $g.DrawImage($b, [int]($gap + $i * (64 + $gap)), $row[0], 64, 64) } finally { $b.Dispose() } }
+                }
             }
+            $g.Dispose(); $canvas.Save($png, [Drawing.Imaging.ImageFormat]::Png)
+        } finally {
+            if ($lightBr) { $lightBr.Dispose() }; $g.Dispose(); $canvas.Dispose()
         }
-        $g.Dispose(); $canvas.Save($png, [Drawing.Imaging.ImageFormat]::Png); $canvas.Dispose()
         Write-Host "  $($c.id): $($files.Count) punteros" -ForegroundColor Green
     } catch { Write-Host "  [!!] $($c.id): $($_.Exception.Message)" -ForegroundColor Yellow }
 }

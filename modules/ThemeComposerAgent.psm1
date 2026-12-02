@@ -160,7 +160,7 @@ function Get-ZKCustomThemes {
     foreach ($f in (Get-ChildItem $dir -Filter 'theme-*.json' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime)) {
         if ($indexed.Contains($f.Name.ToLowerInvariant())) { continue }
         try {
-            $t = Get-Content $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            $t = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
             if ($t -and $t.id) { $list.Add($t) }
         } catch { }
     }
@@ -261,6 +261,8 @@ function New-ZKThemeThumbnail {
 
         $bmp.Save($OutPath, [System.Drawing.Imaging.ImageFormat]::Png)
     } finally {
+        # Liberacion garantizada aunque falle a mitad (Dispose de GDI+ es idempotente)
+        foreach ($o in @($bgBrush, $winBr, $priPen, $termBr, $tbBr, $db, $batBr, $font, $txtBr)) { if ($o) { $o.Dispose() } }
         $g.Dispose(); $bmp.Dispose()
     }
 }

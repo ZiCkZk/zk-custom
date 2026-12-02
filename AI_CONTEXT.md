@@ -1,4 +1,4 @@
-# ZK-Custom — Contexto técnico para desarrolladores y sesiones de IA
+﻿# ZK-Custom — Contexto técnico para desarrolladores y sesiones de IA
 
 > **Léelo entero antes de tocar código.** Es la fuente de verdad sobre:
 > - la arquitectura;
@@ -28,6 +28,7 @@
 4. **Nunca:**
    - ejecutes `Restore.ps1`, `Install.ps1` sin `-DryRun` ni el «reinicio de fábrica» como prueba en la máquina del usuario: cambian su Windows de verdad;
    - lances sincronizaciones reales de vsthemes.org en bucle (ver §6.5).
+6. **Si tocas el cristal (Translucent Windows, su parche o las reglas de Compat):** ejecuta además la prueba real `tools\Test-GlassApps.ps1` como administrador, con el Programa de instalación de Windows y Notepad++ abiertos. Recorre 4 efectos × tema oscuro/claro (aplicando con el Explorador cerrado), mide el contraste WCAG del texto (≥ 4,5:1) y que Notepad++ (editor y menú Archivo) no cambie, deja informe y capturas en `cache\glass-tests\<fecha>\` y restaura siempre tu efecto y tu tema. Debe terminar con `ExitCode 0` (2026-11-29: 32/32 aprobados con `-zk8`).
 5. **Comandos sin definir y botones sin acción:** TEST 11b analiza el AST de `Wizard.ps1`. Todo comando invocado debe existir y todo botón de `$OptSpecs` debe tener rama en el `switch` de botones (si no, cae en `default { Select-LocalWallpaper }`).
 
 ---
@@ -323,12 +324,13 @@ Los ajustes de Windhawk son **planos** (`controlStyles[0].target`, `RuledProgram
 - **Mica antes de 22621:** pasa a acrílico.
 - **Menús transparentes:** tinte mínimo del 40 %.
 - **Cristal con transparencias de Windows apagadas:** las enciende.
-- **`translucent-windows`:** reglas por proceso (sin intervención: `notepad++.exe ZK-Custom.exe ZK-BatteryBar.exe`; navegadores con cristal pero `ThemeBackground=0` y `AccentColorControls=0`).
+- **`translucent-windows`: matriz de 4 niveles por proceso** (`Get-ZKGlassRules`/`Get-ZKTranslucentSettings`, listas en `config.json -> compat`): **N1** cristal completo (todo lo demas; navegadores con cristal y `ThemeBackground=0`); **N2** `noGlassApps` = *Solo marco Glass* (colores del mod + efecto solo en barra de titulo/bordes, interior solido; por defecto `mmc regedit taskmgr msconfig dxdiag wordpad rundll32 control`); **N3** `textFixApps` = *Arreglo de texto* solo en instaladores (`msiexec setup setupprep setuphost mediacreationtool*` y `*\is-*.tmp\*.tmp`; NSIS se detecta por la seccion PE `.ndata`); **N4** `untouchedApps` = sin intervencion (`notepad++` con su tema nativo de `NotepadPP.ps1`, `ZK-Custom`, `ZK-BatteryBar`). Un programa solo esta en un nivel (4 > 2 > 3). Los niveles 2 y 3 los ejecuta el parche (ajustes `ZkFrameOnlyApps`/`ZkTextFixApps`, declarados en el esquema del mod). El asistente tiene *Programas excluidos del Cristal* (3 listas) y *Excluir ventana abierta* (1 clic a N2 o N4). TEST 10e5.
 - **Iconos más grandes que la barra:** se reducen.
 - **Reloj de 3 líneas:** barra de al menos 48 px y fuera las claves `controlStyles*`/`resourceVariables*` del mod de reloj.
 - **Esquinas:** como máximo 20 px.
 - **Mods incompatibles:** `win11-accent-border` contra `invisible-borders`, y `start-button-replacer` contra `taskbar-start-button-colorizer`.
 - **Paneles con texto:** tinte de al menos `#4D` / `TintOpacity` 0,3.
+- **Tinte del cristal de `translucent-windows`:** opacidad mínima `B0` (`AccentBlurBehind` `B0232323`), impuesta en `Get-ZKTranslucentSettings` y en `Write-WindhawkModSettings` (`ConvertTo-ZKLegibleGlassTint`). Medido el 02/12/2026 con un fondo blanco detrás: `3A` 1,59:1, `90` 3,63:1, `A0` 4,33:1, `B0` 5,19:1. Herramienta: `tools\audit\glass-tint\Measure-TintWorstCase.ps1`.
 - **Batería sobre barra transparente:** píldora (`backdrop`).
 - **PNG en Menú Inicio o Explorador:** velo oscuro detrás.
 
@@ -349,6 +351,13 @@ Funciona igual con hashtables (asistente) y PSCustomObject (`config.json`). Ver 
 - **`icon-resource-redirect`:** `iconTheme` para packs del catálogo o `redirectionResourcePaths[i].original/.redirect` para DLL propias. La detección de cambios compara `iconTheme` y la primera redirección.
 - **`start-button-replacer`:** `images.imageSource`, `hoverImageSource`, `pressedImageSource`, `activatedImageSource` (con `%APPDATA%\ZK-Custom\orbs\…`), `images.iconSize`, `imageAnimation.gifPlayback`, `hoverEffects.hoverScale` y `hoverRotation`.
 - **Ocultar Windhawk:** `Hide-Windhawk` ajusta `hideTrayIcon`, `dontAutoShowToolkit`, `disableToolkitHotkey` y `disableUpdateCheck`, y cierra el proceso de bandeja.
+
+- **Reinicio serializado (`Restart-Explorer`, Core.psm1).** Fallo real investigado el 29/11/2026: los avisos *"Exception Processing Message 0xc0000005 - Unexpected parameters"* (System, ID 26; no son cierres: los cierres reales ID 1000 en `KERNELBASE.dll+0xb5fd0` son del 25/11) salieron SIEMPRE en un proceso de **ventana de carpeta** (`explorer.exe /factory,... -Embedding`) mientras los modulos de tema/cursores/fuentes cambiaban el sistema; ese proceso ademas se quedaba **colgado** y la consulta COM `Shell.Application.Windows()` se bloqueaba sin fin. No se pudo reproducir aislado (mensajes, transparencias y fuentes por separado: 0 avisos), asi que la mitigacion es estructural: `Install.ps1` cierra las ventanas de carpeta al empezar (`Close-ZKFolderWindows`, si toca tema/cursores/fuentes/mods) y las reabre al final; `Restart-Explorer` detiene `ZK-BatteryBar`, cierra **todos** los `explorer.exe` (y los que Windows relance por COM antes de cada mod), espera al compilador de Windhawk (`Wait-ZKWindhawkIdle`), lanza el Explorador, espera `Shell_TrayWnd` + 2500 ms (`Wait-ZKShellReady`) y solo entonces `SHChangeNotify`, la bateria y las carpetas. `Get-ZKOpenFolderPaths` consulta COM en un **proceso aparte que se mata a los 3 s** (un runspace no sirve: su hilo colgado impide cerrar PowerShell). `Clear-IconCache` ya no lanza `ie4uinit -show` con el Explorador cerrado.
+- **Vigilancia y perfil seguro.** Tras el reinicio, `Test-ZKExplorerHealth` (Compat) revisa 10 s de eventos 1000/26 de `explorer.exe`; si el modulo con error es el DLL de un mod (`<id>_<ver>_<hash>.dll`), `Set-ZKSafeMode` lo desactiva y lo apunta en `cache\zk-safe-mode.json`; `Repair-ZKConfig -SafeModeMods` lo mantiene apagado y la cabecera del asistente lo avisa.
+- **Red de seguridad del parche.** `Install-ZKTranslucentTextPatch` publica `cache\glass-status.json` (`patched` / `fallback-original` / `fallback-old-patch`); la cabecera del asistente muestra *"Cristal en modo seguro"* si no es `patched`. Con el mod original, `ConvertTo-ZKUnpatchedSafeSettings` degrada N2 -> sin cristal con colores y N3 -> sin intervencion. `Write-WindhawkModSettings` descarta estilos con XAML peligroso (`Test-ZKSafeStylerValue`: ObjectDataProvider, x:Class, x:Code, clr-namespace, Process...).
+- **UpdateGuard** (`tools\Watch-WindowsUpdate.ps1`) guarda tambien la huella (version + SHA-256) del codigo original de Translucent Windows: si cambia Windows **o** el mod, reaplica parche + config.json y hace una comprobacion de salud de 5 s. `-Simulate` informa de los dos tipos de cambio.
+- **Importacion de paquetes** (`Expand-ZKSafeArchive`): mide el tamaño descomprimido con `tar -tv` ANTES de extraer (limite 2048 MB / 20 000 entradas, tambien en comprimidos anidados: Zip Bomb), y copia el comprimido y extrae en carpetas temporales ASCII porque `tar.exe` no abre rutas con emoji/Unicode fuera de la pagina de codigos (fallo real: 0 archivos conservados); sin `tar`, extraccion .NET por nombre de archivo (sin rutas: Zip Slip imposible).
+- **config.json corrupto** (`Read-ZKConfigSafe`, Core): el asistente aparta el archivo como `.corrupt-<fecha>` y recupera `cache\config.anterior.json` o el predeterminado (antes no abria).
 
 ### 5.4 Respaldos (`backups\<carpeta>\`)
 
@@ -526,6 +535,37 @@ powershell -ExecutionPolicy Bypass -File .\tools\battery\Build-BatteryBar.ps1   
 **Simulación de Windhawk sin aplicar.** Para cada mod de una config, `Resolve-ZKModPaletteTokens` + `ConvertTo-Hashtable` comparado con `windhawk-cli mod settings defaults <id> --json` permite detectar valores `$null` o tipos incorrectos antes de que el usuario pulse Aplicar.
 
 ---
+
+
+### 9.x Pruebas reales en el PC (ademas de `-SelfTest`)
+
+| Herramienta | Que mide | Requisitos |
+|---|---|---|
+| `tools\Test-ModPatchCompile.ps1` | El parche de Translucent Windows compila (x64 y x86, solo sintaxis, sin instalar). | Windhawk instalado |
+| `tools\Test-GlassApps.ps1` | 4 efectos x tema oscuro/claro: contraste WCAG del instalador y de Notepad++ (editor y menu). | Admin; instalador y Notepad++ abiertos |
+| `tools\Test-ZKVisualSuite.ps1` | Estabilidad del Explorador (3 ciclos con carpeta abierta), ventanas por nivel (regedit, Panel de control, msiexec, instalador, Notepad++) y en un monitor con otro DPI, barra/mods/recursos, pasada real de Bajos recursos y vuelta. | Admin |
+| `tools\audit\Invoke-ZKTotalTestBench.ps1` | Banco total (5 baterias: visual, fuzzing, concurrencia/GDI+, seguridad/red, recuperacion). `-Visual` incluye la suite visual. Informe 1 a 1 en `tools\audit\REPORT-PENDIENTES-1A1.md`. | `-Visual` necesita admin |
+
+| `tools\audit\Test-ZKCatalogThemes.ps1` + `Watch-ZKDebugOutput.ps1` + `Read-ZKCatalogThemeAudit.ps1` | Barrido de los 118 temas de serie de los estilos (43 rondas, ~40 min): captura `OutputDebugString` de Windhawk (un solo escuchador DBWIN a la vez) y genera `catalog\generated\styler-xaml-errors.json`, que Wizard usa para la etiqueta «⚠ Errores XAML». Restaura los ajustes exactos de los 5 mods. | Admin para el barrido; escuchador sin elevar |
+| `tools\audit\Invoke-ZKExplorerPopupRepro.ps1` | Reproduce el aviso `0xc0000005` de las ventanas de carpeta (rondas, `-DisableMods` para bisección). | Admin |
+| `tools\audit\Test-ZKInstallers.ps1` | Abre instaladores NSIS/Inno oficiales (firma comprobada) solo hasta la primera página y mide el contraste. **Nunca envía teclas.** | Admin |
+| `tools\audit\Set-ZKMonitorScale.ps1` | Cambia la escala de un monitor en vivo (pruebas a 150 %) y la devuelve. | — |
+
+**Lecciones de la auditoría 1 a 1 (30/11/2026):**
+- **`0xc0000005` «Unexpected parameters».** Lo causaba `Send-SettingChange`: PowerShell convierte `$null` en `""` al pasarlo a un parámetro `string` de .NET, así que `WM_FONTCHANGE`/`WM_SYSCOLORCHANGE` salían con `lParam` no nulo. Sin área se usa `SendMessageTimeoutNull` (`IntPtr.Zero`). No vuelvas a pasar `$null` a parámetros `string` de P/Invoke.
+- **Parche zk11.** Incluye la caché de tema por DPI (`g_zkThemeCaches[8]`; todo o nada) y detecta los instaladores NSIS por la sección `.ndata`. NSIS e Inno van al nivel 2.
+- **UpdateGuard.** No actualiza `translucent-windows` (versión fijada) y guarda su huella.
+
+**Lecciones del 02/12/2026 (fallos visuales sin quitar el efecto):**
+- **Regla del usuario: nunca se arregla la lectura quitando el cristal.** zk12 (sin instalar) degradaba todos los `#32770` a solo marco, MediaCreationTool y el instalador de Windows a N4 y Rufus a N2. **zk13** lo revierte: `#32770` con cristal completo, instalador/MCT en N3 y Rufus en N1. Conserva el soporte de comodines de `ZkUntouchedApps`. Prueba unitaria 7 de `tests\unit`.
+- **La causa real era el tinte (`3A`, 23 %)** sobre fondos claros: un vídeo de YouTube detrás, Lively, etc. Con `B0` y medido en real, Rufus inactivo sobre un vídeo claro da 5,5-7,1:1 y el «Guardar como» de Opera GX/Edge da 4,8:1 sobre página blanca.
+- **zk14:** el nivel 3 también recompone los botones (`BS_PUSHBUTTON/DEFPUSHBUTTON`, casillas, opciones, `BS_GROUPBOX`). Los botones de opción de MediaCreationTool/SetupHost salían emborronados y Atrás/Siguiente apagados; ahora miden 8,5-11,9:1 con cristal.
+- **zk15 (Panel de control):** en la build 26300 el lateral, el título y «Organizar» usan el fondo DirectUI de tipo 1 (`cp_hub_frame`), y el mod solo oscurecía el tipo 4: el lateral salía blanco. El parche oscurece 1 y 4 y la página queda sobre cristal. **Una ventana abierta mientras se recarga el mod pierde esos elementos** (no se pintan): tras instalar el parche hay que reabrir las ventanas del Panel de control.
+- **Navegadores:** `ThemeBackground=1` deja el texto de los `<input>` de las webs blanco sobre blanco (medido en Edge). Se mantienen en 0, y sus diálogos nativos se leen gracias al tinte `B0`.
+- **Pruebas visuales con el usuario delante:** sus ventanas tapan las de prueba. Mide sin traer nada al frente (`DwmGetWindowAttribute` + `CopyFromScreen`) y nunca envíes teclas sin comprobar que la ventana activa es tuya.
+- **`Restore.ps1 -WhatIf`.** Simula sin cambios. La selección automática ignora copias con `-prueba|-parche|-selftest|-test`, así que las pruebas nunca deben dejar copias en `backups\` con otro nombre.
+
+Todas escriben solo en `cache\selftest\` o `cache\testbench-sandbox\` y comprueban al final que `profiles\autosave-anterior.json` y `backups\*-aplicar` no cambiaron. Metrica de texto: fondo = luminancia mediana; tinta = pixeles a mas de 0,15 del fondo; contraste WCAG >= 4,5:1 (un texto emborronado x2 da 4,35:1 y falla).
 
 ## 10. Limitaciones conocidas y pendientes
 

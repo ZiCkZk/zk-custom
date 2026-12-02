@@ -98,66 +98,6 @@ foreach ($wt in $whTargets) {
     }
 }
 
-# 2. Evaluar e importar Orbs de Botón Inicio estables desde DeviantArt (PNG, resolución válida, 3 estados preferidos)
-$orbQueries = @(
-    'windows 11 start orb png',
-    'gaming start orb png',
-    'anime start orb png',
-    'neon start orb png',
-    'minimal dark start orb png',
-    'cyberpunk start orb',
-    'retro start orb png',
-    'glass start orb png'
-)
-$orbBatch = New-Object System.Collections.Generic.List[object]
-$seenOrbIds = New-Object System.Collections.Generic.HashSet[string]
-foreach ($ex in (Get-ZKImportedCatalogItems -Root $root -SectionKey 'startbtn')) {
-    if ($ex -and $ex.id) { [void]$seenOrbIds.Add([string]$ex.id) }
-}
-
-foreach ($oq in @()) {  # DeviantArt desconectado de forma permanente para orbs (solo Vector HD, VSThemes startorb y assets\orbs\packs\)
-    if ($orbBatch.Count -ge $MaxOrbsTotal) { break }
-    Write-Host "Evaluando orbs en DeviantArt: $oq..." -ForegroundColor Cyan
-    try {
-        $pg = (Invoke-WebRequest ('https://www.deviantart.com/search?q=' + [uri]::EscapeDataString($oq)) -UseBasicParsing -Headers $daHeaders -TimeoutSec 12).Content
-        $links = [regex]::Matches($pg, 'https://www\.deviantart\.com/([\w-]+)/art/[\w-]+-(\d+)') | ForEach-Object { $_.Value } | Select-Object -Unique | Select-Object -First 8
-        foreach ($l in $links) {
-            if ($orbBatch.Count -ge $MaxOrbsTotal) { break }
-            $oid = 'da-' + ($l -replace '.*-(\d+)$', '$1')
-            if (-not $seenOrbIds.Add($oid)) { continue }
-            try {
-                $o = Invoke-RestMethod ('https://backend.deviantart.com/oembed?url=' + [uri]::EscapeDataString($l)) -Headers $daHeaders -TimeoutSec 8
-                if ($o.type -ne 'photo' -or -not $o.url) { continue }
-                $sc = 60
-                $tags = New-Object System.Collections.Generic.List[string]
-                if ($o.url -match '\.png(\?|$)') { $sc += 20; $tags.Add('PNG') }
-                if ($o.title -match 'orb|start|button|win11|windows') { $sc += 10; $tags.Add('orb') }
-                $w = [double]$o.width; $h = [double]$o.height
-                if ($w -ge 32 -and $h -ge 32) { $sc += 5 }
-                if ($w -gt 0 -and ($h / $w) -ge 2.4 -and ($h / $w) -le 3.6) { $sc += 15; $tags.Add('3 estados') }
-                if ($sc -ge $MinStabilityScore) {
-                    $orbBatch.Add([ordered]@{
-                        id           = $oid
-                        name         = [string]$o.title
-                        description  = "★ Nuevo · Estabilidad $([Math]::Min(100,$sc))% ($($tags -join ', ')) · DeviantArt ($($o.author_name))."
-                        category     = '★ Nuevo (Estable)'
-                        preview      = $(if ($o.thumbnail_url) { $o.thumbnail_url } else { $o.url })
-                        previewLarge = [string]$o.url
-                        reference    = $l
-                        source       = 'DeviantArt'
-                        stability    = [Math]::Min(100, $sc)
-                        importedAt   = (Get-Date -Format 'yyyy-MM-dd HH:mm')
-                        apply        = [ordered]@{ type = 'orb-da'; url = [string]$o.url; title = [string]$o.title }
-                    })
-                }
-            } catch { }
-        }
-    } catch { }
-}
-if ($orbBatch.Count -gt 0) {
-    $no = Add-ZKImportedCatalogItems -Root $root -SectionKey 'startbtn' -Items $orbBatch.ToArray() -UpdateAutoStamp
-    $totalAdded += $no
-    Write-Host "  +$no orbs estables verificados añadidos en startbtn" -ForegroundColor Green
-}
+# 2. Orbs de Boton Inicio: solo fuentes verificadas locales (Vector HD, VSThemes startorb y assets\orbs\packs\)
 
 Write-Host "Agente Evaluador completado: +$totalAdded opciones estables nuevas en catalog\generated\imported-catalog.json" -ForegroundColor Magenta

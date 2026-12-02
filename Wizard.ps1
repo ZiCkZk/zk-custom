@@ -75,6 +75,8 @@ namespace ZK {
 '@
 }
 Import-Module (Join-Path $Root 'modules\Core.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $Root 'modules\ArchiveSafe.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $Root 'modules\SelectionEngine.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $Root 'modules\Windhawk.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $Root 'modules\Compat.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $Root 'modules\SearchAgents.psm1') -Force -DisableNameChecking
@@ -160,7 +162,7 @@ $Steps = @(
     @{ Key = 'notifications'; Title = 'Notificaciones';        Group = 'Escritorio'; Help = 'Centro de notificaciones, calendario y ajustes rápidos.'; Catalog = @('generated\notifications.json'); Modules = @('Windhawk'); Opts = 'styler'; Region = 'notif'; Hint = 'windows 11 notification center styler theme' }
     @{ Key = 'explorer';      Title = 'Explorador';            Group = 'Ventanas';   Help = 'Estilo de las ventanas del Explorador de archivos.'; Catalog = @('generated\explorer.json'); Modules = @('Windhawk'); Restart = $true; Opts = 'styler'; Region = 'window'; Hint = 'windows 11 file explorer styler theme' }
     @{ Key = 'settingsapp';   Title = 'App Configuración';     Group = 'Ventanas';   Help = 'Estilo de la aplicación Configuración de Windows.'; Catalog = @('generated\settings.json'); Modules = @('Windhawk'); Opts = 'styler'; Region = 'window'; Hint = 'windows 11 settings styler theme' }
-    @{ Key = 'effects';       Title = 'Efectos de ventana';    Group = 'Ventanas';   Help = 'Transparencia y desenfoque en todas las ventanas. Si un programa se ve vacío o con colores raros, añádelo en Ajustes a «Programas excluidos del Cristal»: sin Cristal (conserva modo oscuro y acento) o sin intervención (como viene el programa).'; Catalog = @('static\effects.json'); Modules = @('Windhawk'); Opts = 'effects' }
+    @{ Key = 'effects';       Title = 'Efectos de ventana';    Group = 'Ventanas';   Help = 'Transparencia y desenfoque en todas las ventanas. Si un programa se ve vacío o con colores raros, usa «Excluir ventana abierta» o «Programas excluidos del Cristal»: Solo marco Glass (borde con el efecto, interior sólido), Arreglo de texto (instaladores) o Sin intervención (como viene el programa).'; Catalog = @('static\effects.json'); Modules = @('Windhawk'); Opts = 'effects' }
     @{ Key = 'corners';       Title = 'Esquinas';              Group = 'Ventanas';   Help = 'Cuánto se redondean las esquinas de ventanas y menús.'; Catalog = @('static\corners.json'); Modules = @('Windhawk'); Opts = 'corners' }
     @{ Key = 'borders';       Title = 'Bordes de ventana';     Group = 'Ventanas';   Help = 'Línea alrededor de las ventanas: normal, de color o invisible.'; Catalog = @('static\borders.json'); Modules = @('Windhawk') }
     @{ Key = 'menus';         Title = 'Menús contextuales';    Group = 'Ventanas';   Help = 'Fondo de los menús del clic derecho.'; Catalog = @('static\menus.json'); Modules = @('Windhawk'); Opts = 'menus'; Region = 'menu' }
@@ -179,6 +181,15 @@ $Steps = @(
 $StepByKey = @{}; foreach ($s in $Steps) { $StepByKey[$s.Key] = $s }
 
 $cfgFile = Join-Path $Root 'config.json'
+# config.json corrupto (vacio, truncado por un corte de luz, editado a mano): se aparta como .corrupt-<fecha> y se
+# recupera la ultima version buena (cache\config.anterior.json) o se regenera la predeterminada. Antes, el asistente no abria.
+if (-not $SelfTest) {
+    $cfgCheck = Read-ZKConfigSafe -Path $cfgFile -FallbackPath (Join-Path $CacheDir 'config.anterior.json')
+    if ($cfgCheck -and $cfgCheck.Recovered) {
+        if ($cfgCheck.Source -eq 'default') { Remove-Item -LiteralPath $cfgFile -Force -ErrorAction SilentlyContinue }
+        else { Copy-Item -LiteralPath $cfgCheck.Source -Destination $cfgFile -Force }
+    }
+}
 if (-not (Test-Path -LiteralPath $cfgFile)) {
     $defCfg = [ordered]@{
         meta        = [ordered]@{ name = 'ZK-Custom'; version = (Get-Date -Format 'yyyy.MM.dd') }
@@ -829,6 +840,19 @@ function Get-StepItems($step) {
     $list
 }
 
+function Get-ZKStylerXamlWarning($it) {
+    if ($it.apply.type -ne 'windhawk' -or -not $it.apply.settings.theme) { return $null }
+    if ((Get-Command Test-ZKStylerThemeAutoFixed -ErrorAction SilentlyContinue) -and (Test-ZKStylerThemeAutoFixed -ModId ([string]$it.apply.mod) -ThemeName ([string]$it.apply.settings.theme))) { return $null }
+    if ($null -eq $script:ZKStylerXamlErrors) {
+        $script:ZKStylerXamlErrors = @{}
+        $xf = Join-Path $Root 'catalog\generated\styler-xaml-errors.json'
+        try { if (Test-Path -LiteralPath $xf) { foreach ($e in @((Get-Content -LiteralPath $xf -Raw -Encoding UTF8 | ConvertFrom-Json).themes)) { $script:ZKStylerXamlErrors["$($e.mod)|$($e.theme)"] = $e } } } catch { }
+    }
+    $e = $script:ZKStylerXamlErrors["$($it.apply.mod)|$($it.apply.settings.theme)"]
+    if (-not $e) { return $null }
+    "El tema de serie del mod tiene $($e.count) error(es) XAML conocidos: parte del estilo puede no verse. Se aplica igual y no daña nada."
+}
+
 function New-CardItem($step, $it, $p) {
     $sw = $null; $m = $it.mock; $prev = Resolve-Img $it.preview
     if ($it.apply.type -eq 'orb') {
@@ -849,13 +873,16 @@ function New-CardItem($step, $it, $p) {
     $ref = $it.reference
     if (-not $ref -and $step.Hint -and $it.id -ne 'none') { $ref = 'https://www.google.com/search?tbm=isch&q=' + [uri]::EscapeDataString("$($it.name) $($step.Hint)") }
     $hasVisual = $prev -or $sw -or $m
+    # Temas de serie de los estilos de Windhawk con errores XAML comprobados (tools\audit\Test-ZKCatalogThemes.ps1)
+    $xamlWarn = Get-ZKStylerXamlWarning $it
+    $desc = $(if ($xamlWarn) { ("$($it.description)`n⚠ " + $xamlWarn).Trim() } else { $it.description })
     New-Object ZK.Card -Property @{
-        Id = $it.id; Name = $it.name; Description = $it.description; Category = $it.category
+        Id = $it.id; Name = $it.name; Description = $desc; Category = $it.category
         Preview = $prev; PreviewLarge = $(if ($it.previewLarge) { $it.previewLarge } else { $it.preview })
         Swatches = $sw
         ImgStretch = $(if ($step.Key -in 'wallpaper', 'themes', 'fonts' -or ($m -and -not $it.preview)) { 'UniformToFill' } else { 'Uniform' })
         Placeholder = $(if (-not $hasVisual -and $step.Kind -ne 'themes') { 'Sin captura' } else { '' })
-        Badge = $(if ($it.previewApprox) { 'Vista aproximada' } elseif ($it.apply.mode -eq 'light') { 'Modo claro' } elseif ($it.category) { $it.category } else { '' })
+        Badge = $(if ($xamlWarn) { '⚠ Errores XAML' } elseif ($it.previewApprox) { 'Vista aproximada' } elseif ($it.apply.mode -eq 'light') { 'Modo claro' } elseif ($it.category) { $it.category } else { '' })
         Reference = $ref; RefVis = $(if ($ref) { 'Visible' } else { 'Collapsed' })
         GlassVis = $(if ($m.kind -eq 'glass') { 'Visible' } else { 'Collapsed' }); GlassOpacity = $(if ($m.kind -eq 'glass') { [double]$m.opacity } else { 1.0 })
         TrailVis = $(if ($m.kind -eq 'trail' -and $trailBrush) { 'Visible' } else { 'Collapsed' }); TrailBrush = $trailBrush; TrailDash = $dash
@@ -1070,12 +1097,13 @@ $OptSpecs = @{
         @{ K = 'gifPlayback';   L = 'Animación (orbs GIF)';                T = 'choice'; D = 'hover'; Choices = @('hover', 'always', 'pressed', 'stopped'); Adv = $true }
     )
     profiles = @(
-        @{ K = 'saveProfile';   L = 'Guardar mi estilo actual como perfil...'; T = 'button' }
+        @{ K = 'saveProfile';    L = 'Guardar mi estilo actual como perfil...'; T = 'button' }
+        @{ K = 'exportPortable'; L = 'Exportar paquete portátil 100 % offline...'; T = 'button' }
         @{ K = 'createShortcut'; L = 'Crear acceso directo de ZK-Custom (escritorio e Inicio)'; T = 'button' }
-        @{ K = 'exportProfile'; L = 'Exportar el perfil elegido...';           T = 'button' }
-        @{ K = 'importProfile'; L = 'Importar un perfil...';                   T = 'button' }
-        @{ K = 'deleteProfile'; L = 'Borrar el perfil elegido';                T = 'button' }
-        @{ K = 'factoryReset';  L = 'Restablecer de fábrica y borrar respaldos'; T = 'button' }
+        @{ K = 'exportProfile';  L = 'Exportar el perfil elegido...';           T = 'button' }
+        @{ K = 'importProfile';  L = 'Importar un perfil...';                   T = 'button' }
+        @{ K = 'deleteProfile';  L = 'Borrar el perfil elegido';                T = 'button' }
+        @{ K = 'factoryReset';   L = 'Restablecer de fábrica y borrar respaldos'; T = 'button' }
     )
     clock = @(
         @{ K = 'showSeconds';   L = 'Mostrar segundos en el reloj elegido';    T = 'toggle'; D = $true }
@@ -1093,7 +1121,7 @@ $OptSpecs = @{
         @{ K = 'dayHour';   L = 'Empieza el día a las';   T = 'slider'; D = 7;  Min = 4;  Max = 12; U = ':00' }
         @{ K = 'nightHour'; L = 'Empieza la noche a las'; T = 'slider'; D = 19; Min = 15; Max = 23; U = ':00' }
     )
-    effects = @( @{ K = 'noGlass'; L = 'Programas excluidos del Cristal...'; T = 'button' } )
+    effects = @( @{ K = 'noGlass'; L = 'Programas excluidos del Cristal...'; T = 'button' }, @{ K = 'excludeOpen'; L = 'Excluir ventana abierta...'; T = 'button' } )
     corners = @( @{ K = 'custom'; L = 'Radio exacto (-1 = el de la opción)'; T = 'slider'; D = -1; Min = -1; Max = 20; U = ' px'; Adv = $true } )
     menus = @(
         @{ K = 'usePalette'; L = 'Teñir con mi paleta';       T = 'toggle'; D = $false }
@@ -1233,9 +1261,9 @@ function Get-ModSettings($step, $item, $p) {
     if ($step.Key -eq 'effects' -and $item.Raw.apply.type -eq 'windhawk') {
         # Efecto en todo Windows + reglas sin fondo para los programas GDI y dialogos (ver Get-ZKTranslucentSettings en Compat.psm1)
         $r = Get-ZKGlassRules $State.Config.compat
-        $tintArg = if ($s.Contains('BackgroundEffects.AccentBlurBehind')) { [string]$s['BackgroundEffects.AccentBlurBehind'] } else { '3A232323' }
+        $tintArg = if ($s.Contains('BackgroundEffects.AccentBlurBehind')) { [string]$s['BackgroundEffects.AccentBlurBehind'] } else { 'B0232323' }
         $flyArg  = if ($s.Contains('FlyoutsEffects')) { [int]$s['FlyoutsEffects'] } else { 1 }
-        $s = Get-ZKTranslucentSettings -Type ([string]$s['BackgroundEffects.type']) -NoGlass $r.NoGlass -Untouched $r.Untouched -BlurTint $tintArg -Flyouts $flyArg
+        $s = Get-ZKTranslucentSettings -Type ([string]$s['BackgroundEffects.type']) -NoGlass $r.NoGlass -Untouched $r.Untouched -TextFix $r.TextFix -BlurTint $tintArg -Flyouts $flyArg
     }
     switch ($step.Opts) {
         'styler'    { foreach ($kv in (Get-StylerSettings $step $o $p).GetEnumerator()) { $s[$kv.Key] = $kv.Value } }
@@ -1284,11 +1312,7 @@ function Set-OptsFromItem($step, $item) {
 
 function Set-WindhawkEntry($mod, $name, $settings, [bool]$enabled = $true) {
     if ($State.StepModsCollector) { [void]$State.StepModsCollector.Add($mod) }   # qué mods toca cada sección
-    $mods = @($State.Config.windhawk.mods | Where-Object { $_.id -ne $mod })
-    $e = [ordered]@{ id = $mod; name = $name; enabled = $enabled }
-    if ($settings -and $settings.Count) { $e.settings = $settings }
-    $State.Config.windhawk.mods = @($mods + $e)
-    $State.Config.modules.Windhawk = $true
+    [void](Set-ZKConfigWindhawkEntry -Config $State.Config -ModId $mod -ModName $name -Settings $settings -Enabled $enabled)
 }
 function Add-Pending($step) {
     # Lo pendiente se cuenta por sección: elegir algo en una no marca las demás
@@ -1296,15 +1320,8 @@ function Add-Pending($step) {
     $State.Dirty = $true
 }
 
-function Get-ConfigPrint {
-    # Huella de lo que se aplica al PC (sin las elecciones del asistente), para saber si algo cambió de verdad
-    $c = [ordered]@{}; foreach ($k in $State.Config.Keys) { if ($k -notin 'wizard', 'meta') { $c[$k] = $State.Config[$k] } }
-    ConvertTo-Json $c -Depth 12 -Compress
-}
-function Get-ModsPrint {
-    $h = @{}; foreach ($m in @($State.Config.windhawk.mods)) { if ($m -and $m.id) { $h[$m.id] = ConvertTo-Json $m -Depth 8 -Compress } }
-    $h
-}
+function Get-ConfigPrint { Get-ZKConfigFingerprint -Config $State.Config }
+function Get-ModsPrint   { Get-ZKModsFingerprint   -Config $State.Config }
 
 function Set-Selection($step, $item, [switch]$FromUser) {
     $before = Get-ConfigPrint
@@ -1423,44 +1440,46 @@ function Set-SelectionCore($step, $item, [switch]$FromUser) {
                             if (-not $files.normal) { Set-Status 'Sube tu imagen con «Subir mi orb...» en el panel Ajustes.'; return }
                             Set-OrbEntry $files (Get-Opts $step) }
     }
-    if ($step.Key -eq 'startbtn' -and $a.type -ne 'orb' -and ($cfg.windhawk.mods | Where-Object { $_.id -eq 'start-button-replacer' })) {
+    if ($step.Key -eq 'startbtn' -and $a.type -ne 'orb') {
         Set-WindhawkEntry 'start-button-replacer' 'Start Button Replacer' $null $false
     }
     $cfg.wizard.selections[$step.Key] = $item.Id
 }
 
 function Get-OrbFiles($item, $p) {
-    # Rutas (relativas al proyecto) de las imágenes normal / al pasar el ratón / pulsado
-    $a = $item.Raw.apply; $out = [ordered]@{ normal = $null; hover = $null; pressed = $null }
-    if ($a.files) { foreach ($k in 'normal', 'hover', 'pressed') { $out[$k] = $a.files[$k] } }
-    elseif ($a.palette) {
-        $shp = if ($a.shape) { [string]$a.shape } else { 'sphere' }
-        $name = "paleta-$($a.style)-$shp-$($p.primary.TrimStart('#'))$($p.highlight.TrimStart('#'))"
-        $set = if ($a.premium) { Save-PremiumOrbSet -Glyph $a.style -Color1 $p.primary -Color2 $p.highlight -Dir (Join-Path $Root 'assets\orbs') -Name $name -Size 128 -Shape $shp } else { Save-OrbSet -Style $a.style -Color1 $p.primary -Color2 $p.highlight -Dir (Join-Path $Root 'assets\orbs') -Name $name }
-        foreach ($k in 'normal', 'hover', 'pressed') { $out[$k] = "assets/orbs/" + [IO.Path]::GetFileName($set[$k]) }
+    # Delega en SelectionEngine.psm1 (dominio puro sin WPF)
+    $builder = {
+        param($ap)
+        $shp = if ($ap.shape) { [string]$ap.shape } else { 'sphere' }
+        $name = "paleta-$($ap.style)-$shp-$($p.primary.TrimStart('#'))$($p.highlight.TrimStart('#'))"
+        $set = if ($ap.premium) { Save-PremiumOrbSet -Glyph $ap.style -Color1 $p.primary -Color2 $p.highlight -Dir (Join-Path $Root 'assets\orbs') -Name $name -Size 128 -Shape $shp } else { Save-OrbSet -Style $ap.style -Color1 $p.primary -Color2 $p.highlight -Dir (Join-Path $Root 'assets\orbs') -Name $name }
+        $r = [ordered]@{}
+        foreach ($k in 'normal', 'hover', 'pressed') { $r[$k] = "assets/orbs/" + [IO.Path]::GetFileName($set[$k]) }
+        $r
     }
-    elseif ($a.custom) {
-        $cf = @($State.Config.wizard.options.startbtn.customFiles)
-        for ($i = 0; $i -lt [Math]::Min(3, $cf.Count); $i++) { $out[@('normal', 'hover', 'pressed')[$i]] = $cf[$i] }
-    }
-    $out
+    $cf = @($State.Config.wizard.options.startbtn.customFiles)
+    Resolve-ZKOrbFiles -Apply $item.Raw.apply -CustomFiles $cf -PaletteOrbBuilder $builder
 }
 
 function Set-OrbEntry($files, $o) {
     # Las imágenes se copian a %APPDATA%\ZK-Custom\orbs al aplicar; el mod las lee desde ahí
-    $copy = @(); $to = @{}
-    foreach ($k in 'normal', 'hover', 'pressed') {
-        if ($files[$k]) { $dest = '%APPDATA%\ZK-Custom\orbs\' + [IO.Path]::GetFileName($files[$k]); $copy += [ordered]@{ from = $files[$k]; to = $dest }; $to[$k] = $dest } else { $to[$k] = '' }
-    }
-    $State.Config.windhawk.files = @(@($State.Config.windhawk.files | Where-Object { $_ -and $_.to -notlike '*\ZK-Custom\orbs\*' }) + $copy)
-    $s = [ordered]@{
-        'images.imageSource' = $to.normal; 'images.hoverImageSource' = $to.hover; 'images.pressedImageSource' = $to.pressed
-        'images.activatedImageSource' = $(if ($to.pressed) { $to.pressed } else { $to.hover })
-        'images.iconSize' = [int]$o.orbSize; 'imageAnimation.gifPlayback' = [string]$o.gifPlayback
-        'hoverEffects.hoverScale' = [int]$o.hoverScale; 'hoverEffects.hoverRotation' = [int]$o.hoverRotation
-    }
-    Set-WindhawkEntry 'start-button-replacer' 'Start Button Replacer' $s $true
+    $built = New-ZKOrbModSettings -Files $files -Options $o
+    $State.Config.windhawk.files = @(@($State.Config.windhawk.files | Where-Object { $_ -and $_.to -notlike '*\ZK-Custom\orbs\*' }) + @($built.CopyFiles))
+    Set-WindhawkEntry 'start-button-replacer' 'Start Button Replacer' $built.Settings $true
     Set-WindhawkEntry 'taskbar-start-button-colorizer' 'Start button colorizer' $null $false
+}
+
+function Invoke-ExportPortableBundle {
+    if (Test-ZKUiJobRunning 'export-portable') { Set-Status 'Ya se está generando el paquete portátil...'; return }
+    Set-Status 'Empaquetando recursos locales, .wh.cpp y manifest.sha256.json en segundo plano...'
+    Start-ZKUiJob 'export-portable' {
+        param($r)
+        & (Join-Path $r 'tools\Export-ZKPortableBundle.ps1') -Root $r
+    } @($Root) {
+        param($res, $err, $ctx)
+        if ($err -or -not $res) { Set-Status "No se pudo exportar el paquete portátil: $err"; return }
+        Set-Status "Paquete portátil listo: $($res.BundledCount) archivo(s) con SHA-256 ($($res.ModSourcesCount) mods .wh.cpp) -> config.portable.json y vendor\manifest.sha256.json."
+    } @{}
 }
 
 # ---------------- Perfiles ----------------
@@ -1473,6 +1492,7 @@ function Get-ProfileItems {
     foreach ($f in (Get-ChildItem $ProfileDir -Filter *.json | Sort-Object LastWriteTime -Descending)) {
         try {
             $pr = Read-Json $f.FullName
+            if (-not $pr -or -not $pr.config -or -not $pr.name) { continue }   # archivos internos (p. ej. vsthemes-netstate.json) no son perfiles
             $sel = if ($pr.config.wizard.selections) { $pr.config.wizard.selections } else { [ordered]@{} }
             $list.Add((New-CardItem $StepByKey.profiles ([ordered]@{ id = $f.BaseName; name = $pr.name; description = "Guardado el $($pr.created)"
                 category = 'Perfil'; selections = $sel; apply = [ordered]@{ type = 'profile'; file = $f.FullName } }) $p))
@@ -1780,7 +1800,7 @@ function Select-NoGlassApps {
 
     $pick = New-Object Windows.Controls.DockPanel -Property @{ Margin = '0,6,0,0' }
     $toU = New-Object Windows.Controls.Button -Property @{ Content = '→ Sin intervención'; Padding = '10,4'; Margin = '6,0,0,0' }
-    $toN = New-Object Windows.Controls.Button -Property @{ Content = '→ Sin Cristal'; Padding = '10,4'; Margin = '6,0,0,0' }
+    $toN = New-Object Windows.Controls.Button -Property @{ Content = '→ Solo marco Glass'; Padding = '10,4'; Margin = '6,0,0,0' }
     [Windows.Controls.DockPanel]::SetDock($toN, 'Right'); [void]$pick.Children.Add($toN)
     [Windows.Controls.DockPanel]::SetDock($toU, 'Right'); [void]$pick.Children.Add($toU)
     $combo = New-Object Windows.Controls.ComboBox
@@ -1791,12 +1811,14 @@ function Select-NoGlassApps {
     [void]$root.Children.Add((& $tb 'Programas abiertos ahora:'))
     [void]$root.Children.Add($pick)
 
-    $mkBox = { param($lines) New-Object Windows.Controls.TextBox -Property @{ AcceptsReturn = $true; Height = 130; VerticalScrollBarVisibility = 'Auto'; FontFamily = 'Consolas'; FontSize = 13; Padding = '6'; Text = (@($lines) -join "`r`n") } }
-    [void]$root.Children.Add((& $tb 'Sin intervención del mod (como viene el programa). Para programas con tema propio: Notepad++, editores, lanzadores de juegos.' $true))
+    $mkBox = { param($lines) New-Object Windows.Controls.TextBox -Property @{ AcceptsReturn = $true; Height = 96; VerticalScrollBarVisibility = 'Auto'; FontFamily = 'Consolas'; FontSize = 13; Padding = '6'; Text = (@($lines) -join "`r`n") } }
+    [void]$root.Children.Add((& $tb 'Nivel 4 · Sin intervención (como viene el programa). Para programas con tema propio: Notepad++, editores, lanzadores de juegos.' $true))
     $boxU = & $mkBox $r.Untouched; [void]$root.Children.Add($boxU)
-    [void]$root.Children.Add((& $tb 'Sin Cristal, con modo oscuro y acento. Para programas clásicos que se ven vacíos o sin botones. explorer.exe aquí quita el Cristal de carpetas y Panel de control.' $true))
+    [void]$root.Children.Add((& $tb 'Nivel 2 · Solo marco Glass: el efecto en la barra de título y los bordes, interior sólido con modo oscuro. Para herramientas clásicas (regedit, mmc, Administrador de tareas...).' $true))
     $boxN = & $mkBox $r.NoGlass; [void]$root.Children.Add($boxN)
-    $addExpl = New-Object Windows.Controls.Button -Property @{ Content = '+ explorer.exe a Sin Cristal'; Padding = '10,4'; HorizontalAlignment = 'Left'; Margin = '0,6,0,0' }
+    [void]$root.Children.Add((& $tb 'Nivel 3 · Arreglo de texto en instaladores (Cristal completo con el texto recompuesto): instalador de Windows y msiexec. Admite * y rutas. Inno Setup y NSIS van a Solo marco Glass (NSIS se detecta solo).' $true))
+    $boxF = & $mkBox $r.TextFix; [void]$root.Children.Add($boxF)
+    $addExpl = New-Object Windows.Controls.Button -Property @{ Content = '+ explorer.exe a Solo marco Glass'; Padding = '10,4'; HorizontalAlignment = 'Left'; Margin = '0,6,0,0' }
     [void]$root.Children.Add($addExpl)
     $err = New-Object Windows.Controls.TextBlock -Property @{ Foreground = $Window.Resources['C_Accent2']; TextWrapping = 'Wrap'; Margin = '0,8,0,0' }
     [void]$root.Children.Add($err)
@@ -1815,22 +1837,77 @@ function Select-NoGlassApps {
     $toN.Add_Click({ if ($combo.SelectedItem) { & $addTo $boxN $boxU ([string]$combo.SelectedItem.Tag) } })
     $addExpl.Add_Click({ & $addTo $boxN $boxU 'explorer.exe' })
     $ok.Add_Click({
-        $u = @(& $linesOf $boxU); $n = @(& $linesOf $boxN)
-        $bad = @(@($u) + @($n) | Where-Object { $_ -notmatch '^[^\\/:*?"<>|]+\.exe$' })
-        if ($bad) { $err.Text = "Revisa estas líneas (deben ser nombres de .exe, sin ruta): $($bad -join ', ')"; return }
-        $dlg.Tag = @{ U = @($u | Select-Object -Unique); N = @($n | Where-Object { $_ -notin $u } | Select-Object -Unique) }
+        $u = @(& $linesOf $boxU); $n = @(& $linesOf $boxN); $f = @(& $linesOf $boxF)
+        $bad = @(@($u) | Where-Object { $_ -notmatch '^[^\\/:*?"<>|]+\.exe$' })
+        $badF = @(@($n) + @($f) | Where-Object { $_ -notmatch '^[^/:"<>|]+\.(exe|tmp)$' -and $_ -notmatch '^[A-Za-z*?]:?\\' })
+        if ($bad -or $badF) { $err.Text = "Revisa estas líneas: $(@(@($bad) + @($badF)) -join ', ') (nivel 4: nombre de .exe sin ruta; niveles 2 y 3: .exe/.tmp, admiten * y rutas)"; return }
+        $dlg.Tag = @{ U = @($u | Select-Object -Unique); N = @($n | Where-Object { $_ -notin $u } | Select-Object -Unique)
+                      F = @($f | Where-Object { $_ -notin $u -and $_ -notin $n } | Select-Object -Unique) }
         $dlg.DialogResult = $true
     })
     if (-not $dlg.ShowDialog()) { return }
 
     $State.Config.compat.untouchedApps = @($dlg.Tag.U)
     $State.Config.compat.noGlassApps = @($dlg.Tag.N)
+    $State.Config.compat.textFixApps = @($dlg.Tag.F)
     foreach ($old in 'glassApps', 'plainApps') { if ($State.Config.compat.Contains($old)) { $State.Config.compat.Remove($old) } }
     $eff = Find-Item 'effects' $State.Config.wizard.selections.effects
     if ($eff -and $eff.Id -ne 'none') { Set-Selection $StepByKey['effects'] $eff }
     $State.Dirty = $true; Update-StepList; Update-ApplyButton
     $rr = Get-ZKGlassRules $State.Config.compat
-    Set-Status "Sin intervención: $(if ($rr.Untouched) { $rr.Untouched -join ', ' } else { 'ninguno' }). Sin Cristal: $(if ($rr.NoGlass) { $rr.NoGlass -join ', ' } else { 'ninguno' }). Pulsa ""Aplicar a mi PC"" y cierra y abre esos programas."
+    Set-Status "Sin intervención: $(if ($rr.Untouched) { $rr.Untouched -join ', ' } else { 'ninguno' }). Solo marco Glass: $(if ($rr.NoGlass) { $rr.NoGlass -join ', ' } else { 'ninguno' }). Pulsa ""Aplicar a mi PC"" y cierra y abre esos programas."
+}
+
+# ---------------- Excluir ventana abierta (1 clic) ----------------
+
+function Get-OpenWindowApps {
+    # Ventanas visibles con título, una por programa (sin ZK-Custom ni procesos del sistema sin interfaz)
+    @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle -and $_.Id -ne $PID } |
+        Sort-Object ProcessName -Unique | ForEach-Object { [pscustomobject]@{ Exe = "$($_.ProcessName).exe"; Title = $_.MainWindowTitle } })
+}
+
+function Set-AppGlassLevel([string]$Exe, [ValidateSet('noGlass', 'untouched')][string]$Level) {
+    # Mueve el programa a "Solo marco Glass" (nivel 2) o "Sin intervención" (nivel 4) y lo quita de las demás listas
+    if (-not $State.Config.compat) { $State.Config.compat = [ordered]@{} }
+    $r = Get-ZKGlassRules $State.Config.compat
+    $u = @($r.Untouched | Where-Object { $_ -ne $Exe }); $n = @($r.NoGlass | Where-Object { $_ -ne $Exe }); $f = @($r.TextFix | Where-Object { $_ -ne $Exe })
+    if ($Level -eq 'untouched') { $u += $Exe } else { $n += $Exe }
+    $State.Config.compat.untouchedApps = @($u); $State.Config.compat.noGlassApps = @($n); $State.Config.compat.textFixApps = @($f)
+    $eff = Find-Item 'effects' $State.Config.wizard.selections.effects
+    if ($eff -and $eff.Id -ne 'none') { Set-Selection $StepByKey['effects'] $eff }
+    $State.Dirty = $true; Update-StepList; Update-ApplyButton
+}
+
+function Select-OpenWindowExclusion {
+    $T = $Window.Resources['C_Text']
+    $dlg = New-Object Windows.Window -Property @{ Title = 'Excluir ventana abierta'; Width = 640; Height = 560
+        WindowStartupLocation = 'CenterOwner'; Owner = $Window; ResizeMode = 'CanResize'; ShowInTaskbar = $false }
+    foreach ($k in $Window.Resources.Keys) { $dlg.Resources[$k] = $Window.Resources[$k] }
+    $dlg.Background = $Window.Resources['C_Bg']; $dlg.Foreground = $T
+    $dock = New-Object Windows.Controls.DockPanel -Property @{ Margin = '16' }
+    $head = New-Object Windows.Controls.TextBlock -Property @{ TextWrapping = 'Wrap'; Foreground = $T; Margin = '0,0,0,10'
+        Text = 'Programas con ventana abierta ahora. Un clic los pasa a «Solo marco Glass» (borde con el efecto, interior sólido) o a «Sin intervención» (como viene el programa). Después pulsa «Aplicar a mi PC» y vuelve a abrir el programa.' }
+    [Windows.Controls.DockPanel]::SetDock($head, 'Top'); [void]$dock.Children.Add($head)
+    $status = New-Object Windows.Controls.TextBlock -Property @{ Foreground = $Window.Resources['C_Accent2']; Margin = '0,10,0,0'; TextWrapping = 'Wrap' }
+    [Windows.Controls.DockPanel]::SetDock($status, 'Bottom'); [void]$dock.Children.Add($status)
+    $list = New-Object Windows.Controls.StackPanel
+    $rules = Get-ZKGlassRules $State.Config.compat
+    foreach ($w in @(Get-OpenWindowApps)) {
+        $row = New-Object Windows.Controls.DockPanel -Property @{ Margin = '0,3' }
+        $bU = New-Object Windows.Controls.Button -Property @{ Content = 'Sin intervención'; Padding = '8,3'; Margin = '6,0,0,0'; Tag = $w.Exe }
+        $bN = New-Object Windows.Controls.Button -Property @{ Content = 'Solo marco Glass'; Padding = '8,3'; Margin = '6,0,0,0'; Tag = $w.Exe }
+        [Windows.Controls.DockPanel]::SetDock($bU, 'Right'); [Windows.Controls.DockPanel]::SetDock($bN, 'Right')
+        [void]$row.Children.Add($bU); [void]$row.Children.Add($bN)
+        $now = if ($w.Exe -in $rules.Untouched) { ' · ahora: Sin intervención' } elseif ($w.Exe -in $rules.NoGlass) { ' · ahora: Solo marco Glass' } elseif ($w.Exe -in $rules.TextFix) { ' · ahora: Arreglo de texto' } else { '' }
+        [void]$row.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = "$($w.Exe)$now`n$($w.Title)"; Foreground = $T; TextTrimming = 'CharacterEllipsis'; VerticalAlignment = 'Center' }))
+        $bU.Add_Click({ param($s) Set-AppGlassLevel ([string]$s.Tag) 'untouched'; $status.Text = "$($s.Tag) → Sin intervención. Pulsa «Aplicar a mi PC»." })
+        $bN.Add_Click({ param($s) Set-AppGlassLevel ([string]$s.Tag) 'noGlass'; $status.Text = "$($s.Tag) → Solo marco Glass. Pulsa «Aplicar a mi PC»." })
+        [void]$list.Children.Add($row)
+    }
+    $sv = New-Object Windows.Controls.ScrollViewer -Property @{ VerticalScrollBarVisibility = 'Auto'; Content = $list }
+    [void]$dock.Children.Add($sv)
+    $dlg.Content = $dock
+    [void]$dlg.ShowDialog()
 }
 
 # ---------------- Carpetas de colores ----------------
@@ -2910,6 +2987,14 @@ function Update-WindhawkStatus {
     # Aviso permanente mientras vsthemes.org está en pausa (exceso de solicitudes / sin respuesta / presupuesto agotado)
     $vw = $null; try { $vw = Get-ZKVSThemesWait -Root $Root } catch { }
     if ($vw) { $UI.WhStatus.Text += " · ⏸ VSThemes en pausa hasta $($vw.Until.ToString('dd/MM HH:mm'))"; $UI.WhStatus.ToolTip = $vw.Message } else { $UI.WhStatus.ToolTip = $null }
+    # Red de seguridad del cristal activa (el parche no compila tras una actualizacion) o mods en perfil seguro
+    $gs = $null; try { $gp = Join-Path $CacheDir 'glass-status.json'; if (Test-Path $gp) { $gs = Get-Content $gp -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }
+    if ($gs -and $gs.state -ne 'patched') {
+        $UI.WhStatus.Text += ' · ⚠ Cristal en modo seguro'
+        $UI.WhStatus.ToolTip = "Translucent Windows usa su versión original: $($gs.detail) Los programas de Solo marco Glass quedan sin cristal y los instaladores sin intervención hasta que el parche vuelva a compilar."
+    }
+    $sm = @(); try { $sm = @(Get-ZKSafeModeMods $Root) } catch { }
+    if ($sm) { $UI.WhStatus.Text += " · ⚠ Perfil seguro: $($sm -join ', ')"; $UI.WhStatus.ToolTip = "Estos mods cerraron el Explorador tras una aplicación y siguen desactivados. Vuelve a elegirlos y borra cache\zk-safe-mode.json para reactivarlos." }
 }
 
 # ---------------- Vista previa ----------------
@@ -3262,7 +3347,7 @@ function Build-Options {
                 $btn.Add_Click({ param($c) switch ($c.Tag) {
                     'uploadOrb' { Select-CustomOrb } 'importOrbs' { Import-OrbLibrary } 'removeOrb' { Remove-LibraryOrb }
                     'pickVideo' { Select-AnimatedVideo } 'createShortcut' { New-ZKAppShortcuts } 'saveProfile' { Save-Profile } 'exportProfile' { Export-Profile }
-                    'importProfile' { Import-Profile } 'deleteProfile' { Remove-Profile } 'noGlass' { Select-NoGlassApps }
+                    'importProfile' { Import-Profile } 'deleteProfile' { Remove-Profile } 'noGlass' { Select-NoGlassApps } 'excludeOpen' { Select-OpenWindowExclusion }
                     'factoryReset' { Invoke-FactoryResetAndCleanBackups }
                     'composeFromSel' { Invoke-ComposeFromSelections } 'duplicateTheme' { Invoke-DuplicateCustomTheme }
                     'renameTheme' { Invoke-RenameCustomTheme } 'deleteTheme' { Invoke-DeleteCustomTheme }
@@ -3273,6 +3358,7 @@ function Build-Options {
                     'manageSources' { Start-Process notepad.exe (Join-Path $Root 'catalog\static\agent-sources.json') }
                     'restoreAutosave' { Invoke-RestoreAutosave }
                     'importVst' { Import-ZKVSThemesArchive } 'saveSuggested' { Invoke-SaveSuggestedTheme }
+                    'exportPortable' { Invoke-ExportPortableBundle }
                     default { Select-LocalWallpaper }
                 } })
                 if ($s.K -eq 'removeOrb' -and "$($State.Config.wizard.selections.startbtn)" -notlike 'lib-*') { continue }
@@ -4291,7 +4377,11 @@ $Timer.Add_Tick({
         $Timer.Stop()
         $code = $State.Proc.ExitCode; $State.Proc = $null
         $failed = $UI.Log.Text -match '\[XX\]'
-        if (-not $State.Undoing -and $code -eq 0) { $State.Pending.Clear(); if ($State.ApplyingMods) { $State.AppliedMods = $State.ApplyingMods } }
+        if (-not $State.Undoing -and $code -eq 0) {
+            $State.Pending.Clear(); if ($State.ApplyingMods) { $State.AppliedMods = $State.ApplyingMods }
+            # Lo aplicado queda en config.json: al volver a abrir no sale todo «(sin elegir)» y UpdateGuard reaplica tu estilo
+            try { [void](Save-WizardConfig) } catch { }
+        }
         if ($State.Undoing) { $State.AppliedMods = @{} }   # tras deshacer, la próxima vez se reenvía todo
         $State.Undoing = $false
         Set-Status $(if ($code -ne 0 -or $failed) { 'Terminado con errores: revisa el Registro (líneas [XX]).' } else { 'Listo. Si algo no te gusta, pulsa "Deshacer último cambio".' })
@@ -4846,12 +4936,18 @@ $UI.ChkLow.Add_Click({
     Set-LowResources ([bool]$UI.ChkLow.IsChecked)
 })
 
-$UI.BtnSave.Add_Click({
-    $cfgPath = Join-Path $Root 'config.json'
-    if (Test-Path $cfgPath) { Copy-Item $cfgPath (Join-Path $CacheDir 'config.anterior.json') -Force }
+function Save-WizardConfig {
+    # config.json = lo que hay aplicado en el PC: lo carga el asistente al abrir y lo reaplica UpdateGuard tras una
+    # actualización de Windows. Copia de la versión anterior en cache\config.anterior.json.
+    $cfgPath = if ($SelfTest) { Join-Path $SelfTestDir 'config.json' } else { Join-Path $Root 'config.json' }
+    if (Test-Path $cfgPath) { Copy-Item $cfgPath (Join-Path (Split-Path $cfgPath -Parent | ForEach-Object { if ($SelfTest) { $_ } else { $CacheDir } }) 'config.anterior.json') -Force }
     $State.Config.meta.version = (Get-Date -Format 'yyyy.MM.dd')
     Write-Json $State.Config $cfgPath
     $State.Dirty = $false; if ($Steps[$State.Index].Kind -eq 'summary') { Update-Summary }
+    $cfgPath
+}
+$UI.BtnSave.Add_Click({
+    [void](Save-WizardConfig)
     Set-Status 'Guardado en config.json (la versión anterior está en cache\config.anterior.json).'
 })
 $UI.BtnCatalog.Add_Click({
@@ -5434,6 +5530,42 @@ if ($SelfTest) {
         if ($stH -notmatch 'TintColor="#4D' -or $stH -notmatch 'TintOpacity="0.3"') { throw "FAIL TEST 10e1: la regla de transparencia mínima no se aplicó a config en hashtable ($stH)." }
         [void](Repair-ZKConfig -Config $cfgH -Build $Build -LowResources)
         if ([string]$cfgH.windhawk.mods[0].settings['controlStyles[0].styles[0]'] -notmatch '^Background=#FF') { throw 'FAIL TEST 10e2: Bajos recursos no convirtió el acrílico en color sólido.' }
+        # 10e3. Instalador de Windows (SetupHost.exe): conserva el cristal (sin reglas que lo excluyan) y el parche de
+        #       contraste de texto de Translucent Windows se aplica de forma limpia e idempotente
+        $twS = Get-ZKTranslucentSettings -Type 'mica'
+        if (@($twS.Keys | Where-Object { $_ -like 'RuledPrograms*.target' -and $twS[$_] -match '^(SetupHost|SetupPrep|setup|MediaCreationTool)' }).Count) { throw 'FAIL TEST 10e3a: el instalador de Windows vuelve a quedar excluido del cristal.' }
+        $twSrcFix = "// @version         1.8.2`r`nBOOL ExtTextOutComposition(HDC hdc, HPAINTBUFFER hpb, LPCRECT pTextRect)`r`n{`r`n    BYTE pxBlue = GetBValue(GetTextColor(hdc));`r`n    BYTE pxGreen = GetGValue(GetTextColor(hdc));`r`n    BYTE pxRed = GetRValue(GetTextColor(hdc));`r`n}`r`nVOID ApplyHooks()`r`n{`r`n}`r`nHWND WINAPI HookedNtUserCreateWindowEx(DWORD a)`r`n{`r`n    if(hWnd)`r`n        NewWindowShown(hWnd);`r`n}`r`nVOID Wh_ModAfterInit() `r`n{`r`n}`r`nVOID Wh_ModUninit(VOID) `r`n{`r`n}`r`nHRESULT WINAPI HookedDwmExtendFrameIntoClientArea(HWND hWnd, const MARGINS* pMarInset)`r`n{`r`n}`r`nVOID HandleEffects(HWND hWnd)`r`n{`r`n}`r`n- FlyoutsEffects: TRUE`r`n"
+        $twPat = ConvertTo-ZKPatchedTranslucentSource -Source $twSrcFix
+        if (-not $twPat -or $twPat -notmatch 'ZK-PATCH text-contrast' -or $twPat -notmatch 'GetBValue\(zkTextColor\)' -or $twPat -notmatch '@version\s+1\.8\.2-zk15' -or $twPat -notmatch 'ZkTextFixApps: ""' -or $twPat -notmatch 'ZkIsNsisInstaller' -or $twPat -notmatch 'ZkHasDarkBackdrop\(hWnd\)' -or $twPat -notmatch 'if \(ZkCaptionOnlyEffects\(hWnd\)\)   // ZK-PATCH' -or $twPat -notmatch 'if \((ZkIsUntouchedApp\(\) \|\| )?ZkIsCaptionApp\(\)\)   // ZK-PATCH' -or $twPat -notmatch 'ZkWildMatch' -or $twPat -notmatch 'BS_OWNERDRAW' -or $twPat -notmatch 'ZkSubclassDialog\(hWnd\);   // ZK-PATCH' -or $twPat -notmatch 'RemoveAllWindowSubclasses\(\);   // ZK-PATCH' -or $twPat -notmatch 'ZkSubclassExistingDialogs\(\);   // ZK-PATCH' -or $twPat -notmatch 'static VOID ZkSubclassDialog\(HWND hWnd\);' -or $twPat -notmatch 'ZkExcludeChildren\(hWnd, r\.realDC\)' -or $twPat -notmatch 'ZkPaintRedirectHooks\(\);' -or $twPat -match 'GetBValue\(GetTextColor') { throw 'FAIL TEST 10e3b: el parche de contraste de texto no se aplica correctamente.' }
+        if ((ConvertTo-ZKPatchedTranslucentSource -Source $twPat) -ne $twPat) { throw 'FAIL TEST 10e3c: el parche de contraste no es idempotente.' }
+        if ($null -ne (ConvertTo-ZKPatchedTranslucentSource -Source 'int main() {}')) { throw 'FAIL TEST 10e3d: el parche tocó un código sin los puntos de anclaje.' }
+        # 10e5. Matriz de 4 niveles con CUALQUIER efecto: N4 Notepad++ sin intervención; N2 herramientas clásicas con
+        #       colores + efecto (limitado al marco por el parche); N3 instaladores en ZkTextFixApps; navegadores N1.
+        #       Con el mod original: N2 sin cristal, N3 sin intervención, efecto global intacto.
+        $ruleOf = { param($set, $exe) $k = @($set.Keys | Where-Object { $_ -like 'RuledPrograms*.target' -and $set[$_] -eq $exe }); if ($k.Count -ne 1) { return $null }; $k[0] -replace '\.target$', '' }
+        foreach ($ty in 'acrylicblur', 'acrylicsystem', 'mica', 'mica_tabbed') {
+            $sx = Get-ZKTranslucentSettings -Type $ty
+            $np = & $ruleOf $sx 'notepad++.exe'
+            if (-not $np -or $sx["$np.RenderingMod.ThemeBackground"] -ne 0 -or $sx["$np.BackgroundEffects.type"] -ne 'none') { throw "FAIL TEST 10e5a: Notepad++ no queda sin intervención (nivel 4) con '$ty'." }
+            $rg = & $ruleOf $sx 'regedit.exe'
+            if (-not $rg -or $sx["$rg.RenderingMod.ThemeBackground"] -ne 1 -or $sx["$rg.BackgroundEffects.type"] -ne $ty -or ($sx['ZkFrameOnlyApps'] -split ';') -notcontains 'regedit.exe') { throw "FAIL TEST 10e5b: regedit.exe no queda en Solo marco Glass (nivel 2) con '$ty'." }
+            if (($sx['ZkTextFixApps'] -split ';') -notcontains 'msiexec.exe' -or ($sx['ZkFrameOnlyApps'] -split ';') -notcontains '*\is-*.tmp\*.tmp' -or (& $ruleOf $sx 'setuphost.exe')) { throw "FAIL TEST 10e5c: los instaladores no quedan en Arreglo de texto (nivel 3) con '$ty'." }
+            $br = & $ruleOf $sx 'chrome.exe'
+            if (-not $br -or $sx["$br.RenderingMod.ThemeBackground"] -ne 0 -or $sx["$br.BackgroundEffects.type"] -ne $ty) { throw "FAIL TEST 10e5d: navegadores sin su regla de cristal con '$ty'." }
+            $safe = ConvertTo-ZKUnpatchedSafeSettings $sx
+            $sr = & $ruleOf $safe 'regedit.exe'; $ss = & $ruleOf $safe 'setuphost.exe'; $sb = & $ruleOf $safe 'chrome.exe'
+            if ($safe["$sr.BackgroundEffects.type"] -ne 'none' -or -not $ss -or $safe["$ss.RenderingMod.ThemeBackground"] -ne 0 -or $safe["$ss.BackgroundEffects.type"] -ne 'none' -or $safe["$sb.BackgroundEffects.type"] -ne $ty -or $safe.Contains('ZkTextFixApps') -or $safe['BackgroundEffects.type'] -ne $ty) { throw "FAIL TEST 10e5e: la red de seguridad del mod original no degrada bien los niveles ('$ty')." }
+        }
+        $ru = Get-ZKGlassRules ([ordered]@{ untouchedApps = @('ZK-Custom.exe'); noGlassApps = @('notepad++.exe', 'regedit.exe'); textFixApps = @('regedit.exe', 'foo.exe') })
+        if ('notepad++.exe' -notin $ru.Untouched -or 'notepad++.exe' -in $ru.NoGlass -or 'regedit.exe' -in $ru.TextFix -or 'foo.exe' -notin $ru.TextFix) { throw 'FAIL TEST 10e5f: un programa quedó en dos niveles o Notepad++ salió del nivel 4.' }
+        # 10e4. Perfiles: los archivos internos de profiles\ no salen como perfil; lo aplicado se guarda en config.json
+        if (@(Get-ProfileItems | Where-Object { $_.Id -eq 'vsthemes-netstate' -or -not $_.Name }).Count) { throw 'FAIL TEST 10e4a: vsthemes-netstate.json (u otro archivo sin nombre) aparece como perfil.' }
+        $savedCfg = Save-WizardConfig
+        if ($savedCfg -notlike "$SelfTestDir*" -or -not (Test-Path $savedCfg)) { throw 'FAIL TEST 10e4b: Save-WizardConfig no guardó en el directorio aislado de pruebas.' }
+        if (-not ([IO.File]::ReadAllText((Join-Path $Root 'Wizard.ps1'))).Contains('try { [void](Save-WizardConfig) } catch { }')) { throw 'FAIL TEST 10e4c: aplicar con éxito ya no guarda la configuración en config.json.' }
+        $twReal = Join-Path $env:ProgramData 'Windhawk\ModsSource\translucent-windows.wh.cpp'
+        if ((Test-Path $twReal) -and -not (ConvertTo-ZKPatchedTranslucentSource -Source ([IO.File]::ReadAllText($twReal)))) { throw 'FAIL TEST 10e3e: la versión instalada de Translucent Windows no admite el parche de contraste.' }
+        if (@($twS.Keys | Where-Object { $_ -like 'RuledPrograms*.target' }).Count -ne @($twS.Keys | Where-Object { $_ -like 'RuledPrograms*.target' } | ForEach-Object { $twS[$_] } | Select-Object -Unique).Count) { throw 'FAIL TEST 10e3: reglas de proceso duplicadas en Translucent Windows.' }
 
         # 10f. Limpieza profunda: conserva el esquema de imported-catalog.json y los packs activos (localDir)
         $dcRoot = Join-Path $t10 'dcroot'
@@ -5712,6 +5844,64 @@ if ($SelfTest) {
         $wzT = Get-Content (Join-Path $Root 'Wizard.ps1') -Raw -Encoding UTF8
         if ($wzT -notmatch "'createShortcut' \{ New-ZKAppShortcuts \}" -or $wzT -notmatch "Start-ZKUiJob 'repair-shortcuts'") { throw 'FAIL TEST 15d: falta el botón «Crear acceso directo» o la reparación al abrir.' }
         "[PASS] Accesos directos: icono de ZK-Custom recuperado tras mover la carpeta, agrupados con la ventana y sin tocar los de otras aplicaciones."
+
+        # TEST 16: Endurecimiento P0 (Save-Download Fail-Closed -RequireSha256, Lively.scr Authenticode,
+        # Get-ZKInteractiveUserContext para UAC, bloqueo de 'mod update' en caliente + mods-lock.json y SystemParametersInfoNull)
+        $fc1 = $false; try { [void](Save-Download -Url 'https://example.invalid/test.zip' -FileName 'p0-test.zip' -RequireSha256) } catch { $fc1 = ($_.Exception.Message -match 'Fail-Closed') }
+        $fc2 = $false; try { [void](Save-Download -Url 'https://example.invalid/app.exe' -FileName 'p0-test.exe') } catch { $fc2 = ($_.Exception.Message -match 'Fail-Closed') }
+        if (-not $fc1 -or -not $fc2) { throw "FAIL TEST 16a: Save-Download no aplico Fail-Closed ante falta de SHA-256 (explicit=$fc1, exe=$fc2)." }
+        $iuT = Get-ZKInteractiveUserContext -ForceRefresh
+        if (-not $iuT -or -not $iuT.SID -or -not $iuT.AppData -or -not $iuT.LocalAppData -or -not $iuT.RegHiveRoot) { throw 'FAIL TEST 16b: Get-ZKInteractiveUserContext devolvio datos incompletos.' }
+        $swmTxt = (Get-Command Set-WindhawkMod).ScriptBlock.ToString()
+        if ($swmTxt -match "'mod',\s*'update'") { throw 'FAIL TEST 16c: Set-WindhawkMod todavia ejecuta mod update automatico en caliente.' }
+        $lockObj = Get-ZKWindhawkModsLock -Root $Root
+        if (-not $lockObj -or -not $lockObj.mods -or @($lockObj.mods.PSObject.Properties).Count -lt 10) { throw 'FAIL TEST 16d: falta vendor\windhawk\mods-lock.json o esta incompleto.' }
+        $anTxt = Get-Content (Join-Path $Root 'modules\62-Animated.ps1') -Raw -Encoding UTF8
+        if ($anTxt -notmatch '-RequireSha256' -or $anTxt -notmatch 'Get-AuthenticodeSignature') { throw 'FAIL TEST 16e: 62-Animated.ps1 no exige SHA-256 y firma Authenticode en Lively.scr.' }
+        $uspTxt = (Get-Command Update-SystemParameter).ScriptBlock.ToString()
+        if ($uspTxt -notmatch 'SystemParametersInfoNull') { throw 'FAIL TEST 16f: Update-SystemParameter no usa SystemParametersInfoNull con IntPtr.Zero.' }
+        "[PASS] Endurecimiento P0: Save-Download Fail-Closed (-RequireSha256 + ejecutables), Get-ZKInteractiveUserContext ($($iuT.UserName)), 0 mod update en caliente + mods-lock.json ($(@($lockObj.mods.PSObject.Properties).Count) mods), Lively.scr con SHA-256 + Authenticode y SystemParametersInfoNull."
+
+        # TEST 17: P1 + P2 (50-Fonts.ps1 con localDir, Export-ZKPortableBundle en sandbox con manifest.sha256.json,
+        # Get-ZKOsCapabilities Win10/Win11/Home, ArchiveSafe.psm1 y SelectionEngine.psm1 sin WPF)
+        $t17 = Join-Path $SelfTestDir 'p1p2'; Remove-Item $t17 -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force -Path $t17 | Out-Null
+        # 17a. 50-Fonts.ps1 con localDir (DryRun aislado)
+        $f50Txt = Get-Content (Join-Path $Root 'modules\50-Fonts.ps1') -Raw -Encoding UTF8
+        if ($f50Txt -notmatch 'localDir' -or $f50Txt -notmatch 'UserLocalAppData') { throw 'FAIL TEST 17a: 50-Fonts.ps1 no soporta localDir ni UserLocalAppData.' }
+        $f50Dir = Join-Path $t17 'localfont'; New-Item -ItemType Directory -Force -Path $f50Dir | Out-Null
+        [IO.File]::WriteAllBytes((Join-Path $f50Dir 'demo.ttf'), (New-Object byte[] 64))
+        $f50Cfg = [pscustomobject]@{ fonts = @([pscustomobject]@{ family = 'DemoFont'; localDir = $f50Dir }); terminal = [pscustomobject]@{ font = 'DemoFont' } }
+        Initialize-ZKCustom -Root $Root -BackupDir $t17 -DryRun
+        & (Join-Path $Root 'modules\50-Fonts.ps1') -Config $f50Cfg -Root $Root | Out-Null
+        # 17b. Export-ZKPortableBundle.ps1 en sandbox (no toca config.json ni assets\bundle real)
+        $pbOut = Join-Path $t17 'bundle'
+        $pbRes = & (Join-Path $Root 'tools\Export-ZKPortableBundle.ps1') -Root $Root -OutputRoot $pbOut
+        if (-not (Test-Path -LiteralPath $pbRes.PortableConfig) -or -not (Test-Path -LiteralPath $pbRes.ManifestPath)) { throw 'FAIL TEST 17b1: Export-ZKPortableBundle no genero config.portable.json o manifest.sha256.json.' }
+        $mfObj = Get-Content -LiteralPath $pbRes.ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if (-not $mfObj.files -or @($mfObj.files).Count -lt 3 -or @($mfObj.files | Where-Object { $_.sha256 -notmatch '^[0-9A-F]{64}$' }).Count) { throw 'FAIL TEST 17b2: manifest.sha256.json incompleto o con hashes invalidos.' }
+        # 17c. Get-ZKOsCapabilities (Win10 Home vs Win11 real)
+        $cap10 = Get-ZKOsCapabilities -OverrideBuild 19045 -OverrideEdition 'Core'
+        $cap11 = Get-ZKOsCapabilities
+        if ($cap10.IsWin11 -or $cap10.SupportsPersonalizationCSP -or $cap10.TarSupports7zRar -or -not $cap11.IsWin11) { throw 'FAIL TEST 17c: Get-ZKOsCapabilities no clasifica correctamente Win10/Home vs Win11.' }
+        # 17d. ArchiveSafe.psm1 desacoplado (firma + lista blanca + purga .exe)
+        $arcSrc = Join-Path $t17 'arcsrc'; $arcDst = Join-Path $t17 'arcdst'; New-Item -ItemType Directory -Force -Path $arcSrc | Out-Null
+        [IO.File]::WriteAllBytes((Join-Path $arcSrc 'ok.png'), (New-Object byte[] 128))
+        [IO.File]::WriteAllText((Join-Path $arcSrc 'bad.exe'), 'MZ')
+        $arcZip = Join-Path $t17 'test.zip'
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [IO.Compression.ZipFile]::CreateFromDirectory($arcSrc, $arcZip)
+        if (-not (Test-ZKArchiveSignature -Path $arcZip)) { throw 'FAIL TEST 17d1: Test-ZKArchiveSignature fallo sobre un .zip valido.' }
+        $arcEx = Expand-ZKSafeArchive -ArchivePath $arcZip -DestDir $arcDst
+        if ($arcEx.KeptFiles.Count -ne 1 -or $arcEx.PurgedCount -lt 1) { throw "FAIL TEST 17d2: Expand-ZKSafeArchive no filtro .exe ($($arcEx.KeptFiles.Count) kept, $($arcEx.PurgedCount) purged)." }
+        # 17e. SelectionEngine.psm1 desacoplado (orbs array + dict + settings sin WPF)
+        $ofArr = Resolve-ZKOrbFiles -Apply ([ordered]@{ type = 'orb'; files = @('assets/orbs/a.png', 'assets/orbs/a-h.png', 'assets/orbs/a-p.png') })
+        $ofDic = Resolve-ZKOrbFiles -Apply ([ordered]@{ type = 'orb'; files = [ordered]@{ normal = 'assets/orbs/b.png' } })
+        $orbBuilt = New-ZKOrbModSettings -Files $ofArr -Options ([ordered]@{ orbSize = 36 })
+        $mockCfg = [ordered]@{ windhawk = [ordered]@{ mods = @() }; modules = [ordered]@{ Windhawk = $false } }
+        [void](Set-ZKConfigWindhawkEntry -Config $mockCfg -ModId 'start-button-replacer' -ModName 'Start Button Replacer' -Settings $orbBuilt.Settings -Enabled $true)
+        if ($ofArr.normal -ne 'assets/orbs/a.png' -or $ofDic.normal -ne 'assets/orbs/b.png' -or $orbBuilt.Settings['images.iconSize'] -ne 36 -or $mockCfg.windhawk.mods.Count -ne 1) { throw 'FAIL TEST 17e: SelectionEngine.psm1 fallo al resolver orbs/mods.' }
+        Remove-Item -LiteralPath $t17 -Recurse -Force -ErrorAction SilentlyContinue
+        "[PASS] P1+P2: 50-Fonts localDir, Export-ZKPortableBundle ($($mfObj.fileCount) archivos SHA-256, $($pbRes.ModSourcesCount) .wh.cpp), Get-ZKOsCapabilities ($($cap11.ReleaseLabel) / $($cap11.Edition)), ArchiveSafe.psm1 y SelectionEngine.psm1."
     } finally {
         Remove-Item $testDir -Recurse -Force -ErrorAction SilentlyContinue
     }

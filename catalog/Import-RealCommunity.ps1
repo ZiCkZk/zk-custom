@@ -84,44 +84,6 @@ foreach ($pt in $prTargets) {
     }
 }
 
-# 2. Más Orbs artísticos REALES hechos por artistas en DeviantArt (100% diseños únicos)
-$orbQueries = @('windows 7 start orb', 'windows vista start orb', 'anime start button orb', 'valorant start orb', 'rgb gaming start orb', 'macos apple start orb', 'linux arch start orb', 'retro pixel start orb')
-$seenOrbs = New-Object System.Collections.Generic.HashSet[string]
-foreach ($ex in (Get-ZKImportedCatalogItems -Root $root -SectionKey 'startbtn')) { if ($ex.id) { [void]$seenOrbs.Add([string]$ex.id) } }
-$orbBatch = New-Object System.Collections.Generic.List[object]
-foreach ($oq in @()) {  # DeviantArt desconectado de forma permanente para orbs (solo Vector HD, VSThemes startorb y assets\orbs\packs\)
-    if ($orbBatch.Count -ge 18) { break }
-    try {
-        $pg = (Invoke-WebRequest ('https://www.deviantart.com/search?q=' + [uri]::EscapeDataString($oq)) -UseBasicParsing -Headers $daH -TimeoutSec 10).Content
-        $links = [regex]::Matches($pg, 'https://www\.deviantart\.com/([\w-]+)/art/[\w-]+-(\d+)') | ForEach-Object { $_.Value } | Select-Object -Unique | Select-Object -First 6
-        foreach ($l in $links) {
-            if ($orbBatch.Count -ge 18) { break }
-            $oid = 'da-' + ($l -replace '.*-(\d+)$', '$1')
-            if (-not $seenOrbs.Add($oid)) { continue }
-            try {
-                $o = Invoke-RestMethod ('https://backend.deviantart.com/oembed?url=' + [uri]::EscapeDataString($l)) -Headers $daH -TimeoutSec 8
-                if ($o.type -eq 'photo' -and $o.url) {
-                    $orbBatch.Add([ordered]@{
-                        id           = $oid
-                        name         = [string]$o.title
-                        description  = "★ Orb artístico · DeviantArt ($($o.author_name))."
-                        category     = '★ Orbs Artísticos'
-                        preview      = $(if ($o.thumbnail_url) { $o.thumbnail_url } else { $o.url })
-                        previewLarge = [string]$o.url
-                        reference    = $l
-                        source       = 'DeviantArt'
-                        importedAt   = (Get-Date -Format 'yyyy-MM-dd HH:mm')
-                        apply        = [ordered]@{ type = 'orb-da'; url = [string]$o.url; title = [string]$o.title }
-                    })
-                }
-            } catch { }
-        }
-    } catch { }
-}
-if ($orbBatch.Count -gt 0) {
-    $no = Add-ZKImportedCatalogItems -Root $root -SectionKey 'startbtn' -Items $orbBatch.ToArray() -UpdateAutoStamp
-    $total += $no
-    Write-Host "  +$no orbs artísticos reales añadidos en startbtn" -ForegroundColor Green
-}
+# 2. Orbs: solo fuentes verificadas locales (Vector HD, VSThemes startorb y assets\orbs\packs\)
 
 Write-Host "Total real importado desde comunidad/artistas: +$total" -ForegroundColor Magenta

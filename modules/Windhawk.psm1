@@ -2,6 +2,37 @@
 # Se usa Windhawk 2.x porque incluye windhawk-cli.exe: los mods se instalan, configuran,
 # respaldan y deshacen por script, sin abrir la ventana de Windhawk.
 
+function Resolve-ZKWindhawkPaths {
+    <# Resuelve las rutas de datos/ModsSource de Windhawk soportando instalacion estandar (%ProgramData%\Windhawk),
+       instalacion portable (junto a windhawk.exe) y respaldo offline en vendor\windhawk\ModsSource. #>
+    param([string]$Root = '')
+    $info = Get-WindhawkInfo
+    $cands = New-Object System.Collections.Generic.List[string]
+    if ($info -and $info.Exe) {
+        $exeDir = Split-Path $info.Exe -Parent
+        foreach ($rel in 'Data\ModsSource', 'ModsSource', 'Engine\ModsSource') {
+            $p = Join-Path $exeDir $rel
+            if (Test-Path -LiteralPath $p) { $cands.Add($p) }
+        }
+    }
+    $pd = Join-Path $env:ProgramData 'Windhawk\ModsSource'
+    if (Test-Path -LiteralPath $pd) { $cands.Add($pd) }
+    $effRoot = if ($Root) { $Root } elseif ((Get-Command Get-ZKContext -ErrorAction SilentlyContinue) -and (Get-ZKContext).Root) { (Get-ZKContext).Root } else { '' }
+    $vendorSrc = if ($effRoot) { Join-Path $effRoot 'vendor\windhawk\ModsSource' } else { '' }
+    if ($vendorSrc -and (Test-Path -LiteralPath $vendorSrc)) { $cands.Add($vendorSrc) }
+    $modsSource = if ($cands.Count) { $cands[0] } else { $pd }
+    $isPortable = ($info -and $info.Exe -and $modsSource.StartsWith((Split-Path $info.Exe -Parent), [StringComparison]::OrdinalIgnoreCase))
+    [pscustomobject]@{
+        Installed      = [bool]($info -and $info.Installed)
+        IsPortable     = $isPortable
+        Exe            = if ($info) { $info.Exe } else { $null }
+        Cli            = if ($info) { $info.Cli } else { $null }
+        ModsSourceDir  = $modsSource
+        VendorSourceDir = $vendorSrc
+        SearchPaths    = $cands.ToArray()
+    }
+}
+
 function Get-WindhawkInfo {
     $keys = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
             'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
@@ -28,8 +59,8 @@ function Install-Windhawk {
     if ((Get-ZKContext).DryRun) { Write-Step 'Descargar e instalar Windhawk 2.x (GitHub, verificado por SHA-256) en silencio' -Level Skip; return }
     $a = Get-GitHubReleaseAsset -Repo 'ramensoftware/windhawk' -Pattern '^windhawk_setup\.exe$' -IncludePrerelease
     if (-not $a.Sha256) { throw "GitHub no publica el hash de Windhawk $($a.Tag); no se instala sin verificar." }
-    $file = Save-Download -Url $a.Url -FileName "windhawk-$($a.Tag)-setup.exe" -Sha256 $a.Sha256 -Size $a.Size
-    $sig = Get-AuthenticodeSignature $file
+    $file = Save-Download -Url $a.Url -FileName "windhawk-$($a.Tag)-setup.exe" -Sha256 $a.Sha256 -Size $a.Size -RequireSha256
+    $sig = Get-AuthenticodeSignature -LiteralPath $file
     if ($sig.Status -ne 'Valid') { Write-Step "El instalador no tiene firma digital valida ($($sig.Status)); el SHA-256 si coincide con el publicado en GitHub." -Level Warn }
     Write-Step "Instalando Windhawk $($a.Tag) en segundo plano..."
     $p = Start-Process -FilePath $file -ArgumentList '/S', '/STANDARD' -Wait -PassThru -WindowStyle Hidden
@@ -87,6 +118,10 @@ function Set-WindhawkMod {
             Invoke-WindhawkCli -Arguments @('mod', 'disable', $Id, '--quiet') -AllowFailure | Out-Null
             Write-Step "Mod $Id desactivado" -Level Ok
         } else { Write-Step "Mod $Id no esta instalado; nada que desactivar" -Level Skip }
+        $whPaths = Resolve-ZKWindhawkPaths
+        if ($Id -eq 'translucent-windows' -and (Test-Path -LiteralPath (Join-Path $whPaths.ModsSourceDir "$script:ZKPatchedTwId.wh.cpp"))) {
+            Invoke-WindhawkCli -Arguments @('mod', 'disable', $script:ZKPatchedTwId, '--quiet') -AllowFailure | Out-Null   # la copia con el parche de texto
+        }
         return $false
     }
     if ($ctx.DryRun) { Write-Step "Mod $Id$(if ($pairs) { ': ' + ($pairs -join ', ') })" -Level Skip; return $false }
@@ -95,24 +130,296 @@ function Set-WindhawkMod {
         Write-Step "Instalando mod $Id..."
         Invoke-WindhawkCli -Arguments @('mod', 'install', $Id, '--quiet') | Out-Null
         $added = $true
-    } elseif ($Id -in 'windows-11-taskbar-styler','windows-11-start-menu-styler','windows-11-notification-center-styler','windows-11-file-explorer-styler','windows-11-settings-styler','taskbar-clock-customization') {
-        # Actualiza el mod si hay version mas nueva (para que reconozca los temas oficiales recientes como Pills, Raycast, One UI 8.5, etc.)
-        $up = Invoke-WindhawkCli -Arguments @('mod', 'update', $Id, '--quiet') -AllowFailure
-        if ($up.ExitCode -eq 0 -and $up.Output -match 'updated|installed') { Write-Step "Mod $Id actualizado a la ultima version" -Level Ok }
     }
-    if ($pairs) { Write-WindhawkModSettings -Id $Id -Settings $Settings }
-    Invoke-WindhawkCli -Arguments @('mod', 'enable', $Id, '--quiet') -AllowFailure | Out-Null
+    # Politica P0: nunca ejecutar 'mod update' automatico en caliente al aplicar estilos diarios (evita romper el parche
+    # zk11 o los stylers XAML en vivo). Las versiones probadas se fijan en vendor\windhawk\mods-lock.json y solo se
+    # actualizan de forma controlada desde tools\Watch-WindowsUpdate.ps1 con respaldo previo del .wh.cpp.
+    $applyId = if ($Id -eq 'translucent-windows') { [string](Install-ZKTranslucentTextPatch | Select-Object -Last 1) } else { $Id }
+    # Con el mod original (sin parche) el "cristal en el marco" no existe: esos programas pasan a "Sin intervencion"
+    if ($Id -eq 'translucent-windows' -and $applyId -eq 'translucent-windows') { $Settings = ConvertTo-ZKUnpatchedSafeSettings $Settings }
+    if ($pairs) { Write-WindhawkModSettings -Id $applyId -Settings $Settings }
+    # Exclusion mutua en el Boton Inicio: el orb y el coloreador del logo nunca deben quedar activos a la vez
+    if ($Id -eq 'start-button-replacer' -and 'taskbar-start-button-colorizer' -in $Installed) {
+        Invoke-WindhawkCli -Arguments @('mod', 'disable', 'taskbar-start-button-colorizer', '--quiet') -AllowFailure | Out-Null
+    } elseif ($Id -eq 'taskbar-start-button-colorizer' -and 'start-button-replacer' -in $Installed) {
+        Invoke-WindhawkCli -Arguments @('mod', 'disable', 'start-button-replacer', '--quiet') -AllowFailure | Out-Null
+    }
+    Invoke-WindhawkCli -Arguments @('mod', 'enable', $applyId, '--quiet') -AllowFailure | Out-Null
     $shown = @($pairs | Where-Object { $_ -notmatch '^(controlStyles|themeResourceVariables)\[' })
     $extra = @($pairs).Count - $shown.Count
     Write-Step "Mod $Id activo$(if ($shown) { ': ' + ($shown -join ', ') })$(if ($extra) { " (+$extra ajustes de color/forma)" })" -Level Ok
     $added
 }
 
+function Test-ZKSafeStylerValue {
+    <# $true si un valor de estilo (XAML de los stylers de Windhawk) no contiene construcciones que puedan ejecutar o
+       cargar codigo: ObjectDataProvider, x:Class, x:Code, clr-namespace/assembly, XamlReader, Process, ResourceDictionary
+       remotos (Source=http/UNC). Los estilos vienen de catalogos y paquetes descargados. #>
+    param([AllowEmptyString()][string]$Value)
+    if (-not $Value) { return $true }
+    $bad = 'ObjectDataProvider|x:Class|x:Code|x:FactoryMethod|clr-namespace|assembly\s*=|XamlReader|System\.Diagnostics|Process\.Start|MethodName\s*=|ObjectType\s*=|Source\s*=\s*"(https?:|\\\\|file:)'
+    -not ($Value -match $bad)
+}
+
+function ConvertTo-ZKSafeStylerSettings($Settings) {
+    <# Quita (y avisa) los estilos con XAML peligroso antes de escribirlos en Windhawk. #>
+    $h = ConvertTo-Hashtable $Settings
+    $dropped = @()
+    foreach ($k in @($h.Keys)) {
+        $v = $h[$k]
+        if ($v -is [string] -and $k -match '(styles|Styles|resourceVariables|themeResourceVariables|styleConstants)' -and -not (Test-ZKSafeStylerValue -Value $v)) { $h.Remove($k); $dropped += $k }
+    }
+    if ($dropped) { Write-Step "Estilos con XAML no permitido descartados ($($dropped -join ', '))" -Level Warn }
+    $h
+}
+
+function Set-ZKGlassStatus([string]$State, [string]$Version, [string]$Detail) {
+    <# cache\glass-status.json: la cabecera del asistente avisa si el cristal usa la red de seguridad. #>
+    try {
+        $root = (Get-ZKContext).Root; if (-not $root) { return }
+        $p = Join-Path $root 'cache\glass-status.json'
+        $data = [ordered]@{ state = $State; version = $Version; detail = $Detail; when = (Get-Date -Format 's') }
+        [IO.File]::WriteAllText($p, (ConvertTo-Json $data), (New-Object Text.UTF8Encoding($false)))
+    } catch { }
+}
+
+$script:ZKStylerAutoFixKeys = @(
+    'windows-11-notification-center-styler|Densy'
+    'windows-11-notification-center-styler|WindowGlass'
+    'windows-11-notification-center-styler|WindowGlass_variant_alternative'
+    'windows-11-settings-styler|Translucent_Seamless'
+    'windows-11-settings-styler|Translucent_Settings11'
+    'windows-11-settings-styler|WindowGlass'
+    'windows-11-settings-styler|StoreFrame11'
+    'windows-11-settings-styler|OLED_variant_ModrinthGreen'
+    'windows-11-settings-styler|OLED_variant_SystemAscent'
+)
+
+function Test-ZKStylerThemeAutoFixed {
+    <# $true si ZK-Custom corrige automaticamente los errores XAML de este tema de serie (o si no tiene errores propios,
+       como Fluid que solo heredo el aviso de Densy en la auditoria). #>
+    param([Parameter(Mandatory)][string]$ModId, [Parameter(Mandatory)][string]$ThemeName)
+    $k = "$ModId|$ThemeName"
+    ($k -in $script:ZKStylerAutoFixKeys) -or ($k -eq 'windows-11-notification-center-styler|Fluid')
+}
+
+function ConvertFrom-ZKCSharpWideString([string]$Raw) {
+    <# Desescapa una cadena C++ L"..." (\", \\, \uXXXX, \n, \r, \t) conservando todos los glifos Unicode. #>
+    if (-not $Raw) { return '' }
+    [regex]::Replace($Raw, '\\(u([0-9A-Fa-f]{4})|"|\\|n|r|t)', {
+        param($m)
+        $g = $m.Groups[1].Value
+        if ($g.StartsWith('u')) { return [string][char]([Convert]::ToInt32($m.Groups[2].Value, 16)) }
+        switch ($g) {
+            '"'  { '"' }
+            '\'  { '\' }
+            'n'  { "`n" }
+            'r'  { "`r" }
+            't'  { "`t" }
+            default { $m.Value }
+        }
+    })
+}
+
+function Resolve-ZKFixedStylerTheme {
+    <# Expande y repara al vuelo los 9 temas de serie de Windhawk con errores XAML comprobados (P4) leyendo su definicion
+       exacta del .wh.cpp instalado y corrigiendo solo las erratas/constantes faltantes SIN quitar efectos visuales.
+       Conserva ademas cualquier controlStyle/constante/variable extra que el usuario haya ajustado en ZK-Custom. #>
+    param(
+        [Parameter(Mandatory)][string]$Id,
+        [Parameter(Mandatory)]$Settings,
+        [string]$ModSourcePath = ''
+    )
+    $h = ConvertTo-Hashtable $Settings
+    $themeName = [string]$h['theme']
+    if (-not $themeName -or ("$Id|$themeName" -notin $script:ZKStylerAutoFixKeys)) { return $h }
+
+    $srcPath = $ModSourcePath
+    if (-not $srcPath) {
+        $whp = Resolve-ZKWindhawkPaths
+        foreach ($d in @($whp.SearchPaths)) {
+            $cand = Join-Path $d "$Id.wh.cpp"
+            if (Test-Path -LiteralPath $cand) { $srcPath = $cand; break }
+        }
+        if (-not $srcPath) { $srcPath = Join-Path $whp.ModsSourceDir "$Id.wh.cpp" }
+    }
+    if (-not (Test-Path -LiteralPath $srcPath)) { return $h }
+
+    $src = [IO.File]::ReadAllText($srcPath, [Text.Encoding]::UTF8)
+    $marker = "const Theme g_theme$themeName ="
+    $start = $src.IndexOf($marker, [StringComparison]::Ordinal)
+    if ($start -lt 0) { return $h }
+    $next = $src.IndexOf('const Theme g_theme', $start + $marker.Length, [StringComparison]::Ordinal)
+    $endMap = $src.IndexOf('std::unordered_map', $start + $marker.Length, [StringComparison]::Ordinal)
+    $stop = if ($next -gt 0 -and ($endMap -lt 0 -or $next -lt $endMap)) { $next } elseif ($endMap -gt 0) { $endMap } else { $src.Length }
+    $block = $src.Substring($start, $stop - $start)
+
+    # Helper: encuentra el '}' de cierre que corresponde a un '{' ignorando llaves dentro de cadenas C++ "..."
+    $findCloseBrace = {
+        param([string]$Text, [int]$OpenIdx)
+        $depth = 0; $inStr = $false; $esc = $false
+        for ($j = $OpenIdx; $j -lt $Text.Length; $j++) {
+            $ch = $Text[$j]
+            if ($inStr) {
+                if ($esc) { $esc = $false }
+                elseif ($ch -eq '\') { $esc = $true }
+                elseif ($ch -eq '"') { $inStr = $false }
+            } else {
+                if ($ch -eq '"') { $inStr = $true }
+                elseif ($ch -eq '{') { $depth++ }
+                elseif ($ch -eq '}') { $depth--; if ($depth -eq 0) { return $j } }
+            }
+        }
+        -1
+    }
+
+    # 1. Extraer los ThemeTargetStyles{L"target", { L"style1", ... }} respetando {{...}} y {ThemeResource ...} dentro de cadenas
+    $targets = New-Object System.Collections.Generic.List[object]
+    $rxStr = 'L"((?:[^"\\]|\\.)*)"'
+    $lastTargetEnd = 0
+    $pos = 0
+    while ($pos -lt $block.Length) {
+        $idx = $block.IndexOf('ThemeTargetStyles', $pos, [StringComparison]::Ordinal)
+        if ($idx -lt 0) { break }
+        $openOuter = $block.IndexOf('{', $idx)
+        if ($openOuter -lt 0) { break }
+        $closeOuter = & $findCloseBrace $block $openOuter
+        if ($closeOuter -lt 0) { break }
+        $entry = $block.Substring($openOuter + 1, $closeOuter - $openOuter - 1)
+        $lastTargetEnd = $closeOuter + 1
+        $pos = $lastTargetEnd
+
+        $mTgt = [regex]::Match($entry, $rxStr)
+        if (-not $mTgt.Success) { continue }
+        $tgt = ConvertFrom-ZKCSharpWideString $mTgt.Groups[1].Value
+        $openInner = $entry.IndexOf('{', $mTgt.Index + $mTgt.Length)
+        if ($openInner -lt 0) { continue }
+        $closeInner = & $findCloseBrace $entry $openInner
+        if ($closeInner -lt 0) { continue }
+        $inner = $entry.Substring($openInner + 1, $closeInner - $openInner - 1)
+
+        $stList = New-Object System.Collections.Generic.List[string]
+        foreach ($sm in [regex]::Matches($inner, $rxStr)) {
+            $sv = ConvertFrom-ZKCSharpWideString $sm.Groups[1].Value
+            # Reparaciones quirurgicas sin perdida de efectos:
+            if ($sv -match '^Heigt=(.+)$') { $sv = "Height=$($Matches[1])" }
+            elseif ($sv -match '^Background\s*=\s*$') { $sv = 'Background=Transparent' }
+            elseif ($sv -ceq 'Visibility=Hidden') { $sv = 'Visibility=Collapsed' }
+            elseif ($sv -eq 'Background:=$$Frosted') { $sv = 'Background:=$Frosted' }
+            elseif ($tgt -eq 'SplitView#RootSplitView' -and $sv -match '^PaneBorder(Thickness|Brush)\s*:?=') { continue }
+            $stList.Add($sv)
+        }
+        if ($stList.Count) { $targets.Add([pscustomobject]@{ Target = $tgt; Styles = $stList.ToArray() }) }
+    }
+    if (-not $targets.Count) { return $h }
+
+    # 2. Extraer los bloques opcionales { styleConstants } y { themeResourceVariables } tras el ultimo ThemeTargetStyles
+    $tail = $block.Substring($lastTargetEnd)
+    $tailGroups = New-Object System.Collections.Generic.List[string]
+    $ti = 0
+    while ($ti -lt $tail.Length) {
+        $open = $tail.IndexOf('{', $ti)
+        if ($open -lt 0) { break }
+        $close = & $findCloseBrace $tail $open
+        if ($close -lt 0) { break }
+        $tailGroups.Add($tail.Substring($open + 1, $close - $open - 1))
+        $ti = $close + 1
+    }
+    $consts = New-Object System.Collections.Generic.List[string]
+    $resVars = New-Object System.Collections.Generic.List[string]
+    if ($tailGroups.Count -ge 1) {
+        foreach ($cm in [regex]::Matches($tailGroups[0], $rxStr)) { $consts.Add((ConvertFrom-ZKCSharpWideString $cm.Groups[1].Value)) }
+    }
+    if ($tailGroups.Count -ge 2) {
+        foreach ($rm in [regex]::Matches($tailGroups[1], $rxStr)) { $resVars.Add((ConvertFrom-ZKCSharpWideString $rm.Groups[1].Value)) }
+    }
+
+    # 3. Completar constantes/recursos que el autor del tema uso pero olvido declarar (restaura los efectos que fallaban)
+    $allStylesText = ($targets | ForEach-Object { $_.Styles }) -join "`n"
+    $hasConst = { param([string]$n) @($consts | Where-Object { $_ -match "^$([regex]::Escape($n))\s*=" }).Count -gt 0 }
+    $hasRes   = { param([string]$n) @($resVars | Where-Object { $_ -match "^$([regex]::Escape($n))(@|\s*=)" }).Count -gt 0 }
+    if ($allStylesText -match '\$MainContentBG\b' -and -not (& $hasConst 'MainContentBG')) {
+        $consts.Add('MainContentBG=$overlay')
+    }
+    if ($allStylesText -match '\$BgBorder\b' -and -not (& $hasConst 'BgBorder')) {
+        $consts.Add('BgBorder=<SolidColorBrush Color="{ThemeResource Border}" />')
+        if (-not (& $hasRes 'Border')) { $resVars.Add('Border@Light=#0F000000'); $resVars.Add('Border@Dark=#19000000') }
+    }
+    if ($allStylesText -match '\$OutRadius\b' -and -not (& $hasConst 'OutRadius')) { $consts.Add('OutRadius=8') }
+    if ($allStylesText -match '\$InRadius\b'  -and -not (& $hasConst 'InRadius'))  { $consts.Add('InRadius=12') }
+    if ($allStylesText -match '\{ThemeResource Accent\}' -and -not (& $hasRes 'Accent')) {
+        $resVars.Add('Accent@Dark={ThemeResource SystemAccentColorLight2}')
+        $resVars.Add('Accent@Light={ThemeResource SystemAccentColorDark1}')
+    }
+
+    # 4. Conservar cualquier ajuste extra del usuario (transparencia, radio, borde...) y anexarlo al final
+    $extraCs = @{}
+    $extraConsts = New-Object System.Collections.Generic.List[string]
+    $extraRes = New-Object System.Collections.Generic.List[string]
+    $out = [ordered]@{}
+    foreach ($k in @($h.Keys)) {
+        if ($k -eq 'theme') { continue }
+        if ($k -match '^controlStyles\[(\d+)\]\.(target|styles\[(\d+)\])$') {
+            $idx = [int]$Matches[1]
+            if (-not $extraCs.ContainsKey($idx)) { $extraCs[$idx] = @{ Target = ''; Styles = @{} } }
+            if ($Matches[2] -eq 'target') { $extraCs[$idx].Target = [string]$h[$k] }
+            else { $extraCs[$idx].Styles[[int]$Matches[3]] = [string]$h[$k] }
+        } elseif ($k -match '^styleConstants\[(\d+)\]$') {
+            $extraConsts.Add([string]$h[$k])
+        } elseif ($k -match '^themeResourceVariables\[(\d+)\]$') {
+            $extraRes.Add([string]$h[$k])
+        } else {
+            $out[$k] = $h[$k]
+        }
+    }
+
+    $out['theme'] = ''
+    $ci = 0
+    foreach ($t in $targets) {
+        $out["controlStyles[$ci].target"] = $t.Target
+        for ($si = 0; $si -lt $t.Styles.Count; $si++) { $out["controlStyles[$ci].styles[$si]"] = $t.Styles[$si] }
+        $ci++
+    }
+    foreach ($idx in ($extraCs.Keys | Sort-Object)) {
+        $ec = $extraCs[$idx]
+        if (-not $ec.Target) { continue }
+        $out["controlStyles[$ci].target"] = $ec.Target
+        $si = 0
+        foreach ($sk in ($ec.Styles.Keys | Sort-Object)) { $out["controlStyles[$ci].styles[$si]"] = $ec.Styles[$sk]; $si++ }
+        $ci++
+    }
+    $ki = 0
+    foreach ($c in $consts)      { $out["styleConstants[$ki]"] = $c; $ki++ }
+    foreach ($c in $extraConsts) { if ($c) { $out["styleConstants[$ki]"] = $c; $ki++ } }
+    $ri = 0
+    foreach ($r in $resVars)     { $out["themeResourceVariables[$ri]"] = $r; $ri++ }
+    foreach ($r in $extraRes)    { if ($r) { $out["themeResourceVariables[$ri]"] = $r; $ri++ } }
+
+    if (Get-Command Write-Step -ErrorAction SilentlyContinue) {
+        Write-Step "Tema $themeName ($Id): errores XAML corregidos automaticamente (sin quitar efectos)" -Level Ok
+    }
+    $out
+}
+
+# Opacidad minima del tinte del cristal de Translucent Windows (AARRGGBB). Medido el 02/12/2026 con un fondo BLANCO detras
+# (peor caso de un fondo animado de Lively): 3A -> 1,59:1 · 70 -> 2,60 · 90 -> 3,63 · A0 -> 4,33 · B0 -> 5,19 · C0 -> 6,26.
+# B0 es la primera que cumple WCAG 4,5:1 con cualquier fondo; el desenfoque sigue visible.
+$script:ZKMinGlassTintAlpha = 0xB0
+function ConvertTo-ZKLegibleGlassTint {
+    param([Parameter(Mandatory)][string]$Tint)
+    if ($Tint -notmatch '^[0-9A-Fa-f]{8}$') { return $Tint }
+    if ([Convert]::ToInt32($Tint.Substring(0, 2), 16) -ge $script:ZKMinGlassTintAlpha) { return $Tint.ToUpper() }
+    ('{0:X2}' -f $script:ZKMinGlassTintAlpha) + $Tint.Substring(2).ToUpper()
+}
+
 function Write-WindhawkModSettings {
     <# Escribe TODOS los ajustes del mod: los valores por defecto + los elegidos. Asi no quedan restos
        de una personalizacion anterior (por ejemplo, colores que ya no se usan). #>
     param([Parameter(Mandatory)][string]$Id, $Settings)
-    $wanted = ConvertTo-Hashtable $Settings
+    $wanted = Resolve-ZKFixedStylerTheme -Id $Id -Settings (ConvertTo-ZKSafeStylerSettings $Settings)
+    if ($Id -match 'translucent-windows$') {   # tinte legible con cualquier fondo (perfiles, temas importados, reparacion)
+        foreach ($k in @($wanted.Keys | Where-Object { $_ -like '*AccentBlurBehind' })) { $wanted[$k] = ConvertTo-ZKLegibleGlassTint ([string]$wanted[$k]) }
+    }
     $all = [ordered]@{}
     $r = Invoke-WindhawkCli -Arguments @('mod', 'settings', 'defaults', $Id, '--json') -AllowFailure
     try { $def = ($r.Output | ConvertFrom-Json).data.settings; foreach ($p in $def.PSObject.Properties) { $all[$p.Name] = $p.Value } } catch { }
@@ -168,7 +475,8 @@ function Restore-SystemColors {
 function Clear-IconCache {
     <# Los iconos nuevos no se ven hasta vaciar la cache de iconos del Explorador. #>
     if ((Get-ZKContext).DryRun) { Write-Step 'Vaciar la cache de iconos' -Level Skip; return }
-    Start-Process ie4uinit.exe -ArgumentList '-show' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue
+    # Sin "ie4uinit -show": se llama con el Explorador cerrado y podia relanzar un explorer.exe mientras se escribian
+    # mods. El refresco lo hace Restart-Explorer con SHChangeNotify cuando la barra ya existe (+2500 ms).
     $dir = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Explorer'
     Get-ChildItem $dir -Filter 'iconcache_*.db' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
     Write-Step 'Cache de iconos vaciada (se regenera al reiniciar el Explorador)' -Level Ok
@@ -189,6 +497,532 @@ function Invoke-PendingIconChange {
     } catch { Write-Step "Mod icon-resource-redirect: $($_.Exception.Message)" -Level Error }
 }
 
+# ---------- Parche de contraste de texto para Translucent Windows ----------
+# Con "Windows theme custom rendering" el mod vuelve transparente el fondo de los programas de tema claro, pero
+# compone su texto GDI con el color original: texto negro sobre cristal oscuro, ilegible/emborronado (caso real:
+# Programa de instalacion de Windows / Media Creation Tool). El parche, al componer cada texto, mira el fondo real
+# bajo el texto; si texto y fondo son oscuros, aclara el texto (conserva el tono). El cristal no se toca.
+# Se aplica sobre el codigo del mod instalado (no es una copia fija), asi sobrevive a sus actualizaciones.
+$script:ZKTextPatchMarker = 'ZK-PATCH text-contrast v15'
+$script:ZKTextPatchColorOld = @'
+    BYTE pxBlue = GetBValue(GetTextColor(hdc));
+    BYTE pxGreen = GetGValue(GetTextColor(hdc));
+    BYTE pxRed = GetRValue(GetTextColor(hdc));
+'@
+$script:ZKTextPatchColorNew = @'
+    COLORREF zkTextColor = ZkReadableTextColor(hdc, pTextRect, GetTextColor(hdc));
+    BYTE pxBlue = GetBValue(zkTextColor);
+    BYTE pxGreen = GetGValue(zkTextColor);
+    BYTE pxRed = GetRValue(zkTextColor);
+'@
+$script:ZKTextPatchHelper = @'
+// ZK-PATCH text-contrast v1 (ZK-Custom): texto oscuro sobre fondo oscuro/cristal -> se aclara conservando el tono.
+static INT ZkLuma(COLORREF c) { return (GetRValue(c) * 299 + GetGValue(c) * 587 + GetBValue(c) * 114) / 1000; }
+static COLORREF ZkReadableTextColor(HDC hdc, LPCRECT rc, COLORREF txt)
+{
+    if (!rc || ZkLuma(txt) >= 110)
+        return txt;
+    const POINT pts[4] = { {rc->left, rc->top}, {rc->right - 1, rc->top}, {rc->left, rc->bottom - 1}, {rc->right - 1, rc->bottom - 1} };
+    INT sum = 0, n = 0;
+    for (const POINT& p : pts) {
+        COLORREF c = GetPixel(hdc, p.x, p.y);
+        if (c == CLR_INVALID)
+            continue;
+        sum += ZkLuma(c);
+        n++;
+    }
+    if (n && sum / n >= 110)   // fondo claro real (botones, cuadros blancos): el texto oscuro ya se lee
+        return txt;
+    auto up = [](BYTE v) -> BYTE { return (BYTE)(v + ((255 - v) * 7) / 8); };
+    return RGB(up(GetRValue(txt)), up(GetGValue(txt)), up(GetBValue(txt)));
+}
+
+BOOL ExtTextOutComposition(HDC hdc, HPAINTBUFFER hpb, LPCRECT pTextRect)
+'@
+$script:ZKTextPatchPaint = @'
+// ZK-PATCH text-contrast v15 (ZK-Custom). Matriz de niveles por proceso (ajustes ZkUntouchedApps / ZkFrameOnlyApps /
+// ZkTextFixApps que escribe Compat.psm1; listas separadas por ';', admiten * y ?, y rutas completas si llevan '\'):
+//  - Nivel 4, sin intervencion (ZkUntouchedApps): desactiva ganchos y efectos por completo (Notepad++ y apps con tema propio).
+//  - Nivel 2, solo marco Glass (ZkFrameOnlyApps): efecto solo en barra de titulo y bordes. Los dialogos #32770 conservan el cristal completo.
+//  - Nivel 3, arreglo de texto (msiexec, instalador de Windows, MediaCreationTool): recompone texto RichEdit/Static/#32770 sobre el cristal.
+static decltype(&BeginPaint) ZkBeginPaint_orig = nullptr;
+static decltype(&EndPaint) ZkEndPaint_orig = nullptr;
+struct ZkPaintRedirect { HWND hwnd; HDC realDC; HPAINTBUFFER hpb; };
+static thread_local ZkPaintRedirect g_zkPaint[8];
+static thread_local INT g_zkPaintDepth = 0;
+static INT g_zkUntouched = -1;   // -1 = sin calcular
+static INT g_zkFrameOnly = -1;
+static INT g_zkTextFix = -1;
+
+static BOOL ZkWildMatch(const WCHAR* pat, const WCHAR* str)
+{
+    // * y ? sin distinguir mayusculas (con retroceso para *)
+    const WCHAR* star = nullptr; const WCHAR* back = nullptr;
+    while (*str) {
+        if (*pat == L'*') { star = pat++; back = str; continue; }
+        if (*pat == L'?' || towlower(*pat) == towlower(*str)) { pat++; str++; continue; }
+        if (star) { pat = star + 1; str = ++back; continue; }
+        return FALSE;
+    }
+    while (*pat == L'*') pat++;
+    return *pat == 0;
+}
+
+static BOOL ZkProcessInList(LPCWSTR list)
+{
+    if (!list || !*list)
+        return FALSE;
+    WCHAR path[MAX_PATH] = {0};
+    GetModuleFileNameW(nullptr, path, MAX_PATH);
+    const WCHAR* name = wcsrchr(path, L'\\');
+    name = name ? name + 1 : path;
+    std::wstring all(list), item;
+    size_t start = 0;
+    while (start <= all.size()) {
+        size_t end = all.find(L';', start);
+        if (end == std::wstring::npos) end = all.size();
+        item = all.substr(start, end - start);
+        while (!item.empty() && iswspace(item.front())) item.erase(item.begin());
+        while (!item.empty() && iswspace(item.back())) item.pop_back();
+        if (!item.empty() && ZkWildMatch(item.c_str(), item.find(L'\\') != std::wstring::npos ? path : name))
+            return TRUE;
+        start = end + 1;
+    }
+    return FALSE;
+}
+
+static BOOL ZkIsNsisInstaller()
+{
+    // Los instaladores NSIS tienen una seccion PE ".ndata" (su nombre de .exe es libre)
+    BYTE* base = (BYTE*)GetModuleHandleW(nullptr);
+    if (!base) return FALSE;
+    auto dos = (PIMAGE_DOS_HEADER)base;
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return FALSE;
+    auto nt = (PIMAGE_NT_HEADERS)(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return FALSE;
+    PIMAGE_SECTION_HEADER sec = IMAGE_FIRST_SECTION(nt);
+    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++)
+        if (memcmp(sec[i].Name, ".ndata", 6) == 0)
+            return TRUE;
+    return FALSE;
+}
+
+static VOID ZkLoadProcessLevels()
+{
+    auto untouched = WindhawkUtils::StringSetting(Wh_GetStringSetting(L"ZkUntouchedApps"));
+    auto frame = WindhawkUtils::StringSetting(Wh_GetStringSetting(L"ZkFrameOnlyApps"));
+    auto fix = WindhawkUtils::StringSetting(Wh_GetStringSetting(L"ZkTextFixApps"));
+    // Prioridad: Nivel 4 (ZkUntouchedApps) > Nivel 2 (ZkFrameOnlyApps / NSIS) > Nivel 3 (ZkTextFixApps)
+    g_zkUntouched = ZkProcessInList(untouched.get()) ? 1 : 0;
+    g_zkFrameOnly = (!g_zkUntouched && (ZkProcessInList(frame.get()) || ZkIsNsisInstaller())) ? 1 : 0;
+    g_zkTextFix = (!g_zkUntouched && !g_zkFrameOnly && ZkProcessInList(fix.get())) ? 1 : 0;
+}
+static BOOL ZkIsUntouchedApp() { if (g_zkUntouched < 0) ZkLoadProcessLevels(); return g_zkUntouched == 1; }
+static BOOL ZkIsPaintApp() { if (g_zkTextFix < 0) ZkLoadProcessLevels(); return g_zkTextFix == 1; }
+static BOOL ZkIsCaptionApp() { if (g_zkFrameOnly < 0) ZkLoadProcessLevels(); return g_zkFrameOnly == 1; }
+
+static BOOL ZkCaptionOnlyEffects(HWND hWnd)
+{
+    if (ZkIsUntouchedApp())
+        return TRUE;
+    if (!ZkIsCaptionApp())
+        return FALSE;
+    if (isWindowFlyout(hWnd) || g_settings.BgType == g_settings.Default)
+        return TRUE;
+    if (g_IsSysThemeDarkMode)
+        DwmSetWindowAttribute(hWnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &ENABLE, sizeof(UINT));
+    UINT backdrop = MAINWINDOW;
+    if (g_settings.BgType == g_settings.AccentBlurBehind || g_settings.BgType == g_settings.AcrylicSystemBackdrop)
+        backdrop = TRANSIENTWINDOW;   // "Cristal" (desenfoque) -> acrilico del sistema, solo en el marco
+    else if (g_settings.BgType == g_settings.MicaAlt)
+        backdrop = TABBEDWINDOW;
+    auto setAttr = DwmSetWindowAttribute_orig ? DwmSetWindowAttribute_orig : &DwmSetWindowAttribute;
+    setAttr(hWnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, sizeof(UINT));
+    return TRUE;
+}
+
+static BOOL ZkIsTextControl(HWND hWnd)
+{
+    WCHAR cls[64] = {0};
+    if (!GetClassNameW(hWnd, cls, 64))
+        return FALSE;
+    if (_wcsnicmp(cls, L"RichEdit", 8) == 0 || wcscmp(cls, L"#32770") == 0)   // #32770: fondo de los dialogos
+        return TRUE;
+    if (_wcsicmp(cls, L"Static") == 0) {
+        LONG type = GetWindowLongW(hWnd, GWL_STYLE) & SS_TYPEMASK;   // solo texto (no iconos ni imagenes)
+        return type == SS_LEFT || type == SS_CENTER || type == SS_RIGHT || type == SS_LEFTNOWORDWRAP || type == SS_SIMPLE;
+    }
+    // Botones: enlaces dibujados por la app (BS_OWNERDRAW: "Soporte tecnico", "Avisos legales"...), botones de opcion y
+    // casillas ("Actualizar este equipo ahora"), marcos de grupo y botones normales (Atras/Siguiente). Su texto se pinta
+    // por dentro de comctl32 con alfa 0 sobre el cristal (emborronado/apagado): se recompone igual que el de los Static.
+    if (_wcsicmp(cls, L"Button") == 0) {
+        LONG bt = GetWindowLongW(hWnd, GWL_STYLE) & BS_TYPEMASK;
+        return bt == BS_OWNERDRAW || bt == BS_PUSHBUTTON || bt == BS_DEFPUSHBUTTON || bt == BS_CHECKBOX || bt == BS_AUTOCHECKBOX ||
+               bt == BS_RADIOBUTTON || bt == BS_AUTORADIOBUTTON || bt == BS_3STATE || bt == BS_AUTO3STATE || bt == BS_GROUPBOX;
+    }
+    // Inno Setup (VCL): textos y visor de licencia
+    if (_wcsicmp(cls, L"TNewStaticText") == 0 || _wcsnicmp(cls, L"TRichEditViewer", 15) == 0)
+        return TRUE;
+    return FALSE;
+}
+
+static BOOL ZkHasDarkBackdrop(HWND hWnd)
+{
+    BOOL dark = FALSE;
+    HWND root = GetAncestor(hWnd, GA_ROOT);
+    if (root && SUCCEEDED(DwmGetWindowAttribute(root, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark))))
+        return dark;
+    return g_IsSysThemeDarkMode;
+}
+
+static VOID ZkComposeTextBuffer(HPAINTBUFFER hpb, BOOL darkBackdrop)
+{
+    RGBQUAD* px = nullptr;
+    INT stride = 0;
+    RECT rc{};
+    if (FAILED(GetBufferedPaintBits(hpb, &px, &stride)) || FAILED(GetBufferedPaintTargetRect(hpb, &rc)) || !px)
+        return;
+    const INT w = rc.right - rc.left, h = rc.bottom - rc.top;
+    if (w <= 0 || h <= 0)
+        return;
+    auto packed = [](const RGBQUAD& q) -> DWORD { return (DWORD)q.rgbRed << 16 | (DWORD)q.rgbGreen << 8 | q.rgbBlue; };
+    // Fondo = color mas repetido (muestreo); texto = lo que se aleja de el
+    DWORD cand[32]; INT cnt[32]; INT nc = 0;
+    const INT step = (w * h > 20000) ? 7 : 1;
+    for (INT i = 0; i < w * h; i += step) {
+        DWORD c = packed(px[(i / w) * stride + (i % w)]);
+        INT k = 0;
+        while (k < nc && cand[k] != c) k++;
+        if (k < nc) cnt[k]++;
+        else if (nc < 32) { cand[nc] = c; cnt[nc] = 1; nc++; }
+    }
+    if (!nc)
+        return;
+    INT best = 0;
+    for (INT k = 1; k < nc; k++) if (cnt[k] > cnt[best]) best = k;
+    const INT bgR = (cand[best] >> 16) & 0xFF, bgG = (cand[best] >> 8) & 0xFF, bgB = cand[best] & 0xFF;
+    auto dist = [&](const RGBQUAD& q) -> INT {
+        INT dr = abs(q.rgbRed - bgR), dg = abs(q.rgbGreen - bgG), db = abs(q.rgbBlue - bgB);
+        return dr > dg ? (dr > db ? dr : db) : (dg > db ? dg : db);
+    };
+    INT maxd = 0;
+    RGBQUAD ink{};
+    for (INT y = 0; y < h; y++) for (INT x = 0; x < w; x++) {
+        INT d = dist(px[y * stride + x]);
+        if (d > maxd) { maxd = d; ink = px[y * stride + x]; }
+    }
+    // Color del texto = su tinta original (conserva enlaces azules, acentos...), ajustada al cristal REAL de la ventana:
+    // cristal oscuro -> tinta oscura se aclara 7/8; cristal claro -> tinta clara se oscurece 7/8. Se mira la ventana
+    // (DWMWA_USE_IMMERSIVE_DARK_MODE), no el tema global: al cambiar de tema con la ventana abierta su cristal no cambia.
+    INT tr = ink.rgbRed, tg = ink.rgbGreen, tb = ink.rgbBlue;
+    const INT inkLuma = (tr * 299 + tg * 587 + tb * 114) / 1000;
+    if (darkBackdrop && inkLuma < 110) {
+        tr += ((255 - tr) * 7) / 8; tg += ((255 - tg) * 7) / 8; tb += ((255 - tb) * 7) / 8;
+    } else if (!darkBackdrop && inkLuma > 150) {
+        tr /= 8; tg /= 8; tb /= 8;
+    }
+    for (INT y = 0; y < h; y++) {
+        RGBQUAD* row = px + y * stride;
+        for (INT x = 0; x < w; x++) {
+            INT a = (maxd < 32) ? 0 : (dist(row[x]) * 255) / maxd;
+            BYTE alpha = g_textAlphaGammaLUT[a > 255 ? 255 : a];
+            row[x].rgbRed = (BYTE)((tr * alpha) / 255);   // premultiplicado
+            row[x].rgbGreen = (BYTE)((tg * alpha) / 255);
+            row[x].rgbBlue = (BYTE)((tb * alpha) / 255);
+            row[x].rgbReserved = alpha;
+        }
+    }
+}
+
+// Los dialogos (#32770) pintan su fondo blanco en su propio WM_PAINT y su DC no recorta a los hijos: al copiar el bufer
+// recompuesto se excluye la zona de los controles hijos visibles, que se pintan por su cuenta (si no, se borrarian).
+static VOID ZkExcludeChildren(HWND hWnd, HDC hdc)
+{
+    for (HWND child = GetWindow(hWnd, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        if (!IsWindowVisible(child))
+            continue;
+        RECT rc;
+        GetWindowRect(child, &rc);
+        MapWindowPoints(HWND_DESKTOP, hWnd, (LPPOINT)&rc, 2);
+        ExcludeClipRect(hdc, rc.left, rc.top, rc.right, rc.bottom);
+    }
+}
+
+HDC WINAPI ZkHookedBeginPaint(HWND hWnd, LPPAINTSTRUCT ps)
+{
+    HDC hdc = ZkBeginPaint_orig(hWnd, ps);
+    if (!hdc || !ps || g_zkPaintDepth >= 8 || IsRectEmpty(&ps->rcPaint) || !ZkIsTextControl(hWnd))
+        return hdc;
+    BP_PAINTPARAMS params = { sizeof(BP_PAINTPARAMS) };
+    params.dwFlags = BPPF_ERASE;
+    HDC memDC = nullptr;
+    HPAINTBUFFER hpb = BeginBufferedPaint(hdc, &ps->rcPaint, BPBF_TOPDOWNDIB, &params, &memDC);
+    if (!hpb || !memDC)
+        return hdc;
+    g_zkPaint[g_zkPaintDepth++] = { hWnd, hdc, hpb };
+    ps->hdc = memDC;
+    return memDC;
+}
+
+BOOL WINAPI ZkHookedEndPaint(HWND hWnd, const PAINTSTRUCT* ps)
+{
+    if (g_zkPaintDepth > 0 && g_zkPaint[g_zkPaintDepth - 1].hwnd == hWnd) {
+        ZkPaintRedirect r = g_zkPaint[--g_zkPaintDepth];
+        ZkComposeTextBuffer(r.hpb, ZkHasDarkBackdrop(hWnd));
+        INT saved = SaveDC(r.realDC);
+        ZkExcludeChildren(hWnd, r.realDC);
+        EndBufferedPaint(r.hpb, TRUE);   // sin mezcla: copia color y alfa tal cual
+        RestoreDC(r.realDC, saved);
+        PAINTSTRUCT real = *ps;
+        real.hdc = r.realDC;
+        return ZkEndPaint_orig(hWnd, &real);
+    }
+    return ZkEndPaint_orig(hWnd, ps);
+}
+
+// El fondo blanco de los dialogos lo borra user32 por dentro (WM_ERASEBKGND de DefDlgProc), sin pasar por BeginPaint:
+// se subclasifica cada #32770 de estos procesos para borrar en negro con alfa 0 (= cristal). Windhawk retira las
+// subclases al descargar el mod (RemoveAllWindowSubclasses en Wh_ModUninit).
+static BOOL g_zkPaintActive = FALSE;
+
+static LRESULT CALLBACK ZkDialogSubclass(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam, DWORD_PTR)
+{
+    if (msg == WM_ERASEBKGND && wParam) {
+        RECT rc;
+        GetClientRect(hWnd, &rc);
+        FillRect((HDC)wParam, &rc, (HBRUSH)GetStockObject(BLACK_BRUSH));
+        return 1;
+    }
+    return DefSubclassProc(hWnd, msg, wParam, lParam);
+}
+
+static VOID ZkSubclassDialog(HWND hWnd)
+{
+    WCHAR cls[16] = {0};
+    if (!g_zkPaintActive || !hWnd || !GetClassNameW(hWnd, cls, 16) || wcscmp(cls, L"#32770") != 0)
+        return;
+    WindhawkUtils::SetWindowSubclassFromAnyThread(hWnd, ZkDialogSubclass, 0);
+}
+
+static BOOL CALLBACK ZkSubclassChild(HWND hWnd, LPARAM) { ZkSubclassDialog(hWnd); return TRUE; }
+static BOOL CALLBACK ZkSubclassTop(HWND hWnd, LPARAM)
+{
+    DWORD pid = 0;
+    if (!GetWindowThreadProcessId(hWnd, &pid) || pid != GetCurrentProcessId())
+        return TRUE;
+    ZkSubclassDialog(hWnd);
+    EnumChildWindows(hWnd, ZkSubclassChild, 0);
+    RedrawWindow(hWnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
+    return TRUE;
+}
+
+static VOID ZkSubclassExistingDialogs()
+{
+    if (g_zkPaintActive)
+        EnumWindows(ZkSubclassTop, 0);
+}
+
+static VOID ZkPaintRedirectHooks()
+{
+    if (!g_settings.FillBg || g_settings.BgType == g_settings.Default || !ZkIsPaintApp())
+        return;
+    WindhawkUtils::SetFunctionHook(BeginPaint, ZkHookedBeginPaint, &ZkBeginPaint_orig);
+    WindhawkUtils::SetFunctionHook(EndPaint, ZkHookedEndPaint, &ZkEndPaint_orig);
+    g_zkPaintActive = TRUE;
+}
+
+VOID ApplyHooks()
+{
+    if (ZkIsUntouchedApp()) {
+        g_settings.FillBg = FALSE;
+        g_settings.AccentColorize = FALSE;
+        g_settings.BgType = g_settings.Default;
+        g_settings.FlyoutsEffects = FALSE;
+        return;
+    }
+    ZkPaintRedirectHooks();
+'@
+$script:ZKDpiHookBlock = @'
+// ZK-PATCH dpi: la escala de la ventana destino cuando se pinta en un bufer (comctl32/uxtheme pintan en memoria)
+static decltype(&BeginBufferedPaint) ZkBeginBufferedPaint_orig = nullptr;
+HPAINTBUFFER WINAPI ZkHookedBeginBufferedPaint(HDC hdcTarget, const RECT* prcTarget, BP_BUFFERFORMAT dwFormat, BP_PAINTPARAMS* pPaintParams, HDC* phdc)
+{
+    HWND w = hdcTarget ? WindowFromDC(hdcTarget) : nullptr;
+    if (w) { UINT d = GetDpiForWindow(w); if (d) g_zkBufferedDpi = ZkSnapDpi(d); }
+    return ZkBeginBufferedPaint_orig(hdcTarget, prcTarget, dwFormat, pPaintParams, phdc);
+}
+static VOID ZkDpiHooks()
+{
+    if (g_settings.FillBg)
+        WindhawkUtils::SetFunctionHook(BeginBufferedPaint, ZkHookedBeginBufferedPaint, &ZkBeginBufferedPaint_orig);
+}
+'@
+# v10 (opcional): cache de piezas del tema por escala de monitor. Si una version del mod no tiene estos anclajes, se
+# aplica el resto del parche sin esta parte (el mod sigue usando la escala del monitor principal, como el original).
+$script:ZKDpiDef = @'
+// ZK-PATCH dpi (ZK-Custom): el original lee el DPI del monitor PRINCIPAL una vez y dibuja la cache de piezas del tema
+// (flechas, casillas, scroll...) a esa escala en todos los monitores. Ahora g_Dpi es el DPI de la ventana que se pinta
+// en este hilo (redondeado a pasos de 25 %) y hay una cache por escala; si no se conoce, el del principal (como antes).
+static UINT ZkSnapDpi(UINT d) { if (d < 96) d = 96; UINT s = 96 + ((d - 96 + 12) / 24) * 24; return s > 264 ? 264 : s; }
+UINT g_zkPrimaryDpi = ZkSnapDpi(GetDpiFromMonitor());
+static thread_local UINT g_zkCurDpi = 0;
+static thread_local UINT g_zkBufferedDpi = 0;
+static VOID ZkSetDpiFromDC(HDC hdc)
+{
+    HWND w = hdc ? WindowFromDC(hdc) : nullptr;
+    UINT d = w ? GetDpiForWindow(w) : 0;
+    g_zkCurDpi = d ? ZkSnapDpi(d) : g_zkBufferedDpi;
+}
+#define g_Dpi (g_zkCurDpi ? g_zkCurDpi : g_zkPrimaryDpi)
+'@
+$script:ZKDpiCache = @'
+// ZK-PATCH dpi: una cache por escala (100 % a 275 %, pasos de 25 %); se crea al primer uso de cada escala
+static CThemeCache g_zkThemeCaches[8];
+static CThemeCache& ZkThemeCacheCur() { UINT d = g_Dpi; INT i = (INT)((d < 96 ? 96 : d) - 96) / 24; if (i > 7) i = 7; return g_zkThemeCaches[i]; }
+#define g_themeCache (ZkThemeCacheCur())
+'@
+
+function ConvertTo-ZKUnpatchedSafeSettings($Settings) {
+    <# Ajustes de Translucent Windows para el mod ORIGINAL: los programas de "cristal en el marco" (Notepad++) quedan
+       sin intervencion (ThemeBackground=0, AccentColorControls=0, fondo none). Sin el parche, el original extenderia
+       el cristal a su interior y su texto GDI quedaria con alfa 0 (invisible). #>
+    $h = ConvertTo-Hashtable $Settings
+    $browsers = @('opera.exe', 'chrome.exe', 'msedge.exe', 'brave.exe', 'vivaldi.exe', 'firefox.exe')
+    $targets = @{}
+    foreach ($k in @($h.Keys | Where-Object { $_ -match '^RuledPrograms\[(\d+)\]\.target$' })) {
+        $p = $k -replace '\.target$', ''
+        $targets[[string]$h[$k]] = $true
+        # Nivel 2 (solo marco): sin el parche el original extenderia el cristal -> sin cristal, con colores
+        if ([int]$h["$p.RenderingMod.ThemeBackground"] -eq 1 -and [string]$h["$p.BackgroundEffects.type"] -ne 'none') { $h["$p.BackgroundEffects.type"] = 'none' }
+        # Cualquier otra regla con cristal sin renderizado que no sea un navegador (p. ej. "cristal en el marco") -> sin intervencion
+        elseif ([int]$h["$p.RenderingMod.ThemeBackground"] -eq 0 -and [string]$h["$p.BackgroundEffects.type"] -ne 'none' -and [string]$h[$k] -notin $browsers) {
+            $h["$p.RenderingMod.AccentColorControls"] = 0; $h["$p.BackgroundEffects.type"] = 'none'
+        }
+    }
+    # Nivel 3 (arreglo de texto): sin el parche su texto se emborrona -> sin intervencion (texto nativo legible)
+    $literal = if (Get-Command Get-ZKTextFixLiteral -ErrorAction SilentlyContinue) { @(Get-ZKTextFixLiteral) } else { @('msiexec.exe', 'setup.exe', 'setupprep.exe', 'setuphost.exe') }
+    $i = @($h.Keys | Where-Object { $_ -match '^RuledPrograms\[(\d+)\]\.target$' }).Count
+    foreach ($app in @($literal | Where-Object { -not $targets.ContainsKey($_) })) {
+        $h["RuledPrograms[$i].target"] = $app; $h["RuledPrograms[$i].RenderingMod.ThemeBackground"] = 0
+        $h["RuledPrograms[$i].RenderingMod.AccentColorControls"] = 0; $h["RuledPrograms[$i].BackgroundEffects.type"] = 'none'
+        $h["RuledPrograms[$i].BackgroundEffects.AccentBlurBehind"] = [string]$h['BackgroundEffects.AccentBlurBehind']; $i++
+    }
+    foreach ($k in 'ZkUntouchedApps', 'ZkFrameOnlyApps', 'ZkTextFixApps') { if ($h.Contains($k)) { $h.Remove($k) } }   # el original no los declara
+    $h
+}
+
+function ConvertTo-ZKPatchedTranslucentSource {
+    <# Devuelve el codigo del mod con el parche de contraste, el mismo texto si ya lo tenia, o $null si esta version
+       del mod no tiene los puntos de anclaje (entonces no se toca nada). #>
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Source)
+    if ($Source.Contains($script:ZKTextPatchMarker)) { return $Source }
+    $nl = if ($Source.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $norm = { param($s) ($s -replace "`r`n", "`n") -replace "`n", $nl }
+    $colorOld = & $norm $script:ZKTextPatchColorOld.TrimEnd()
+    $sig = 'BOOL ExtTextOutComposition(HDC hdc, HPAINTBUFFER hpb, LPCRECT pTextRect)'
+    $hooksSig = & $norm "VOID ApplyHooks()`n{"
+    # Anclajes extra (v4): creacion de ventanas, fin de la carga y descarga del mod. Admiten espacios al final de linea.
+    $rxCreate = '(?m)^(HWND WINAPI HookedNtUserCreateWindowEx\()'
+    $rxShown  = '(?m)^([ \t]*)if\s*\(hWnd\)[ \t]*\r?\n[ \t]*NewWindowShown\(hWnd\);'
+    $rxAfter  = '(?m)^VOID Wh_ModAfterInit\(\)[ \t]*\r?\n\{'
+    $rxUninit = '(?m)^VOID Wh_ModUninit\(VOID\)[ \t]*\r?\n\{'
+    # v7: cristal en el marco (Notepad++): extension del marco y aplicacion de efectos por ventana
+    $rxExtend = '(?m)^HRESULT WINAPI HookedDwmExtendFrameIntoClientArea\(HWND hWnd, const MARGINS\* pMarInset\)[ \t]*\r?\n\{'
+    $rxHandle = '(?m)^VOID HandleEffects\(HWND hWnd\)[ \t]*\r?\n\{'
+    # v9: ajustes propios declarados en el esquema del mod (si no, Windhawk/Write-WindhawkModSettings los descartan)
+    $rxSchema = '(?m)^- FlyoutsEffects: TRUE[ \t]*\r?$'
+    if (-not $Source.Contains($colorOld) -or ([regex]::Matches($Source, [regex]::Escape($sig))).Count -ne 1 -or
+        ([regex]::Matches($Source, [regex]::Escape($hooksSig))).Count -ne 1) { return $null }
+    foreach ($rx in $rxCreate, $rxShown, $rxAfter, $rxUninit, $rxExtend, $rxHandle, $rxSchema) { if ([regex]::Matches($Source, $rx).Count -ne 1) { return $null } }
+    $out = $Source.Replace($colorOld, (& $norm $script:ZKTextPatchColorNew.TrimEnd()))
+    $out = $out.Replace($sig, (& $norm $script:ZKTextPatchHelper.TrimEnd()))
+    $out = $out.Replace($hooksSig, (& $norm $script:ZKTextPatchPaint.TrimEnd()))
+    # v10 (opcional, todo o nada): cache de piezas por escala de monitor
+    $rxDpiDef = '(?m)^UINT g_Dpi = GetDpiFromMonitor\(\);[ \t]*\r?$'
+    $rxCache  = '(?m)^CThemeCache g_themeCache;[ \t]*\r?$'
+    $rxClear  = '(?m)^([ \t]*)g_themeCache\.ClearCache\(\);'
+    $rxDtb    = '(?m)^HRESULT WINAPI HookedDrawThemeBackground\(\s*HTHEME hTheme,\s*HDC hdc,\s*INT iPartId,\s*INT iStateId,\s*LPCRECT pRect,\s*LPCRECT pClipRect\)[ \t]*\r?\n\{'
+    $rxDtbEx  = '(?m)^HRESULT WINAPI HookedDrawThemeBackgroundEx\(\s*HTHEME hTheme,\s*HDC hdc,\s*INT iPartId,\s*INT iStateId,\s*LPCRECT pRect,\s*const DTBGOPTS\* pOptions\)[ \t]*\r?\n\{'
+    $dpiOk = $true
+    foreach ($rx in $rxDpiDef, $rxCache, $rxClear, $rxDtb, $rxDtbEx) { if ([regex]::Matches($out, $rx).Count -ne 1) { $dpiOk = $false } }
+    if ($dpiOk) {
+        $out = [regex]::Replace($out, $rxDpiDef, { param($m) (& $norm $script:ZKDpiDef.TrimEnd()) })
+        $out = [regex]::Replace($out, $rxCache, { param($m) (& $norm $script:ZKDpiCache.TrimEnd()) })
+        $out = [regex]::Replace($out, $rxClear, { param($m) "$($m.Groups[1].Value)for (auto& zkc : g_zkThemeCaches) zkc.ClearCache();   // ZK-PATCH dpi: todas las escalas" })
+        $out = [regex]::Replace($out, $rxDtb, { param($m) "$($m.Value)$nl    ZkSetDpiFromDC(hdc);   // ZK-PATCH dpi" })
+        $out = [regex]::Replace($out, $rxDtbEx, { param($m) "$($m.Value)$nl    ZkSetDpiFromDC(hdc);   // ZK-PATCH dpi" })
+        $applyAnchor = & $norm "VOID ApplyHooks()`n{`n    if (ZkIsUntouchedApp()) {`n        g_settings.FillBg = FALSE;`n        g_settings.AccentColorize = FALSE;`n        g_settings.BgType = g_settings.Default;`n        g_settings.FlyoutsEffects = FALSE;`n        return;`n    }`n    ZkPaintRedirectHooks();"
+        $out = $out.Replace($applyAnchor, (& $norm ($script:ZKDpiHookBlock.TrimEnd() + "`n`nVOID ApplyHooks()`n{`n    if (ZkIsUntouchedApp()) {`n        g_settings.FillBg = FALSE;`n        g_settings.AccentColorize = FALSE;`n        g_settings.BgType = g_settings.Default;`n        g_settings.FlyoutsEffects = FALSE;`n        return;`n    }`n    ZkPaintRedirectHooks();`n    ZkDpiHooks();")))
+    }
+    $out = [regex]::Replace($out, $rxCreate, { param($m) "static VOID ZkSubclassDialog(HWND hWnd);   // ZK-PATCH$nl$($m.Groups[1].Value)" })
+    $out = [regex]::Replace($out, $rxShown, { param($m) "$($m.Groups[1].Value)if (hWnd)$nl$($m.Groups[1].Value)    ZkSubclassDialog(hWnd);   // ZK-PATCH$nl$($m.Value)" })
+    $out = [regex]::Replace($out, $rxAfter, { param($m) "$($m.Value)$nl    ZkSubclassExistingDialogs();   // ZK-PATCH" })
+    $out = [regex]::Replace($out, $rxUninit, { param($m) "$($m.Value)$nl    WindhawkUtils::RemoveAllWindowSubclasses();   // ZK-PATCH" })
+    $out = [regex]::Replace($out, $rxExtend, { param($m)
+        "static BOOL ZkIsUntouchedApp();   // ZK-PATCH$nl" + "static BOOL ZkIsCaptionApp();   // ZK-PATCH$nl" + "static BOOL ZkCaptionOnlyEffects(HWND hWnd);   // ZK-PATCH$nl" + $m.Value +
+        "$nl    if (ZkIsUntouchedApp() || ZkIsCaptionApp())   // ZK-PATCH: sin cristal interior$nl        return DwmExtendFrameIntoClientArea_orig(hWnd, pMarInset);" })
+    $out = [regex]::Replace($out, $rxHandle, { param($m) "$($m.Value)$nl    if (ZkCaptionOnlyEffects(hWnd))   // ZK-PATCH$nl        return;" })
+    $out = [regex]::Replace($out, $rxSchema, { param($m)
+        "- ZkUntouchedApps: `"`"$nl  `$name: ZK-Custom - Sin intervencion$nl  `$description: Procesos (separados por ;, admite * y ?) donde Translucent Windows no interviene.$nl" +
+        "- ZkFrameOnlyApps: `"`"$nl  `$name: ZK-Custom - Solo marco Glass$nl  `$description: Procesos (separados por ;) con el efecto solo en el marco y el interior solido.$nl" +
+        "- ZkTextFixApps: `"`"$nl  `$name: ZK-Custom - Arreglo de texto en instaladores$nl  `$description: Procesos (separados por ;, admite * y rutas) cuyo texto RichEdit/Static se recompone sobre el cristal. NSIS se detecta solo.$nl" +
+        $m.Value })
+    # Panel de control (builds nuevas, p. ej. 26300): el lateral, el titulo y "Organizar" usan el estilo de pagina nuevo
+    # (fondo DirectUI de tipo 1, "cp_hub_frame") y el mod solo oscurecia el tipo 4 -> lateral blanco y, tras recargas,
+    # elementos sin pintar. Medido el 02/12/2026: con 1 y 4 la pagina completa queda sobre cristal y legible. Opcional.
+    $out = $out.Replace('        if (v45 == 4)', '        if (v45 == 4 || v45 == 1)   // ZK-PATCH: Panel de control con el estilo de pagina nuevo')    # Version propia para que se vea en Windhawk que es la version con el parche (sube con cada version del parche)
+    [regex]::Replace($out, '(?m)^(//\s*@version\s+)(\S+)\s*$', { param($m) "$($m.Groups[1].Value)$($m.Groups[2].Value)-zk15" }, 1)
+}
+
+$script:ZKPatchedTwId = 'local@translucent-windows'
+
+function Install-ZKTranslucentTextPatch {
+    <# Windhawk instala el codigo modificado como mod local aparte ('local@translucent-windows'). Este pasa a ser el
+       activo (recibe los ajustes) y el original del repositorio queda instalado pero DESACTIVADO (los dos a la vez
+       engancharian las mismas funciones dos veces). Se recompila solo si falta o si el original cambio de version.
+       Devuelve el id que debe recibir ajustes y activarse. Llamar con el Explorador cerrado. #>
+    $ctx = Get-ZKContext
+    if ($ctx.DryRun) { Write-Step 'Translucent Windows: parche de contraste de texto (simulado)' -Level Skip; return 'translucent-windows' }
+    $dir   = (Resolve-ZKWindhawkPaths).ModsSourceDir
+    $src   = Join-Path $dir 'translucent-windows.wh.cpp'
+    $local = Join-Path $dir "$script:ZKPatchedTwId.wh.cpp"
+    if (-not (Test-Path $src)) { Write-Step 'Translucent Windows: no se encontro su codigo; parche de texto omitido' -Level Warn; return 'translucent-windows' }
+    $patched = ConvertTo-ZKPatchedTranslucentSource -Source ([IO.File]::ReadAllText($src))
+    if (-not $patched) {
+        Write-Step 'Translucent Windows: esta version del mod no admite el parche de texto; se usa el original' -Level Warn
+        Set-ZKGlassStatus 'fallback-original' '' 'esta version del mod cambio el codigo donde se aplica el parche (p. ej. HandleEffects).'
+        if (Test-Path $local) { Invoke-WindhawkCli -Arguments @('mod', 'disable', $script:ZKPatchedTwId, '--quiet') -AllowFailure | Out-Null }
+        return 'translucent-windows'
+    }
+    $verOf = { param($code) if ($code -match '(?m)^//\s*@version\s+(\S+)') { $Matches[1] } }
+    $upToDate = (Test-Path $local) -and ((& $verOf ([IO.File]::ReadAllText($local))) -eq (& $verOf $patched))
+    if (-not $upToDate) {
+        $isNew = -not (Test-Path $local)
+        $tmp = Join-Path $env:TEMP 'zk-translucent-windows.wh.cpp'
+        [IO.File]::WriteAllText($tmp, $patched, (New-Object Text.UTF8Encoding($false)))
+        try { $r = Invoke-WindhawkCli -Arguments @('mod', 'install', '--file', $tmp, '--yes', '--quiet') -AllowFailure }
+        finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+        if ($r.ExitCode -ne 0) {
+            if ($isNew) {
+                Write-Step "Translucent Windows: no se pudo compilar el parche de texto; se usa el original ($($r.Output.Trim()))" -Level Warn
+                Set-ZKGlassStatus 'fallback-original' '' 'el parche no compila con esta version del mod.'
+                return 'translucent-windows'
+            }
+            # Habia una version anterior del parche ya compilada: se conserva (nunca quedan los dos activos)
+            Write-Step "Translucent Windows: no se pudo compilar la version nueva del parche; se mantiene la anterior ($($r.Output.Trim()))" -Level Warn
+            Invoke-WindhawkCli -Arguments @('mod', 'disable', 'translucent-windows', '--quiet') -AllowFailure | Out-Null
+            Set-ZKGlassStatus 'fallback-old-patch' '' 'la version nueva del parche no compila; se mantiene la anterior.'
+            return $script:ZKPatchedTwId
+        }
+        # Restore.ps1 desinstala lo que figura aqui (la copia original vuelve a quedar activa con windhawk-before.zip)
+        if ($isNew -and $ctx.BackupDir) { Add-Content (Join-Path $ctx.BackupDir 'windhawk-added-mods.txt') $script:ZKPatchedTwId -Encoding UTF8 }
+        Write-Step 'Translucent Windows: texto legible sobre el cristal (parche de contraste compilado)' -Level Ok
+    } else { Write-Step 'Translucent Windows: parche de contraste de texto al dia' -Level Skip }
+    Invoke-WindhawkCli -Arguments @('mod', 'disable', 'translucent-windows', '--quiet') -AllowFailure | Out-Null
+    Set-ZKGlassStatus 'patched' ([string](& $verOf $patched)) 'parche de ZK-Custom activo.'
+    $script:ZKPatchedTwId
+}
+
 function Invoke-PendingWindhawkChanges {
     <# Aplica TODO lo pendiente de Windhawk con el Explorador cerrado (lo llama Restart-Explorer al final de Install.ps1):
        primero los mods, luego el pack de iconos, y reinicia Inicio/notificaciones/Configuración para que carguen los
@@ -197,6 +1031,9 @@ function Invoke-PendingWindhawkChanges {
     $global:ZKPendingMods = $null
     if ($pm) {
         foreach ($m in @($pm.Mods)) {
+            # Ningun explorer.exe vivo mientras se escribe un mod (Windows puede relanzar una ventana de carpeta por COM)
+            $stray = Stop-ZKExplorerProcesses -TimeoutMs 3000
+            if ($stray) { Write-Step "explorer.exe relanzado por Windows antes del mod $($m.Id): cerrado" -Level Warn }
             try {
                 if (Set-WindhawkMod -Id $m.Id -Settings $m.Settings -Enabled $m.Enabled -Installed $pm.Installed) {
                     Add-Content $pm.AddedFile $m.Id -Encoding UTF8
@@ -244,6 +1081,33 @@ function Restore-Windhawk {
         if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
     }
     Hide-Windhawk
+}
+
+function Get-ZKWindhawkModsLock {
+    <# Lee vendor\windhawk\mods-lock.json con las versiones probadas de cada mod de Windhawk. #>
+    param([Parameter(Mandatory)][string]$Root)
+    $p = Join-Path $Root 'vendor\windhawk\mods-lock.json'
+    if (-not (Test-Path -LiteralPath $p)) { return $null }
+    try { Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $null }
+}
+
+function Save-ZKWindhawkModsLock {
+    <# Guarda en vendor\windhawk\mods-lock.json el inventario de versiones probadas actualmente instaladas. #>
+    param([Parameter(Mandatory)][string]$Root)
+    $r = Invoke-WindhawkCli -Arguments @('mod', 'list') -AllowFailure
+    if ($r.ExitCode -ne 0) { throw 'No se pudo consultar la lista de mods de Windhawk.' }
+    $mods = [ordered]@{}
+    foreach ($line in ($r.Output -split "`r?`n")) {
+        $cols = $line -split "`t"
+        if ($cols.Count -ge 3 -and $cols[0].Trim()) {
+            $mods[$cols[0].Trim()] = [ordered]@{ version = $cols[1].Trim(); state = $cols[2].Trim() }
+        }
+    }
+    $out = [ordered]@{ updatedAt = (Get-Date -Format 's'); policy = 'pinned-no-hot-update'; mods = $mods }
+    $dst = Join-Path $Root 'vendor\windhawk\mods-lock.json'
+    New-Item -ItemType Directory -Force -Path (Split-Path $dst -Parent) | Out-Null
+    [IO.File]::WriteAllText($dst, ($out | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding($false)))
+    $dst
 }
 
 Export-ModuleMember -Function *

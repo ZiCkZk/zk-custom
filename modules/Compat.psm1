@@ -17,44 +17,70 @@ $script:NeedsBackdrop = @('Translucent Explorer11', 'MicaBar', 'MicaTabless')
 $script:GlassThemeRx  = 'Glass|Translucent|Mica|Frosty|Tinted|Lucent|Liquid|Aero|Fluid'
 $script:StylerMods    = @('windows-11-taskbar-styler', 'windows-11-start-menu-styler', 'windows-11-notification-center-styler',
                           'windows-11-file-explorer-styler', 'windows-11-settings-styler')
-# Translucent Windows: el efecto elegido (Cristal = acrylicblur) en TODO Windows, con colores (ThemeBackground y
-# AccentColorControls) y efectos en menus. Para programas que se ven mal hay dos reglas de proceso (RuledPrograms):
-#   - Sin Cristal: quita solo el fondo translucido y conserva modo oscuro y acento (programas GDI clasicos).
-#   - Sin intervencion: el mod no toca nada en ese proceso (renderizado, acento y fondo apagados). Para programas
-#     con motor de tema propio como Notepad++: con los colores del mod la pestana activa queda blanca con texto
-#     invisible y se pierde el margen izquierdo del editor.
-# Listas editables en el asistente (Efectos de ventana > "Programas excluidos del Cristal") y guardadas en
-# config.json -> compat.noGlassApps / compat.untouchedApps.
+# Translucent Windows: matriz de 4 niveles por proceso (sin reglas globales arriesgadas). Listas en config.json ->
+# compat.noGlassApps / compat.textFixApps / compat.untouchedApps, editables en el asistente (Efectos de ventana).
+#   Nivel 1 - Cristal completo: todo lo que no esta en una lista (apps modernas, Explorador, Configuracion). Los
+#             navegadores, con cristal pero sin el renderizado del mod (campos <input> legibles).
+#   Nivel 2 - Solo marco Glass (noGlassApps): el efecto en barra de titulo y bordes y el interior solido legible (modo
+#             oscuro y acento del mod, sin extender el cristal al area cliente). Herramientas Win32/GDI clasicas.
+#   Nivel 3 - Arreglo de texto (textFixApps): cristal completo + recomposicion de texto RichEdit/Static/#32770 SOLO en
+#             motores de instalacion. Admite * y rutas (Inno Setup: *\is-*.tmp\*.tmp). NSIS se detecta solo (.ndata).
+#   Nivel 4 - Sin intervencion (untouchedApps): el mod no toca el proceso. Notepad++ (tema nativo con NotepadPP.ps1).
+# Los niveles 2 y 3 los ejecuta el parche de Windhawk.psm1 (ajustes ZkFrameOnlyApps / ZkTextFixApps). Con el mod
+# original sin parche, ConvertTo-ZKUnpatchedSafeSettings degrada: nivel 2 -> sin cristal con colores; nivel 3 -> sin
+# intervencion (texto nativo legible).
 $script:UntouchedDefault = @('notepad++.exe', 'ZK-Custom.exe', 'ZK-BatteryBar.exe')
-$script:OwnThemeApps     = @('notepad++.exe', 'ZK-Custom.exe', 'ZK-BatteryBar.exe')   # mantiene cristal en Windows/Lively; ZK-Custom usa dialogos WPF propios (Show-ZKDialog) con contraste garantizado
-# Navegadores web: conservan el efecto de cristal elegido ($Type), pero con ThemeBackground=0 y AccentColorControls=0
-# para que los campos <input> y autocompletado web nunca pinten texto blanco invisible sobre fondos claros.
+$script:OwnThemeApps     = @('notepad++.exe', 'ZK-Custom.exe', 'ZK-BatteryBar.exe')   # siempre nivel 4 (tema propio)
+# control.exe solo abre el Panel de control: su ventana vive en explorer.exe (nivel 1). Se mantiene en la lista porque
+# algunos applets (.cpl) se quedan en su proceso.
+# Inno Setup (*\is-*.tmp\*.tmp) y NSIS (deteccion .ndata en el parche) son nivel 2: medido el 30/11/2026 con los
+# instaladores oficiales, la recomposicion de texto del nivel 3 no sirve con sus controles (1,1-2:1 de contraste).
+$script:FrameOnlyDefault = @('mmc.exe', 'regedit.exe', 'taskmgr.exe', 'msconfig.exe', 'dxdiag.exe', 'wordpad.exe', 'rundll32.exe', 'control.exe', '*\is-*.tmp\*.tmp')
+# El instalador de Windows, MediaCreationTool y Rufus conservan el cristal completo (02/12/2026): con el tinte minimo B0
+# (Windhawk.psm1) su texto mide >= 4,5:1 incluso con un fondo blanco detras. Nunca se degradan para 'arreglar' la lectura.
+$script:TextFixDefault   = @('msiexec.exe', 'setup.exe', 'setupprep.exe', 'setuphost.exe', 'mediacreationtool*.exe')
+# Nombres literales para degradar el nivel 3 con el mod original (sus reglas no admiten comodines)
+$script:TextFixLiteral   = @('msiexec.exe', 'setup.exe', 'setupprep.exe', 'setuphost.exe', 'mediacreationtool.exe', 'mediacreationtool_22h2.exe',
+                             'mediacreationtool22h2.exe', 'mediacreationtoolw11.exe')
 $script:WebBrowserApps   = @('opera.exe', 'chrome.exe', 'msedge.exe', 'brave.exe', 'vivaldi.exe', 'firefox.exe')
+function Get-ZKCaptionGlassApps { @($script:FrameOnlyDefault) }   # compatibilidad: lista predeterminada del nivel 2
+function Get-ZKTextFixLiteral { @($script:TextFixLiteral) }
 
 function Get-ZKGlassRules($Compat) {
-    <# Listas efectivas. Si config.json no las tiene, las predeterminadas. Los programas con tema propio pasan
-       siempre a "Sin intervencion". #>
+    <# Listas efectivas de los niveles 2-4. Si config.json no las tiene, las predeterminadas. Los programas con tema
+       propio pasan siempre a nivel 4. Un programa solo esta en un nivel (prioridad 4 > 2 > 3). #>
     $read = { param($key, $default)
         $has = if ($Compat -is [Collections.IDictionary]) { $Compat.Contains($key) } elseif ($Compat) { [bool]$Compat.PSObject.Properties[$key] } else { $false }
         $l = if ($has) { @(Get-ZKProp $Compat $key) } else { $default }
         @($l | Where-Object { $_ } | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) }
     $untouched = @(& $read 'untouchedApps' $script:UntouchedDefault)
-    $noGlass   = @(& $read 'noGlassApps' @())
-    $untouched = @(@($untouched) + @($noGlass | Where-Object { $_ -in $script:OwnThemeApps }) | Select-Object -Unique)
+    $noGlass   = @(& $read 'noGlassApps' $script:FrameOnlyDefault)
+    $textFix   = @(& $read 'textFixApps' $script:TextFixDefault)
+    $untouched = @(@($untouched) + @(@($noGlass) + @($textFix) | Where-Object { $_ -in $script:OwnThemeApps }) | Select-Object -Unique)
     $noGlass   = @($noGlass | Where-Object { $_ -notin $untouched } | Select-Object -Unique)
-    [pscustomobject]@{ NoGlass = $noGlass; Untouched = $untouched }
+    $textFix   = @($textFix | Where-Object { $_ -notin $untouched -and $_ -notin $noGlass } | Select-Object -Unique)
+    [pscustomobject]@{ NoGlass = $noGlass; Untouched = $untouched; TextFix = $textFix; Caption = $noGlass }
 }
 
 function Get-ZKTranslucentSettings {
     param(
         [Parameter(Mandatory)][string]$Type,
-        [string[]]$NoGlass = @(),
-        [string[]]$Untouched = @(),
-        [string]$BlurTint = '3A232323',
+        [string[]]$NoGlass = $null,      # $null = listas predeterminadas
+        [string[]]$Untouched = $null,
+        [string[]]$TextFix = $null,
+        [string[]]$Caption = $null,      # obsoleto (antes "cristal en el marco"): se trata como NoGlass
+        [string]$BlurTint = 'B0232323',   # opacidad minima B0: legible incluso con un fondo blanco detras (ver Windhawk.psm1)
         [int]$Flyouts = 1
     )
+    if ($null -eq $Untouched) { $Untouched = $script:UntouchedDefault }
+    if ($null -eq $NoGlass)   { $NoGlass = if ($null -ne $Caption) { $Caption } else { $script:FrameOnlyDefault } }
+    if ($null -eq $TextFix)   { $TextFix = $script:TextFixDefault }
+    $Untouched = @($Untouched | Where-Object { $_ } | Select-Object -Unique)
+    $NoGlass   = @($NoGlass | Where-Object { $_ -and $_ -notin $Untouched } | Select-Object -Unique)
+    $TextFix   = @($TextFix | Where-Object { $_ -and $_ -notin $Untouched -and $_ -notin $NoGlass } | Select-Object -Unique)
     $s = [ordered]@{ 'RenderingMod.ThemeBackground' = 1; 'RenderingMod.SysColors' = 0; 'RenderingMod.AccentColorControls' = 1
-                     'BackgroundEffects.type' = $Type; 'BackgroundEffects.AccentBlurBehind' = $BlurTint; 'FlyoutsEffects' = $Flyouts }
+                     'BackgroundEffects.type' = $Type; 'BackgroundEffects.AccentBlurBehind' = $BlurTint; 'FlyoutsEffects' = $Flyouts
+                     'ZkUntouchedApps' = ($Untouched -join ';'); 'ZkFrameOnlyApps' = ($NoGlass -join ';'); 'ZkTextFixApps' = ($TextFix -join ';') }
     $i = 0
     $rule = { param($app, [int]$colors, [string]$bgType = 'none')
         $s["RuledPrograms[$i].target"] = $app
@@ -62,10 +88,63 @@ function Get-ZKTranslucentSettings {
         $s["RuledPrograms[$i].RenderingMod.AccentColorControls"] = $colors
         $s["RuledPrograms[$i].BackgroundEffects.type"] = $bgType
         $s["RuledPrograms[$i].BackgroundEffects.AccentBlurBehind"] = $BlurTint }
-    foreach ($app in @($Untouched | Where-Object { $_ } | Select-Object -Unique)) { . $rule $app 0 'none'; $i++ }
-    foreach ($app in @($NoGlass | Where-Object { $_ -and $_ -notin $Untouched } | Select-Object -Unique)) { . $rule $app 1 'none'; $i++ }
+    # Nivel 4: el mod no interviene (comodines gestionados por ZkUntouchedApps en el parche zk12)
+    foreach ($app in @($Untouched | Where-Object { $_ -notmatch '[*?]' })) { . $rule $app 0 'none'; $i++ }
+    # Nivel 2: colores del mod + efecto elegido; el parche lo limita al marco (ZkFrameOnlyApps)
+    foreach ($app in @($NoGlass | Where-Object { $_ -notmatch '[*?]' })) { . $rule $app 1 $Type; $i++ }
+    # Nivel 1 (navegadores): cristal sin renderizado del mod
     foreach ($br in @($script:WebBrowserApps | Where-Object { $_ -notin $Untouched -and $_ -notin $NoGlass })) { . $rule $br 0 $Type; $i++ }
     $s
+}
+
+# ---------- Vigilancia del Explorador tras aplicar ----------
+# Fallo real (29/11/2026): avisos "Exception Processing Message 0xc0000005 - Unexpected parameters" (System, ID 26) en
+# ventanas de carpeta durante aplicaciones completas; cierres reales (Application, ID 1000) en KERNELBASE.dll +0xb5fd0 el
+# 25/11. Si el modulo con error es el DLL de un mod de Windhawk (<id>_<version>_<hash>.dll), ese mod se pone en
+# "perfil seguro": se desactiva y Repair-ZKConfig lo mantiene desactivado (cache\zk-safe-mode.json) hasta que el
+# usuario lo vuelva a elegir; asi no hay bucles de reinicio.
+function Get-ZKSafeModePath([string]$Root) { Join-Path $Root 'cache\zk-safe-mode.json' }
+
+function Get-ZKModIdFromModule([string]$Module) {
+    if ($Module -match '^(?<id>(local@)?[a-z0-9][a-z0-9\-@.]*?)_[^_]+_\d+\.dll$') { return $Matches.id }
+    $null
+}
+
+function Test-ZKExplorerHealth {
+    <# Espera hasta $Since + $WaitSec y devuelve los cierres (ID 1000) y avisos (ID 26) de explorer.exe desde $Since. #>
+    param([Parameter(Mandatory)][datetime]$Since, [int]$WaitSec = 10)
+    $left = ($Since.AddSeconds($WaitSec) - (Get-Date)).TotalMilliseconds
+    if ($left -gt 0) { Start-Sleep -Milliseconds ([int]$left) }
+    $crashes = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -MaxEvents 50 -ErrorAction SilentlyContinue |
+        Where-Object { $_.TimeCreated -ge $Since -and [string]$_.Properties[0].Value -eq 'explorer.exe' } |
+        ForEach-Object { [pscustomobject]@{ Time = $_.TimeCreated; Module = [string]$_.Properties[3].Value; Code = [string]$_.Properties[6].Value; Offset = [string]$_.Properties[7].Value
+                                            ModId = Get-ZKModIdFromModule ([string]$_.Properties[3].Value) } })
+    $popups = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 26 } -MaxEvents 50 -ErrorAction SilentlyContinue |
+        Where-Object { $_.TimeCreated -ge $Since -and $_.Message -match 'explorer\.exe' -and $_.Message -match '0xc0000005' } |
+        ForEach-Object { [pscustomobject]@{ Time = $_.TimeCreated; Text = ($_.Message -replace '\s+', ' ') } })
+    [pscustomobject]@{ Healthy = (-not $crashes -and -not $popups); Crashes = $crashes; Popups = $popups
+                       SuspectMods = @($crashes | Where-Object ModId | ForEach-Object ModId | Select-Object -Unique) }
+}
+
+function Set-ZKSafeMode {
+    <# Desactiva en Windhawk los mods culpables y los apunta en cache\zk-safe-mode.json. #>
+    param([Parameter(Mandatory)][string]$Root, [string[]]$ModIds, [string]$Reason)
+    if (-not $ModIds) { return }
+    $p = Get-ZKSafeModePath $Root
+    $cur = @(); if (Test-Path $p) { try { $cur = @((Get-Content $p -Raw | ConvertFrom-Json).mods) } catch { } }
+    $all = @(@($cur) + @($ModIds | ForEach-Object { $_ -replace '^local@', '' }) | Where-Object { $_ } | Select-Object -Unique)
+    $data = [ordered]@{ mods = $all; reason = $Reason; when = (Get-Date -Format 's') }
+    New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null
+    [IO.File]::WriteAllText($p, (ConvertTo-Json $data), (New-Object Text.UTF8Encoding($false)))
+    foreach ($id in $ModIds) {
+        if (Get-Command Invoke-WindhawkCli -ErrorAction SilentlyContinue) { Invoke-WindhawkCli -Arguments @('mod', 'disable', $id, '--quiet') -AllowFailure | Out-Null }
+    }
+}
+
+function Get-ZKSafeModeMods([string]$Root) {
+    $p = Get-ZKSafeModePath $Root
+    if (-not (Test-Path $p)) { return @() }
+    try { @((Get-Content $p -Raw | ConvertFrom-Json).mods) } catch { @() }
 }
 
 # ---------- Acceso uniforme a PSCustomObject (Install) y hashtables ----------
@@ -119,11 +198,13 @@ function Get-ZKSystemProfile {
 function Repair-ZKConfig {
     <# Corrige en memoria las combinaciones que dan fallos graficos. Devuelve que mods y modulos hay que
        (re)aplicar por culpa de las correcciones y la lista de mensajes. #>
-    param([Parameter(Mandatory)]$Config, [int]$Build = 0, [switch]$LowResources)
+    param([Parameter(Mandatory)]$Config, [int]$Build = 0, [switch]$LowResources, [string[]]$SafeModeMods = @())
     if (-not $Build) { $Build = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuild }
+    $osCaps = if (Get-Command Get-ZKOsCapabilities -ErrorAction SilentlyContinue) { Get-ZKOsCapabilities -OverrideBuild $Build } else { $null }
     $res = [pscustomobject]@{ Fixes = New-Object System.Collections.Generic.List[string]
                               Mods = New-Object System.Collections.Generic.HashSet[string]
-                              Modules = New-Object System.Collections.Generic.HashSet[string] }
+                              Modules = New-Object System.Collections.Generic.HashSet[string]
+                              Capabilities = $osCaps }
     $wh = Get-ZKProp $Config 'windhawk'
     if (-not $wh) { $wh = [pscustomobject]@{ mods = @() }; Set-ZKProp $Config 'windhawk' $wh }
     $modsOf = { @(Get-ZKProp $wh 'mods') | Where-Object { $_ -and (Get-ZKProp $_ 'id') } }
@@ -144,6 +225,11 @@ function Repair-ZKConfig {
         $e }
     $mods = Get-ZKProp $Config 'modules'
     if (-not $mods) { $mods = [pscustomobject]@{}; Set-ZKProp $Config 'modules' $mods }
+    # Perfil seguro: mods que tumbaron explorer.exe tras una aplicacion (Test-ZKExplorerHealth) siguen desactivados
+    foreach ($sid in @($SafeModeMods | Where-Object { $_ })) {
+        $sm = & $find $sid
+        if (& $isOn $sm) { & $disable $sm; & $fix $sm "Perfil seguro: el mod $sid cerro el Explorador tras una aplicacion anterior y sigue desactivado (cache\zk-safe-mode.json)" }
+    }
 
     $tw    = & $find 'translucent-windows'
     $menus = & $find 'explorer-translucent-menus'
@@ -245,12 +331,13 @@ function Repair-ZKConfig {
         if (-not $type -or $type -eq 'none') { $type = 'acrylicblur' }
         if (-not $modernBackdrop -and $type -in 'mica', 'mica_tabbed', 'acrylicsystem') { $type = 'acrylicblur' }
         $rules = Get-ZKGlassRules (Get-ZKProp $Config 'compat')
-        $want = [pscustomobject](Get-ZKTranslucentSettings -Type $type -NoGlass $rules.NoGlass -Untouched $rules.Untouched)
+        $want = [pscustomobject](Get-ZKTranslucentSettings -Type $type -NoGlass $rules.NoGlass -Untouched $rules.Untouched -TextFix $rules.TextFix)
         if ((ConvertTo-Json $ts -Compress) -ne (ConvertTo-Json $want -Compress)) {
             Set-ZKProp $tw 'settings' $want
             $u = if ($rules.Untouched) { $rules.Untouched -join ', ' } else { 'ninguno' }
             $n = if ($rules.NoGlass) { $rules.NoGlass -join ', ' } else { 'ninguno' }
-            & $fix $tw "Cristal ($type) en todo Windows. Sin intervencion del mod: $u. Sin Cristal (con colores): $n"
+            $f3 = if ($rules.TextFix) { $rules.TextFix -join ', ' } else { 'ninguno' }
+            & $fix $tw "Cristal ($type) en todo Windows. Nivel 4 sin intervencion: $u. Nivel 2 solo marco Glass: $n. Nivel 3 arreglo de texto: $f3"
         }
     }
     # Iconos mas grandes que la barra
@@ -440,4 +527,4 @@ function Repair-ZKConfig {
     $res
 }
 
-Export-ModuleMember -Function Get-ZKProp, Set-ZKProp, Get-ZKSystemProfile, Repair-ZKConfig, Get-ZKTranslucentSettings, Get-ZKGlassRules
+Export-ModuleMember -Function Get-ZKProp, Set-ZKProp, Get-ZKSystemProfile, Repair-ZKConfig, Get-ZKTranslucentSettings, Get-ZKGlassRules, Get-ZKCaptionGlassApps, Get-ZKTextFixLiteral, Test-ZKExplorerHealth, Set-ZKSafeMode, Get-ZKSafeModeMods, Get-ZKSafeModePath, Get-ZKModIdFromModule

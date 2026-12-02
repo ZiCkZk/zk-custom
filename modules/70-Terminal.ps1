@@ -8,6 +8,11 @@ catch { Write-Step "Notepad++: $($_.Exception.Message)" -Level Warn }
 
 $t = $Config.terminal
 if (-not $t) { Write-Step 'Terminal sin configurar' -Level Skip; return }
+$caps = if (Get-Command Get-ZKOsCapabilities -ErrorAction SilentlyContinue) { Get-ZKOsCapabilities } else { $null }
+if ($caps -and -not $caps.HasWindowsTerminal) {
+    Write-Step 'Windows Terminal no esta instalado en este equipo; se omite el fragmento de color' -Level Warn
+    return
+}
 $p    = $Config.palette
 $ansi = $p.ansi
 if (-not $ansi) {

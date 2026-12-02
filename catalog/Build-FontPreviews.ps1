@@ -164,6 +164,9 @@ foreach ($f in $fonts) {
         $f.preview = "previews/fonts/v3/$($f.id).png"
         $rendered++
     } finally {
+        # Liberacion garantizada aunque una fuente rompa el dibujo a mitad (Dispose de GDI+ es idempotente)
+        foreach ($d in @($fTitle, $fMain, $fCode, $fGlyph, $fFoot, $bTitle, $bBlue, $bPurp, $bGreen, $bCyan, $bSub, $bTop, $bd, $g, $bmp)) { if ($d) { $d.Dispose() } }
+        $fTitle = $fMain = $fCode = $fGlyph = $fFoot = $bTitle = $bBlue = $bPurp = $bGreen = $bCyan = $bSub = $bTop = $bd = $g = $bmp = $null
         $pfc.Dispose()
     }
 }

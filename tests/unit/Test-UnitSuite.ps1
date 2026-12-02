@@ -1,0 +1,79 @@
+﻿# Test-UnitSuite.ps1 - Bateria 1: BOM UTF-8, AST, Get-ZKOsCapabilities, SelectionEngine, ArchiveSafe y validador XAML.
+param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$SandboxDir)
+
+$allScripts = @(Get-ChildItem -Path $Root -Include *.ps1, *.psm1 -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\(cache|backups)\\' })
+
+# 1. BOM UTF-8 (EF BB BF)
+$noBom = @()
+foreach ($f in $allScripts) {
+    $b = [IO.File]::ReadAllBytes($f.FullName)
+    if (-not ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF)) { $noBom += $f.Name }
+}
+Add-ZKTestResult 'Unit' "UTF-8 con BOM en $($allScripts.Count) archivos .ps1/.psm1" $(if ($noBom.Count -eq 0) { 'PASS' } else { 'FAIL' }) $(if ($noBom.Count -eq 0) { 'todos EF BB BF' } else { "sin BOM: $($noBom -join ', ')" })
+
+# 2. Sintaxis AST
+$astFails = @()
+foreach ($f in $allScripts) {
+    $errs = $null
+    [void][Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errs)
+    if ($errs -and $errs.Count -gt 0) { $astFails += "$($f.Name)($($errs.Count))" }
+}
+Add-ZKTestResult 'Unit' "Sintaxis AST en $($allScripts.Count) archivos" $(if ($astFails.Count -eq 0) { 'PASS' } else { 'FAIL' }) $(if ($astFails.Count -eq 0) { '0 errores' } else { $astFails -join ', ' })
+
+# 3. Get-ZKOsCapabilities (Win10 Home vs Win11 real)
+$c10 = Get-ZKOsCapabilities -OverrideBuild 19045 -OverrideEdition 'Core'
+$c11 = Get-ZKOsCapabilities
+$okCap = (-not $c10.IsWin11) -and (-not $c10.SupportsPersonalizationCSP) -and (-not $c10.TarSupports7zRar) -and $c11.IsWin11
+Add-ZKTestResult 'Unit' 'Get-ZKOsCapabilities (Win10/Home vs Win11)' $(if ($okCap) { 'PASS' } else { 'FAIL' }) "real: $($c11.ReleaseLabel) ($($c11.Build)) / $($c11.Edition)"
+
+# 4. SelectionEngine.psm1 (dominio puro sin WPF: orbs array + dict + settings + huella)
+$ofArr = Resolve-ZKOrbFiles -Apply ([ordered]@{ type = 'orb'; files = @('assets/orbs/a.png', 'assets/orbs/a-h.png', 'assets/orbs/a-p.png') })
+$ofDic = Resolve-ZKOrbFiles -Apply ([ordered]@{ type = 'orb'; files = [ordered]@{ normal = 'assets/orbs/b.png' } })
+$built = New-ZKOrbModSettings -Files $ofArr -Options ([ordered]@{ orbSize = 36 })
+$mCfg  = [ordered]@{ windhawk = [ordered]@{ mods = @() }; modules = [ordered]@{ Windhawk = $false } }
+[void](Set-ZKConfigWindhawkEntry -Config $mCfg -ModId 'start-button-replacer' -ModName 'Start Button Replacer' -Settings $built.Settings -Enabled $true)
+$okSel = ($ofArr.normal -eq 'assets/orbs/a.png') -and ($ofDic.normal -eq 'assets/orbs/b.png') -and ($built.Settings['images.iconSize'] -eq 36) -and ($mCfg.windhawk.mods.Count -eq 1)
+Add-ZKTestResult 'Unit' 'SelectionEngine.psm1 (orbs array/dict y mods sin WPF)' $(if ($okSel) { 'PASS' } else { 'FAIL' }) "iconSize=$($built.Settings['images.iconSize']), mods=$($mCfg.windhawk.mods.Count)"
+
+# 5. ArchiveSafe.psm1 (firma + extraccion segura + purga .exe)
+$uDir = Join-Path $SandboxDir 'unit-arc'; $uSrc = Join-Path $uDir 'src'; $uDst = Join-Path $uDir 'dst'
+New-Item -ItemType Directory -Force -Path $uSrc | Out-Null
+[IO.File]::WriteAllBytes((Join-Path $uSrc 'sample.png'), (New-Object byte[] 128))
+[IO.File]::WriteAllText((Join-Path $uSrc 'evil.exe'), 'MZ')
+$uZip = Join-Path $uDir 'unit.zip'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($uSrc, $uZip)
+$sigOk = Test-ZKArchiveSignature -Path $uZip
+$exRes = Expand-ZKSafeArchive -ArchivePath $uZip -DestDir $uDst
+Add-ZKTestResult 'Unit' 'ArchiveSafe.psm1 (firma .zip y lista blanca)' $(if ($sigOk -and $exRes.KeptFiles.Count -eq 1 -and $exRes.PurgedCount -ge 1) { 'PASS' } else { 'FAIL' }) "sig=$sigOk, kept=$($exRes.KeptFiles.Count), purged=$($exRes.PurgedCount)"
+
+# 6. Validador XAML de Windhawk Stylers (reparacion de los 9 temas P4 sin quitar efectos)
+$whp = Resolve-ZKWindhawkPaths -Root $Root
+$stSrc = Join-Path $whp.ModsSourceDir 'windows-11-settings-styler.wh.cpp'
+$ncSrc = Join-Path $whp.ModsSourceDir 'windows-11-notification-center-styler.wh.cpp'
+if ((Test-Path -LiteralPath $stSrc) -and (Test-Path -LiteralPath $ncSrc)) {
+    $badXaml = @()
+    foreach ($pair in @(@('windows-11-notification-center-styler', 'Densy'), @('windows-11-notification-center-styler', 'WindowGlass'), @('windows-11-settings-styler', 'Translucent_Settings11'), @('windows-11-settings-styler', 'WindowGlass'), @('windows-11-settings-styler', 'StoreFrame11'))) {
+        $fixed = Resolve-ZKFixedStylerTheme -Id $pair[0] -Settings ([ordered]@{ theme = $pair[1] })
+        $txt = (@($fixed.Values) | ForEach-Object { [string]$_ }) -join "`n"
+        if ($fixed['theme'] -ne '' -or $txt -match '(?m)^(Heigt=|Background\s*=\s*$|Visibility=Hidden$)' -or $txt -match '\$\$Frosted') { $badXaml += "$($pair[0])/$($pair[1])" }
+    }
+    Add-ZKTestResult 'Unit' 'Validador XAML Stylers (Heigt, Visibility=Hidden, $$, BgBorder)' $(if ($badXaml.Count -eq 0) { 'PASS' } else { 'FAIL' }) $(if ($badXaml.Count -eq 0) { '5/5 temas reparados sin defectos XAML' } else { $badXaml -join ', ' })
+} else {
+    Add-ZKTestResult 'Unit' 'Validador XAML Stylers (ModsSource local)' 'PENDIENTE-1A1' 'ModsSource de Windhawk no presente en este entorno'
+}
+
+# 7. Sin quitar el efecto (02/12/2026): instalador de Windows/MediaCreationTool en nivel 3 y Rufus en nivel 1 (cristal
+#    completo), dialogos #32770 sin degradar (zk15) y tinte minimo B0 (>= 4,5:1 con un fondo blanco detras)
+$gr = Get-ZKGlassRules $null
+$ts = Get-ZKTranslucentSettings -Type 'acrylicblur'
+$okRules = ($gr.TextFix -contains 'mediacreationtool*.exe') -and ($gr.TextFix -contains 'setuphost.exe') -and
+           ($gr.Untouched -notcontains 'mediacreationtool*.exe') -and ($gr.NoGlass -notcontains 'rufus*.exe') -and ($ts['ZkUntouchedApps'] -notmatch 'mediacreationtool|setup')
+$okTint = ($ts['BackgroundEffects.AccentBlurBehind'] -eq 'B0232323') -and ((ConvertTo-ZKLegibleGlassTint '3A232323') -eq 'B0232323') -and ((ConvertTo-ZKLegibleGlassTint 'C0102030') -eq 'C0102030')
+$twSrcPath = Join-Path $whp.ModsSourceDir 'translucent-windows.wh.cpp'
+$okPatch = $true
+if (Test-Path -LiteralPath $twSrcPath) {
+    $patchedTw = ConvertTo-ZKPatchedTranslucentSource -Source ([IO.File]::ReadAllText($twSrcPath))
+    $okPatch = [bool]$patchedTw -and $patchedTw.Contains('ZK-PATCH text-contrast v15') -and $patchedTw.Contains('ZkUntouchedApps') -and -not $patchedTw.Contains('ZkIsClassicDialog')
+}
+Add-ZKTestResult 'Unit' 'Cristal conservado: instalador/MCT nivel 3, Rufus nivel 1, #32770 sin degradar, tinte >= B0 (zk15)' $(if ($okRules -and $okTint -and $okPatch) { 'PASS' } else { 'FAIL' }) "rules=$okRules, tint=$okTint, zk15=$okPatch"

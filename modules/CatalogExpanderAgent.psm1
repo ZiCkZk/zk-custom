@@ -5,6 +5,9 @@
 #  - Respeta Bajos recursos (desactiva el sondeo automático al iniciar).
 #  - Respeta caché de 24 h de GitHub y solo descarga imágenes/packs verificados (jamás ejecuta .exe).
 
+$_arcSafeMod = Join-Path $PSScriptRoot 'ArchiveSafe.psm1'
+if (Test-Path -LiteralPath $_arcSafeMod) { Import-Module $_arcSafeMod -Force -DisableNameChecking }
+
 $script:PriorityThemes = @(
     [ordered]@{ Key = 'gaming-hud';    Name = 'Gaming HUD';         Query = 'valorant cyberpunk sci-fi hud neon dark' }
     [ordered]@{ Key = 'anime';         Name = 'Anime';              Query = 'anime render stylized dark neon aesthetic' }
@@ -31,9 +34,9 @@ function Read-ZKImportedCatalogStore {
         themeCursor = 0
         sections    = [ordered]@{}
     }
-    if (-not (Test-Path $path)) { return $empty }
+    if (-not (Test-Path -LiteralPath $path)) { return $empty }
     try {
-        $raw = Get-Content $path -Raw -Encoding UTF8 | ConvertFrom-Json
+        $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
         $secs = [ordered]@{}
         if ($raw.sections) {
             foreach ($p in $raw.sections.PSObject.Properties) {
@@ -169,8 +172,8 @@ function Save-ZKStartMenuArtFromUrl {
     $dest = Join-Path $dir $name
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest -Uri $Url -OutFile $dest -UseBasicParsing -Headers @{ 'User-Agent' = 'Mozilla/5.0 zk-custom' } -TimeoutSec 20
-    if (-not (Test-Path $dest) -or (Get-Item $dest).Length -lt 512) {
-        Remove-Item $dest -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $dest) -or (Get-Item -LiteralPath $dest).Length -lt 512) {
+        Remove-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue
         throw 'La imagen descargada no es válida o está vacía.'
     }
     "assets/startmenu/$name"
@@ -319,63 +322,7 @@ function Get-ZKCatalogExpandResult {
     }
 }
 
-function Expand-ZKSafeArchive {
-    <# Extrae un archivo (.zip/.7z/.rar/.tar) con tar.exe conservando UNICAMENTE extensiones seguras de la lista blanca
-       (.png,.bmp,.cur,.ani,.inf,.ico,.jpg,.mp4,.webm) y borrando al instante el comprimido original y cualquier .exe/.dll/.msstyles. #>
-    param(
-        [Parameter(Mandatory)][string]$ArchivePath,
-        [Parameter(Mandatory)][string]$DestDir,
-        [switch]$KeepArchive
-    )
-    # .wav incluido: sin el, la hidratacion de packs de sonidos de VSThemes nunca conservaba ningun archivo
-    # .res: recursos Win32 compilados de los packs 7tsp (solo datos; se leen para extraer iconos, nunca se ejecutan)
-    $whitelist = @('.png', '.bmp', '.cur', '.ani', '.inf', '.ico', '.jpg', '.jpeg', '.mp4', '.webm', '.wav', '.res')
-    $forbidden = @('.exe', '.dll', '.msstyles', '.msi', '.bat', '.cmd', '.vbs', '.js', '.ps1', '.scr', '.com')
-    New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
-    $stage = Join-Path $DestDir ('_stage_' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
-    New-Item -ItemType Directory -Force -Path $stage | Out-Null
-    $kept = New-Object System.Collections.Generic.List[string]
-    $purged = 0
-    try {
-        $tar = Get-Command 'tar.exe' -ErrorAction SilentlyContinue
-        if ($tar) {
-            & $tar.Source -xf $ArchivePath -C $stage 2>$null
-        } elseif ($ArchivePath -like '*.zip') {
-            Expand-Archive -LiteralPath $ArchivePath -DestinationPath $stage -Force -ErrorAction SilentlyContinue
-        }
-        # Comprimidos dentro del comprimido (packs 7tsp: .7z dentro de .rar): se abren hasta 2 niveles y se descartan
-        for ($lvl = 0; $lvl -lt 2 -and $tar; $lvl++) {
-            $inner = @(Get-ChildItem -LiteralPath $stage -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension.ToLowerInvariant() -in '.zip', '.7z', '.rar', '.7tsp' })
-            if (-not $inner.Count) { break }
-            foreach ($ia in $inner) {
-                $sub = Join-Path $ia.DirectoryName ('_x' + [Guid]::NewGuid().ToString('N').Substring(0, 6))
-                New-Item -ItemType Directory -Force -Path $sub | Out-Null
-                & $tar.Source -xf $ia.FullName -C $sub 2>$null
-                Remove-Item -LiteralPath $ia.FullName -Force -ErrorAction SilentlyContinue
-            }
-        }
-        foreach ($f in @(Get-ChildItem -LiteralPath $stage -Recurse -File -ErrorAction SilentlyContinue)) {
-            $ext = $f.Extension.ToLowerInvariant()
-            if ($ext -in $forbidden -or $ext -notin $whitelist) {
-                Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue
-                $purged++
-                continue
-            }
-            $target = Join-Path $DestDir $f.Name
-            if (Test-Path -LiteralPath $target) {
-                $target = Join-Path $DestDir ($f.BaseName + '_' + [Guid]::NewGuid().ToString('N').Substring(0, 4) + $f.Extension)
-            }
-            Move-Item -LiteralPath $f.FullName -Destination $target -Force
-            $kept.Add($target)
-        }
-    } finally {
-        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
-        if (-not $KeepArchive -and (Test-Path -LiteralPath $ArchivePath)) {
-            Remove-Item -LiteralPath $ArchivePath -Force -ErrorAction SilentlyContinue
-        }
-    }
-    [pscustomobject]@{ KeptFiles = $kept.ToArray(); PurgedCount = $purged }
-}
+# Expand-ZKSafeArchive y Test-ZKArchiveSignature viven ahora en modules\ArchiveSafe.psm1 (desacoplamiento P2) y se reexportan aqui.
 
 $script:ZKVstUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 $script:ZKVstTargets = @(
@@ -409,7 +356,11 @@ function Get-ZKVSThemesNetState {
     param([string]$Root)
     $p = Get-ZKVSThemesNetStatePath -Root $Root
     $st = [ordered]@{ day = (Get-Date -Format 'yyyy-MM-dd'); used = 0; budget = 150; failLevel = 0; cooldownUntil = $null; reason = '' }
-    if ($p -and (Test-Path -LiteralPath $p)) {
+    if ($script:ZKVstPendingState) {
+        # El ultimo estado no se pudo guardar (archivo bloqueado): manda el de memoria (p. ej. una pausa por 429)
+        foreach ($k in @($st.Keys)) { if ($script:ZKVstPendingState.Contains($k)) { $st[$k] = $script:ZKVstPendingState[$k] } }
+        $script:ZKVstPendingState = $null
+    } elseif ($p -and (Test-Path -LiteralPath $p)) {
         try {
             $j = Get-Content -LiteralPath $p -Raw -Encoding UTF8 | ConvertFrom-Json
             foreach ($k in @($st.Keys)) { if ($j.PSObject.Properties[$k] -and $null -ne $j.$k) { $st[$k] = $j.$k } }
@@ -425,7 +376,14 @@ function Save-ZKVSThemesNetState {
     $p = Get-ZKVSThemesNetStatePath -Root $Root
     if (-not $p) { return }
     New-Item -ItemType Directory -Force -Path (Split-Path $p) | Out-Null
-    [IO.File]::WriteAllText($p, (ConvertTo-Json $State -Depth 4), (New-Object Text.UTF8Encoding($false)))
+    # Otro proceso (otra sincronizacion, antivirus, editor) puede tener el archivo abierto en exclusiva: 5 reintentos
+    # breves; si sigue bloqueado se continua sin romper la sincronizacion (el estado se guarda en el siguiente evento).
+    $json = ConvertTo-Json $State -Depth 4
+    for ($try = 0; $try -lt 5; $try++) {
+        try { [IO.File]::WriteAllText($p, $json, (New-Object Text.UTF8Encoding($false))); return }
+        catch [IO.IOException] { Start-Sleep -Milliseconds (80 * ($try + 1)) }
+    }
+    $script:ZKVstPendingState = $State
 }
 
 function Get-ZKVSThemesWait {
@@ -486,7 +444,7 @@ function Get-ZKVSThemesDom {
     # Presupuesto diario / pausa: sin hueco no se sale a la red
     if (-not (Request-ZKVSThemesSlot)) { return [pscustomobject]@{ Html = $null; Limited = $false; RetryAfter = 0; Blocked = $true } }
     $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-    $html = $null; $limited = $false; $retryAfter = 0
+    $html = $null; $limited = $false; $retryAfter = 0; $edgeTimedOut = $false
     if ($edge) {
         # Perfil temporal fuera de cache\: Edge guarda ahí sus extensiones internas (.js) y nada de eso debe quedarse en el proyecto
         $prof = Join-Path $env:TEMP 'zk-vsthemes-edge'
@@ -498,12 +456,16 @@ function Get-ZKVSThemesDom {
         try {
             $proc = [Diagnostics.Process]::Start($psi)
             $outTask = $proc.StandardOutput.ReadToEndAsync(); [void]$proc.StandardError.ReadToEndAsync()
-            if ($proc.WaitForExit($TimeoutMs)) { $html = $outTask.Result } else { try { $proc.Kill() } catch { } }
+            if ($proc.WaitForExit($TimeoutMs)) { $html = $outTask.Result } else { try { $proc.Kill() } catch { }; $edgeTimedOut = $true }
         } catch { $html = $null }
-    } else {
+    }
+    # Sin Edge, o Edge no devolvio nada (fallo real: Edge headless no arranca en un proceso ELEVADO y ZK-Custom siempre
+    # lo es; volvia en 0,1 s vacio y se contaba como "sin respuesta" -> pausa de vsthemes.org): peticion .NET HTTP/1.1.
+    # Si Edge agoto el tiempo, el servidor no responde: no se repite la espera (antes: 30 s + 30 s por peticion)
+    if (-not $html -and -not $edgeTimedOut) {
         try {
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            $html = (Invoke-WebRequest -Uri $Url -UseBasicParsing -Headers @{ 'User-Agent' = $script:ZKVstUserAgent } -TimeoutSec 20).Content
+            $html = (Invoke-WebRequest -Uri $Url -UseBasicParsing -Headers @{ 'User-Agent' = $script:ZKVstUserAgent } -TimeoutSec ([Math]::Max(5, [int]($TimeoutMs / 1000)))).Content
         } catch {
             $resp = $_.Exception.Response
             if ($resp -and [int]$resp.StatusCode -eq 429) {
@@ -902,6 +864,9 @@ function Save-ZKVSThemesThumb {
         } catch { return $null } finally { Remove-Item -LiteralPath $wrap, $shot -Force -ErrorAction SilentlyContinue }
     }
     try {
+        if ($Url -match '\.webp(\?|$)' -and (Get-Command Get-ZKOsCapabilities -ErrorAction SilentlyContinue) -and -not (Get-ZKOsCapabilities).SupportsWicWebP) {
+            return $null   # Windows 10 sin codec WebP WIC: evitar excepcion silenciosa de BitmapDecoder
+        }
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         Invoke-WebRequest -Uri $Url -OutFile $tmp -UseBasicParsing -TimeoutSec 15 -Headers @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'; 'Referer' = 'https://vsthemes.org/' }
         Add-Type -AssemblyName PresentationCore, WindowsBase
@@ -994,19 +959,7 @@ function Test-ZKVSThemesAutoSyncNeeded {
     try { (((Get-Date) - (Get-Item -LiteralPath $stamp).LastWriteTime).TotalHours -ge 24) } catch { $true }
 }
 
-function Test-ZKArchiveSignature {
-    <# $true si el archivo empieza por la firma de un .zip, .rar o .7z (nunca se extrae una pagina HTML o un ejecutable). #>
-    param([Parameter(Mandatory)][string]$Path)
-    if (-not (Test-Path -LiteralPath $Path)) { return $false }
-    $buf = New-Object byte[] 6
-    $fs = [IO.File]::OpenRead($Path)
-    try { $n = $fs.Read($buf, 0, 6) } finally { $fs.Dispose() }
-    if ($n -lt 4) { return $false }
-    if ($buf[0] -eq 0x50 -and $buf[1] -eq 0x4B -and $buf[2] -in 3, 5, 7) { return $true }                          # PK (zip)
-    if ($buf[0] -eq 0x52 -and $buf[1] -eq 0x61 -and $buf[2] -eq 0x72 -and $buf[3] -eq 0x21) { return $true }      # Rar!
-    if ($n -ge 6 -and $buf[0] -eq 0x37 -and $buf[1] -eq 0x7A -and $buf[2] -eq 0xBC -and $buf[3] -eq 0xAF -and $buf[4] -eq 0x27 -and $buf[5] -eq 0x1C) { return $true }  # 7z
-    $false
-}
+# Test-ZKArchiveSignature se importa desde modules\ArchiveSafe.psm1.
 
 function Resolve-ZKVSThemesDownloadUrl {
     <# Devuelve la URL del comprimido descargable a partir de la ficha .html de vsthemes.org (o la misma URL si ya

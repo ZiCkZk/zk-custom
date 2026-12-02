@@ -1,0 +1,99 @@
+{
+    "generated":  "2026-11-30T11:38:05",
+    "rounds":  43,
+    "tested":  118,
+    "source":  "tools\\audit\\Test-ZKCatalogThemes.ps1",
+    "themes":  [
+                   {
+                       "mod":  "windows-11-notification-center-styler",
+                       "theme":  "Densy",
+                       "count":  1,
+                       "samples":  [
+                                       "The property \u0027Heigt\u0027 was not found in type \u0027Windows.UI.Xaml.Controls.Grid\u0027. [Line: 10 Position: 17]"
+                                   ]
+                   },
+                   {
+                       "mod":  "windows-11-notification-center-styler",
+                       "theme":  "Fluid",
+                       "count":  1,
+                       "samples":  [
+                                       "The property \u0027Heigt\u0027 was not found in type \u0027Windows.UI.Xaml.Controls.Grid\u0027. [Line: 9 Position: 17]"
+                                   ]
+                   },
+                   {
+                       "mod":  "windows-11-notification-center-styler",
+                       "theme":  "WindowGlass",
+                       "count":  1,
+                       "samples":  [
+                                       "Error no especificado"
+                                   ]
+                   },
+                   {
+                       "mod":  "windows-11-notification-center-styler",
+                       "theme":  "WindowGlass_variant_alternative",
+                       "count":  1,
+                       "samples":  [
+                                       "Error no especificado"
+                                   ]
+                   },
+                   {
+                       "mod":  "windows-11-settings-styler",
+                       "theme":  "OLED_variant_ModrinthGreen",
+                       "count":  2,
+                       "samples":  [
+                                       "Error no especificado"
+                                   ]
+                   },
+                   {
+                       "mod":  "windows-11-settings-styler",
+                       "theme":  "OLED_variant_SystemAscent",
+                       "count":  2,
+                       "samples":  [
+                                       "Error no especificado"
+                                   ]
+                   },
+                   {
+                       "mod":  "windows-11-settings-styler",
+                       "theme":  "StoreFrame11",
+                       "count":  2,
+                       "samples":  [
+                                       "Error no especificado"
+                                   ]
+                   },
+                   {
+                       "mod":  "windows-11-settings-styler",
+                       "theme":  "Translucent_Seamless",
+                       "count":  1,
+                       "samples":  [
+                                       "The property \u0027PaneBorderThickness\u0027 was not found in type \u0027Windows.UI.Xaml.Controls.SplitView\u0027. [Line: 9 Position: 17]"
+                                   ]
+                   },
+                   {
+                       "mod":  "windows-11-settings-styler",
+                       "theme":  "Translucent_Settings11",
+                       "count":  3,
+                       "samples":  [
+                                       "Error catastrófico",
+                                       "Error no especificado"
+                                   ]
+                   },
+                   {
+                       "mod":  "windows-11-settings-styler",
+                       "theme":  "WindowGlass",
+                       "count":  1,
+                       "samples":  [
+                                       "Error catastrófico"
+                                   ]
+                   }
+               ],
+    "modNoise":  [
+                     {
+                         "signature":  "windows-11-file-explorer-styler|802B000A|Failed to create a \u0027Windows.Foundation.Double\u0027 from the text \u0027Auto\u0027.",
+                         "frequency":  "16/16 rondas"
+                     },
+                     {
+                         "signature":  "windows-11-taskbar-styler|80004005|Error no especificado",
+                         "frequency":  "43/43 rondas"
+                     }
+                 ]
+}

@@ -1,0 +1,29 @@
+{
+  "updatedAt": "2026-12-01T12:36:00",
+  "policy": "pinned-no-hot-update",
+  "pinnedSkipUpdate": [
+    "translucent-windows"
+  ],
+  "mods": {
+    "cursor-trail": { "version": "1.6", "state": "enabled" },
+    "custom-corner-radius": { "version": "1.4", "state": "enabled" },
+    "explorer-translucent-menus": { "version": "1.1.0", "state": "enabled" },
+    "icon-resource-redirect": { "version": "1.3", "state": "enabled" },
+    "invisible-borders": { "version": "1.0.0", "state": "disabled" },
+    "local@translucent-windows": { "version": "1.8.2-zk11", "state": "enabled" },
+    "lock-screen-clock-styler": { "version": "0.6.0", "state": "enabled" },
+    "mouse-cursor-themes": { "version": "1.0", "state": "enabled" },
+    "rounded-selection-rectangle": { "version": "1.0", "state": "enabled" },
+    "start-button-replacer": { "version": "0.12.4", "state": "disabled" },
+    "taskbar-clock-customization": { "version": "1.8.1", "state": "enabled" },
+    "taskbar-icon-size": { "version": "1.3.11", "state": "enabled" },
+    "taskbar-start-button-colorizer": { "version": "1.1", "state": "enabled" },
+    "translucent-windows": { "version": "1.8.2", "state": "disabled" },
+    "win11-accent-border": { "version": "1.0.5", "state": "enabled" },
+    "windows-11-file-explorer-styler": { "version": "1.7.2", "state": "enabled" },
+    "windows-11-notification-center-styler": { "version": "1.8", "state": "enabled" },
+    "windows-11-settings-styler": { "version": "1.2.1", "state": "enabled" },
+    "windows-11-start-menu-styler": { "version": "1.8", "state": "enabled" },
+    "windows-11-taskbar-styler": { "version": "1.11.2", "state": "enabled" }
+  }
+}

@@ -28,5 +28,25 @@
         "file":  "theme-20261128-002328-gaming.json",
         "thumb":  "theme-20261128-002328-gaming-thumb.png",
         "sourcePrompt":  "gaming #FF4655"
+    },
+    {
+        "id":  "theme-20261128-133310-oled-negro-puro-minimalista-rojo",
+        "name":  "Oled negro puro minimalista rojo b",
+        "description":  "Tema IA (23 secciones · solid · contraste 18.5:1 · 1 asset(s) web) basado en OLED Carmesí.",
+        "created":  "2026-11-28 13:33:10",
+        "mode":  "from-prompt",
+        "file":  "theme-20261128-133310-oled-negro-puro-minimalista-rojo.json",
+        "thumb":  "theme-20261128-133310-oled-negro-puro-minimalista-rojo-thumb.png",
+        "sourcePrompt":  "oled negro puro minimalista rojo blanco"
+    },
+    {
+        "id":  "theme-20261201-143528-windows-xp-aero-cristal-azul-vib",
+        "name":  "Windows xp aero cristal azul vibra",
+        "description":  "Tema IA (23 secciones · glass · contraste 10.59:1 · 1 asset(s) web) basado en Tokyo Night.",
+        "created":  "2026-12-01 14:35:28",
+        "mode":  "from-prompt",
+        "file":  "theme-20261201-143528-windows-xp-aero-cristal-azul-vib.json",
+        "thumb":  "theme-20261201-143528-windows-xp-aero-cristal-azul-vib-thumb.png",
+        "sourcePrompt":  "windows xp aero cristal azul vibrante"
     }
 ]

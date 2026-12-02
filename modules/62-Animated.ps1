@@ -29,14 +29,26 @@ function Set-LivelyScreensaver([bool]$On) {
         return
     }
     if ($ctx.DryRun) { Write-Step "Salvapantallas animado tras $($a.saverMinutes) min" -Level Skip; return }
-    if (-not (Test-Path $scr)) {
-        $zip = Save-Download -Url 'https://github.com/rocksdanister/lively/releases/latest/download/lively_utility_screensaver.zip' -FileName 'lively_utility_screensaver.zip'
-        $tmp = Join-Path $ctx.CacheDir 'lively-scr'; if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
-        Expand-Archive $zip $tmp -Force
-        $file = Get-ChildItem $tmp -Recurse -Filter *.scr | Select-Object -First 1
-        if (-not $file) { throw 'El paquete del salvapantallas de Lively no trae ningun .scr' }
-        Copy-Item $file.FullName $scr -Force; Register-CreatedFile $scr
-        Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $scr)) {
+        $a = Get-GitHubReleaseAsset -Repo 'rocksdanister/lively' -Pattern '^lively_utility_screensaver\.zip$'
+        if (-not $a.Sha256) { throw 'Fail-Closed: GitHub no publica SHA-256 para lively_utility_screensaver.zip; no se instala Lively.scr sin verificacion.' }
+        $zip = Save-Download -Url $a.Url -FileName $a.Name -Sha256 $a.Sha256 -Size $a.Size -RequireSha256
+        $tmp = Join-Path $ctx.CacheDir 'lively-scr'
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+        try {
+            Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
+            $file = Get-ChildItem -LiteralPath $tmp -Recurse -Filter '*.scr' -File | Select-Object -First 1
+            if (-not $file) { throw 'El paquete del salvapantallas de Lively no trae ningun .scr' }
+            $sig = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            if (-not $sig -or $sig.Status -ne 'Valid') {
+                $st = if ($sig) { $sig.Status } else { 'Unknown' }
+                throw "Fail-Closed: Lively.scr no tiene una firma Authenticode valida (estado: $st). Instalacion abortada."
+            }
+            Copy-Item -LiteralPath $file.FullName -Destination $scr -Force
+            Register-CreatedFile $scr
+        } finally {
+            Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
     $min = if ($a.saverMinutes) { [int]$a.saverMinutes } else { 10 }
     Set-RegValue $desk 'SCRNSAVE.EXE' $scr -Type String
@@ -55,6 +67,11 @@ if ($a.style -eq 'none') {
 }
 
 if (-not $cu) {
+    $caps = if (Get-Command Get-ZKOsCapabilities -ErrorAction SilentlyContinue) { Get-ZKOsCapabilities } else { $null }
+    if ($caps -and -not $caps.HasWinget) {
+        Write-Step 'Lively Wallpaper no esta instalado y winget no esta disponible en este equipo; instala Lively manualmente o usa un paquete offline en vendor\.' -Level Warn
+        return
+    }
     Install-App -Id 'rocksdanister.LivelyWallpaper' -Name 'Lively Wallpaper'
     $cu = Get-LivelyCu
 }
@@ -63,21 +80,22 @@ if (-not $cu) { throw 'Lively Wallpaper no se ha podido instalar (no aparece Liv
 
 # Lively se abre sin permisos de administrador (a traves del Explorador) y arranca con Windows
 $exe = Join-Path (Split-Path $cu) 'Lively.exe'
-if (-not (Get-Process Lively -ErrorAction SilentlyContinue) -and (Test-Path $exe)) {
-    Start-Process explorer.exe -ArgumentList "`"$exe`""
+if (-not (Get-Process Lively -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath $exe)) {
+    $safeExe = $exe -replace '"', ''
+    Start-Process explorer.exe -ArgumentList "`"$safeExe`""
     for ($i = 0; $i -lt 30 -and -not (Get-Process Lively -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
     Start-Sleep -Seconds 3
 }
-if (Test-Path $exe) { Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'ZK-Custom Lively' "`"$exe`"" -Type String }
+if (Test-Path -LiteralPath $exe) { Set-RegValue 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'ZK-Custom Lively' "`"$exe`"" -Type String }
 
 $dir = Join-Path $env:LOCALAPPDATA 'ZK-Custom\animated'
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 if ($a.style -eq 'video') {
     if (-not $a.file) { Write-Step 'Elige un video o GIF en el asistente (Fondo animado > Ajustes)' -Level Warn; return }
     $src = Join-Path $Root $a.file
-    if (-not (Test-Path $src)) { Write-Step "No existe $($a.file)" -Level Warn; return }
+    if (-not (Test-Path -LiteralPath $src)) { Write-Step "No existe $($a.file)" -Level Warn; return }
     $target = Join-Path $dir ([IO.Path]::GetFileName($src))
-    Copy-Item $src $target -Force
+    Copy-Item -LiteralPath $src -Destination $target -Force
 } else {
     # Pagina HTML con los colores de la paleta
     $p = $Config.palette

@@ -136,6 +136,44 @@
                                                          "preview":  "https://th.wallhaven.cc/small/95/95gyk1.jpg",
                                                          "previewLarge":  "https://th.wallhaven.cc/lg/95/95gyk1.jpg"
                                                      }
+                                       },
+                                       {
+                                           "id":  "wh-lqlq8l",
+                                           "name":  "Wallhaven lqlq8l",
+                                           "description":  "1920x1080 · 2.2 MB · Wallhaven",
+                                           "category":  "★ Tema IA",
+                                           "preview":  "https://th.wallhaven.cc/small/lq/lqlq8l.jpg",
+                                           "previewLarge":  "https://th.wallhaven.cc/lg/lq/lqlq8l.jpg",
+                                           "reference":  "https://wallhaven.cc/w/lqlq8l",
+                                           "source":  "Wallhaven",
+                                           "importedAt":  "2026-11-28 13:33",
+                                           "apply":  {
+                                                         "type":  "wallpaper",
+                                                         "url":  "https://w.wallhaven.cc/full/lq/wallhaven-lqlq8l.png",
+                                                         "size":  2306006,
+                                                         "name":  "Wallhaven lqlq8l",
+                                                         "preview":  "https://th.wallhaven.cc/small/lq/lqlq8l.jpg",
+                                                         "previewLarge":  "https://th.wallhaven.cc/lg/lq/lqlq8l.jpg"
+                                                     }
+                                       },
+                                       {
+                                           "id":  "wh-wex7w7",
+                                           "name":  "Wallhaven wex7w7",
+                                           "description":  "2338x1512 · 0.8 MB · Wallhaven",
+                                           "category":  "★ Tema IA",
+                                           "preview":  "https://th.wallhaven.cc/small/we/wex7w7.jpg",
+                                           "previewLarge":  "https://th.wallhaven.cc/lg/we/wex7w7.jpg",
+                                           "reference":  "https://wallhaven.cc/w/wex7w7",
+                                           "source":  "Wallhaven",
+                                           "importedAt":  "2026-12-01 14:35",
+                                           "apply":  {
+                                                         "type":  "wallpaper",
+                                                         "url":  "https://w.wallhaven.cc/full/we/wallhaven-wex7w7.jpg",
+                                                         "size":  887967,
+                                                         "name":  "Wallhaven wex7w7",
+                                                         "preview":  "https://th.wallhaven.cc/small/we/wex7w7.jpg",
+                                                         "previewLarge":  "https://th.wallhaven.cc/lg/we/wex7w7.jpg"
+                                                     }
                                        }
                                    ]
                  }

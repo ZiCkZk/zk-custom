@@ -443,7 +443,8 @@ function Import-ZKVSThemesOrbPack {
     foreach ($img in $imgs) {
         $clean = ($img.BaseName -replace '_[0-9a-f]{4}$', '')
         $area = 0
-        try { $im = [System.Drawing.Image]::FromFile($img.FullName); $area = $im.Width * $im.Height; $im.Dispose() } catch { }
+        $im = $null
+        try { $im = [System.Drawing.Image]::FromFile($img.FullName); $area = $im.Width * $im.Height } catch { } finally { if ($im) { $im.Dispose() } }
         $key = 'k_' + $clean.ToLowerInvariant()
         if (-not $best.Contains($key) -or $area -gt $best[$key].Area) { $best[$key] = [pscustomobject]@{ File = $img; Clean = $clean; Area = $area } }
     }

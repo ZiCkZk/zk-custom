@@ -132,46 +132,7 @@ $p6 = New-HudOverlayPng 'hud-minimal-frame.png' {
 }
 $gallery.Add([ordered]@{ id = 'art-minimal-frame'; name = 'Marco HUD Minimalista'; category = 'Minimal'; description = 'Esquinas limpias tipo visor minimalista para cualquier paleta.'; local = $p6; preview = $p6; url = $null })
 
-# 2. Renders PNG transparentes reales desde DeviantArt (personajes Anime, Gaming, Cyberpunk)
-if (-not $OfflineOnly) {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $hdr = @{ 'User-Agent' = 'Mozilla/5.0 zk-custom' }
-    $searches = @(
-        @{ Cat = 'Anime';     Query = 'anime character render png transparent' },
-        @{ Cat = 'Gaming';    Query = 'valorant agent render png' },
-        @{ Cat = 'Gaming';    Query = 'gaming character render png transparent' },
-        @{ Cat = 'Cyberpunk'; Query = 'cyberpunk anime render png' }
-    )
-    $seen = New-Object System.Collections.Generic.HashSet[string]
-    foreach ($s in $searches) {
-        try {
-            $pg = (Invoke-WebRequest ('https://www.deviantart.com/search?q=' + [uri]::EscapeDataString($s.Query)) -UseBasicParsing -Headers $hdr -TimeoutSec 12).Content
-            $links = [regex]::Matches($pg, 'https://www\.deviantart\.com/([\w-]+)/art/[\w-]+-(\d+)') | ForEach-Object { $_.Value } | Select-Object -Unique | Select-Object -First 6
-            $added = 0
-            foreach ($l in $links) {
-                if ($added -ge 3) { break }
-                $daId = 'da-art-' + ($l -replace '.*-(\d+)$', '$1')
-                if (-not $seen.Add($daId)) { continue }
-                try {
-                    $o = Invoke-RestMethod ('https://backend.deviantart.com/oembed?url=' + [uri]::EscapeDataString($l)) -Headers $hdr -TimeoutSec 8
-                    if ($o.type -eq 'photo' -and $o.url) {
-                        $gallery.Add([ordered]@{
-                            id          = $daId
-                            name        = [string]$o.title
-                            category    = $s.Cat
-                            description = "Render PNG · DeviantArt ($($o.author_name))"
-                            local       = $null
-                            preview     = $(if ($o.thumbnail_url) { $o.thumbnail_url } else { $o.url })
-                            url         = [string]$o.url
-                            reference   = $l
-                        })
-                        $added++
-                    }
-                } catch { }
-            }
-        } catch { }
-    }
-}
+# 2. Fuentes externas: DeviantArt retirado por politica de portabilidad/seguridad (solo arte local/verificado)
 
 $outPath = Join-Path $root 'catalog\static\startmenu-art.json'
 $utf8NoBom = New-Object Text.UTF8Encoding($false)

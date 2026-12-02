@@ -136,37 +136,6 @@ if ($store.sections.Contains('startbtn')) {
         @('Tech',   'apple macos start orb')
     )
     $addedOrbs = 0
-    foreach ($tq in @()) {  # DeviantArt desconectado de forma permanente para orbs (solo Vector HD, VSThemes startorb y assets\orbs\packs\)
-        $catTag, $qStr = $tq
-        try {
-            $pg = (Invoke-WebRequest ('https://www.deviantart.com/search?q=' + [uri]::EscapeDataString($qStr)) -UseBasicParsing -Headers $daH -TimeoutSec 10).Content
-            $links = [regex]::Matches($pg, 'https://www\.deviantart\.com/([\w-]+)/art/[\w-]+-(\d+)') | ForEach-Object { $_.Value } | Select-Object -Unique | Select-Object -First 4
-            $perQ = 0
-            foreach ($l in $links) {
-                if ($perQ -ge 2) { break }
-                $oid = 'da-' + ($l -replace '.*-(\d+)$', '$1')
-                if (-not $seenOrbs.Add($oid)) { continue }
-                try {
-                    $o = Invoke-RestMethod ('https://backend.deviantart.com/oembed?url=' + [uri]::EscapeDataString($l)) -Headers $daH -TimeoutSec 8
-                    if ($o.type -ne 'photo' -or -not $o.url) { continue }
-                    if ($o.title -match 'vista|win\s*7|windows\s*7|windows\s*xp') { continue }
-                    $keepOrbs.Add([ordered]@{
-                        id           = $oid
-                        name         = [string]$o.title
-                        description  = "★ $catTag · Orb artístico DeviantArt ($($o.author_name))."
-                        category     = "★ Orb $catTag"
-                        preview      = $(if ($o.thumbnail_url) { $o.thumbnail_url } else { $o.url })
-                        previewLarge = [string]$o.url
-                        reference    = $l
-                        source       = 'DeviantArt'
-                        importedAt   = (Get-Date -Format 'yyyy-MM-dd HH:mm')
-                        apply        = [ordered]@{ type = 'orb-da'; url = [string]$o.url; title = [string]$o.title }
-                    })
-                    $addedOrbs++; $perQ++
-                } catch { }
-            }
-        } catch { }
-    }
     $store.sections['startbtn'] = $keepOrbs.ToArray()
     Write-Host "Orbs limpios (sin copias de Vista): $($keepOrbs.Count) orbs temáticos (+$addedOrbs nuevos)" -ForegroundColor Green
 }

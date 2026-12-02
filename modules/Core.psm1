@@ -1,9 +1,74 @@
 ﻿# Core.psm1 - utilidades compartidas por todos los modulos de ZK-Custom
 
-$script:Ctx = @{ Root = $null; BackupDir = $null; CacheDir = $null; DryRun = $false }
+$script:Ctx = @{ Root = $null; BackupDir = $null; CacheDir = $null; DryRun = $false; InteractiveUser = $null; UserAppData = $env:APPDATA; UserLocalAppData = $env:LOCALAPPDATA }
 $script:BackedUp = New-Object System.Collections.Generic.HashSet[string]
 # Extensiones que jamas se conservan de un paquete descargado (lista comun para todos los extractores)
 $script:ZKForbiddenExt = @('.exe', '.dll', '.msstyles', '.msi', '.bat', '.cmd', '.vbs', '.js', '.ps1', '.scr', '.com', '.hta', '.lnk', '.jar', '.reg')
+# Extensiones binarias/ejecutables que exigen SHA-256 obligatorio (Fail-Closed) en Save-Download
+$script:ZKExecutableExt = @('.exe', '.scr', '.msi', '.dll', '.ps1')
+
+function Get-ZKInteractiveUserContext {
+    <# Resuelve el usuario interactivo real (dueno de explorer.exe) cuando el script se eleva por UAC bajo una cuenta
+       de administrador distinta. Devuelve SID, usuario, ProfilePath, AppData, LocalAppData, RegHiveRoot e IsDifferentAccount. #>
+    param([switch]$ForceRefresh)
+    if (-not $ForceRefresh -and $script:Ctx.InteractiveUser) { return $script:Ctx.InteractiveUser }
+    $curId = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $curSid = $curId.User.Value
+    $curName = $curId.Name
+    $targetSid = $curSid; $targetUser = $curName; $targetDomain = $env:USERDOMAIN; $targetShort = $env:USERNAME
+    try {
+        $exp = Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -ErrorAction Stop | Select-Object -First 1
+        if ($exp) {
+            $sidRes = Invoke-CimMethod -InputObject $exp -MethodName GetOwnerSid -ErrorAction Stop
+            $ownRes = Invoke-CimMethod -InputObject $exp -MethodName GetOwner -ErrorAction Stop
+            if ($sidRes -and $sidRes.Sid) {
+                $targetSid = [string]$sidRes.Sid
+                if ($ownRes -and $ownRes.User) {
+                    $targetShort  = [string]$ownRes.User
+                    $targetDomain = [string]$ownRes.Domain
+                    $targetUser   = if ($targetDomain) { "$targetDomain\$targetShort" } else { $targetShort }
+                }
+            }
+        }
+    } catch { }
+    $isDiff = ($targetSid -ne $curSid)
+    $profPath = $env:USERPROFILE
+    if ($isDiff) {
+        try {
+            $pl = Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$targetSid" -ErrorAction Stop
+            if ($pl.ProfileImagePath) { $profPath = [Environment]::ExpandEnvironmentVariables([string]$pl.ProfileImagePath) }
+        } catch { }
+    }
+    $appData      = if ($isDiff -and $profPath) { Join-Path $profPath 'AppData\Roaming' } else { $env:APPDATA }
+    $localAppData = if ($isDiff -and $profPath) { Join-Path $profPath 'AppData\Local' }   else { $env:LOCALAPPDATA }
+    $hkuLoaded    = $isDiff -and (Test-Path -LiteralPath "Registry::HKEY_USERS\$targetSid")
+    $regHiveRoot  = if ($hkuLoaded) { "Registry::HKEY_USERS\$targetSid" } else { 'HKCU:' }
+    $info = [pscustomobject]@{
+        SID                = $targetSid
+        UserName           = $targetUser
+        ShortName          = $targetShort
+        Domain             = $targetDomain
+        ProfilePath        = $profPath
+        AppData            = $appData
+        LocalAppData       = $localAppData
+        RegHiveRoot        = $regHiveRoot
+        IsDifferentAccount = $isDiff
+        HiveRedirected     = $hkuLoaded
+        CurrentSID         = $curSid
+    }
+    $info
+}
+
+function Resolve-ZKUserRegPath {
+    <# Si el proceso esta elevado bajo otra cuenta de administrador y el hive HKU\<SID> del usuario interactivo esta
+       cargado, redirige HKCU:\... hacia Registry::HKEY_USERS\<SID>\... para no escribir en el perfil del admin auxiliar. #>
+    param([Parameter(Mandatory)][string]$Path)
+    $iu = $script:Ctx.InteractiveUser
+    if ($iu -and $iu.HiveRedirected -and $Path -match '^HKCU:\\(.*)$') {
+        return "$($iu.RegHiveRoot)\$($Matches[1])"
+    }
+    $Path
+}
 
 function Find-ZKUnsafeBinaries {
     <# Lista los archivos con extension prohibida dentro de las carpetas dadas (assets\, cache\...). Las DLL de iconos
@@ -18,12 +83,51 @@ function Find-ZKUnsafeBinaries {
     }
 }
 
+function Get-ZKOsCapabilities {
+    <# Matriz central de capacidades del sistema (Win10 vs Win11 22H2/23H2/24H2/26300+, Home vs Pro, tar .7z/.rar,
+       decodificador WIC WebP, Windows Terminal, winget y proteccion de TaskbarDa). Permite parametros opcionales para pruebas. #>
+    param([int]$OverrideBuild = 0, [string]$OverrideEdition = '')
+    $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
+    $build = if ($OverrideBuild -gt 0) { $OverrideBuild } elseif ($cv -and $cv.CurrentBuild) { [int]$cv.CurrentBuild } else { [Environment]::OSVersion.Version.Build }
+    $ubr   = if ($cv -and $null -ne $cv.UBR) { [int]$cv.UBR } else { 0 }
+    $ed    = if ($OverrideEdition) { $OverrideEdition } elseif ($cv -and $cv.EditionID) { [string]$cv.EditionID } else { 'Unknown' }
+    $isWin11 = ($build -ge 22000)
+    $rel = if (-not $isWin11) { 'Win10' } elseif ($build -ge 26100) { 'Win11 24H2+' } elseif ($build -ge 22631) { 'Win11 23H2' } elseif ($build -ge 22621) { 'Win11 22H2' } else { 'Win11 21H2' }
+    $isHome = ($ed -match '(?i)^Core')
+    $hasTar = [bool](Get-Command 'tar.exe' -ErrorAction SilentlyContinue)
+    $tar7zRar = $hasTar -and ($build -ge 22631)
+    $wicWebP = $isWin11 -or (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Classes\CLSID\{7693E886-51C9-4070-8419-9F70738EC8FA}')
+    $hasWt = [bool](Get-Command 'wt.exe' -ErrorAction SilentlyContinue) -or (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows Terminal'))
+    $hasWinget = [bool](Get-Command 'winget.exe' -ErrorAction SilentlyContinue)
+    [pscustomobject]@{
+        Build                      = $build
+        UBR                        = $ubr
+        OsFamily                   = $(if ($isWin11) { 'Win11' } else { 'Win10' })
+        ReleaseLabel               = $rel
+        IsWin11                    = $isWin11
+        Edition                    = $ed
+        IsHomeEdition              = $isHome
+        SupportsPersonalizationCSP = (-not $isHome)
+        HasTar                     = $hasTar
+        TarSupports7zRar           = $tar7zRar
+        SupportsWicWebP            = $wicWebP
+        HasWindowsTerminal         = $hasWt
+        HasWinget                  = $hasWinget
+        TaskbarDaProtected         = ($build -ge 26100)
+        SupportsWin11Stylers       = $isWin11
+    }
+}
+
 function Initialize-ZKCustom {
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$BackupDir, [switch]$DryRun)
     $script:Ctx.Root      = $Root
     $script:Ctx.BackupDir = $BackupDir
     $script:Ctx.CacheDir  = Join-Path $Root 'cache'
     $script:Ctx.DryRun    = [bool]$DryRun
+    $iu = Get-ZKInteractiveUserContext -ForceRefresh
+    $script:Ctx.InteractiveUser  = $iu
+    $script:Ctx.UserAppData      = $iu.AppData
+    $script:Ctx.UserLocalAppData = $iu.LocalAppData
     $script:BackedUp.Clear()
     New-Item -ItemType Directory -Force -Path $script:Ctx.CacheDir | Out-Null
 }
@@ -59,20 +163,22 @@ function ConvertTo-Hashtable {
 
 function ConvertTo-RegExePath {
     param([string]$Path)
-    $Path -replace '^HKCU:\\', 'HKEY_CURRENT_USER\' -replace '^HKLM:\\', 'HKEY_LOCAL_MACHINE\'
+    $p = Resolve-ZKUserRegPath $Path
+    $p -replace '^Registry::', '' -replace '^HKCU:\\', 'HKEY_CURRENT_USER\' -replace '^HKLM:\\', 'HKEY_LOCAL_MACHINE\'
 }
 
 function Backup-RegistryKey {
     <# Exporta la clave a .reg una sola vez por ejecucion. Si no existia, la apunta en missing-keys.txt
        para que Restore.ps1 pueda borrarla. #>
     param([Parameter(Mandatory)][string]$Path)
-    if (-not $script:BackedUp.Add($Path)) { return }
+    $eff = Resolve-ZKUserRegPath $Path
+    if (-not $script:BackedUp.Add($eff)) { return }
     if ($script:Ctx.DryRun) { return }
-    if (Test-Path $Path) {
-        $file = Join-Path $script:Ctx.BackupDir (($Path -replace '[:\\ ]', '_') + '.reg')
-        & reg.exe export (ConvertTo-RegExePath $Path) $file /y | Out-Null
+    if (Test-Path -LiteralPath $eff) {
+        $file = Join-Path $script:Ctx.BackupDir (($eff -replace '[:\\ ]', '_') + '.reg')
+        & reg.exe export (ConvertTo-RegExePath $eff) $file /y | Out-Null
     } else {
-        Add-Content -Path (Join-Path $script:Ctx.BackupDir 'missing-keys.txt') -Value $Path -Encoding UTF8
+        Add-Content -LiteralPath (Join-Path $script:Ctx.BackupDir 'missing-keys.txt') -Value $eff -Encoding UTF8
     }
 }
 
@@ -83,27 +189,29 @@ function Set-RegValue {
         [Parameter(Mandatory)][AllowEmptyString()]$Value,
         [ValidateSet('DWord','QWord','String','ExpandString','Binary','MultiString')][string]$Type = 'DWord'
     )
-    Backup-RegistryKey -Path $Path
+    $eff = Resolve-ZKUserRegPath $Path
+    Backup-RegistryKey -Path $eff
     $shown = if ($Value -is [byte[]]) { "[$($Value.Length) bytes]" } else { $Value }
     $label = if ($Name) { $Name } else { '(predeterminado)' }
-    if ($script:Ctx.DryRun) { Write-Step "$Path\$label = $shown ($Type)" -Level Skip; return }
-    if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
+    if ($script:Ctx.DryRun) { Write-Step "$eff\$label = $shown ($Type)" -Level Skip; return }
+    if (-not (Test-Path -LiteralPath $eff)) { New-Item -Path $eff -Force | Out-Null }
     if ($Name) {
-        New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType $Type -Force -ErrorAction Stop | Out-Null
+        New-ItemProperty -LiteralPath $eff -Name $Name -Value $Value -PropertyType $Type -Force -ErrorAction Stop | Out-Null
     } else {
-        Set-Item -Path $Path -Value $Value -ErrorAction Stop
+        Set-Item -LiteralPath $eff -Value $Value -ErrorAction Stop
     }
 }
 
 function Remove-RegValue {
     <# Borra un valor (o la clave entera si no se indica nombre), con copia de seguridad previa. #>
     param([Parameter(Mandatory)][string]$Path, [string]$Name)
-    if (-not (Test-Path $Path)) { return }
-    if ($Name -and $null -eq (Get-ItemProperty -Path $Path -Name $Name -ErrorAction SilentlyContinue)) { return }
-    Backup-RegistryKey -Path $Path
-    if ($script:Ctx.DryRun) { Write-Step "Borrar $Path$(if ($Name) { "\$Name" })" -Level Skip; return }
-    if ($Name) { Remove-ItemProperty -Path $Path -Name $Name -Force -ErrorAction Stop }
-    else { Remove-Item -Path $Path -Recurse -Force -ErrorAction Stop }
+    $eff = Resolve-ZKUserRegPath $Path
+    if (-not (Test-Path -LiteralPath $eff)) { return }
+    if ($Name -and $null -eq (Get-ItemProperty -LiteralPath $eff -Name $Name -ErrorAction SilentlyContinue)) { return }
+    Backup-RegistryKey -Path $eff
+    if ($script:Ctx.DryRun) { Write-Step "Borrar $eff$(if ($Name) { "\$Name" })" -Level Skip; return }
+    if ($Name) { Remove-ItemProperty -LiteralPath $eff -Name $Name -Force -ErrorAction Stop }
+    else { Remove-Item -LiteralPath $eff -Recurse -Force -ErrorAction Stop }
 }
 
 function Register-CreatedFile {
@@ -184,13 +292,18 @@ function Get-GitHubReleaseAsset {
             [IO.File]::WriteAllText($cacheFile, $raw, (New-Object Text.UTF8Encoding($false)))
             $rel = $raw | ConvertFrom-Json
         } catch {
-            if (Test-Path $cacheFile) { $rel = Get-Content $cacheFile -Raw -Encoding UTF8 | ConvertFrom-Json }
-            elseif ($Tag -eq 'latest' -and -not $IncludePrerelease -and $Pattern -match '^\^?([\w.\\-]+?)\$?$') {
-                # Sin API (limite alcanzado): enlace directo a la ultima release. Se verifica solo al descargar.
-                $name = $Matches[1] -replace '\\', ''
-                Write-Step "GitHub limita las consultas; se descarga $name por enlace directo" -Level Warn
-                return [pscustomobject]@{ Repo = $Repo; Tag = 'latest'; Name = $name; Url = "https://github.com/$Repo/releases/latest/download/$name"; Size = 0; Sha256 = $null }
-            } else { throw }
+            if (Test-Path -LiteralPath $cacheFile) { $rel = Get-Content -LiteralPath $cacheFile -Raw -Encoding UTF8 | ConvertFrom-Json }
+            else {
+                $isBinaryPattern = ($Pattern -match '(?i)\\?\.(exe|scr|msi|dll|ps1)(\$|$)') -or ($Pattern -match '(?i)screensaver|setup')
+                if ($isBinaryPattern) {
+                    throw "GitHub API no disponible (limite 403 o sin red) para '$Repo' ($Pattern): modo Fail-Closed activo para binarios ejecutables. Usa la cache local o un paquete offline verificado en vendor\."
+                } elseif ($Tag -eq 'latest' -and -not $IncludePrerelease -and $Pattern -match '^\^?([\w.\\-]+?)\$?$') {
+                    # Solo para recursos no ejecutables (p. ej. packs de fuentes/cursores .zip): enlace directo
+                    $name = $Matches[1] -replace '\\', ''
+                    Write-Step "GitHub limita las consultas; se descarga $name por enlace directo (no ejecutable)" -Level Warn
+                    return [pscustomobject]@{ Repo = $Repo; Tag = 'latest'; Name = $name; Url = "https://github.com/$Repo/releases/latest/download/$name"; Size = 0; Sha256 = $null }
+                } else { throw }
+            }
         }
     }
     if ($rel -is [array]) { $rel = $rel[0] }
@@ -202,22 +315,32 @@ function Get-GitHubReleaseAsset {
 }
 
 function Save-Download {
-    <# Descarga a cache\downloads y verifica SHA-256 o tamano. Si ya esta en cache y es valido, no descarga. #>
+    <# Descarga a cache\downloads y verifica SHA-256 o tamano.
+       Modo Fail-Closed: -RequireSha256 (activado automaticamente para .exe/.scr/.msi/.dll/.ps1) rechaza cualquier
+       descarga sin SHA-256 de 64 hex valido o cuyo hash no coincida, sin conservar el archivo. #>
     param(
         [Parameter(Mandatory)][string]$Url,
         [Parameter(Mandatory)][string]$FileName,
         [string]$Sha256,
-        [long]$Size = 0
+        [long]$Size = 0,
+        [switch]$RequireSha256
     )
+    $ext = [IO.Path]::GetExtension($FileName).ToLowerInvariant()
+    $urlExt = ''
+    try { $urlExt = [IO.Path]::GetExtension(([uri]$Url).LocalPath).ToLowerInvariant() } catch { }
+    $mustHash = [bool]$RequireSha256 -or ($ext -in $script:ZKExecutableExt) -or ($urlExt -in $script:ZKExecutableExt)
+    if ($mustHash -and ($Sha256 -notmatch '^[0-9a-fA-F]{64}$')) {
+        throw "Fail-Closed: '$FileName' requiere un hash SHA-256 valido de 64 caracteres antes de descargar o usar."
+    }
     $dir = Join-Path $script:Ctx.CacheDir 'downloads'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $out = Join-Path $dir ($FileName -replace '[\\/:*?"<>|]', '_')
     $valid = {
         param($p)
-        if (-not (Test-Path $p)) { return $false }
-        if ($Sha256) { return ((Get-FileHash $p -Algorithm SHA256).Hash -eq $Sha256.ToUpper()) }
-        if ($Size -gt 0) { return ((Get-Item $p).Length -eq $Size) }
-        return ((Get-Item $p).Length -gt 0)
+        if (-not (Test-Path -LiteralPath $p)) { return $false }
+        if ($Sha256) { return ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash -eq $Sha256.ToUpper()) }
+        if ($Size -gt 0) { return ((Get-Item -LiteralPath $p).Length -eq $Size) }
+        return ((Get-Item -LiteralPath $p).Length -gt 0)
     }
     if (& $valid $out) { Write-Step "En cache: $FileName" -Level Skip; return $out }
     if ($script:Ctx.DryRun) { Write-Step "Descargar $Url" -Level Skip; return $out }
@@ -225,10 +348,11 @@ function Save-Download {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $old = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
     try { Invoke-WebRequest -Uri $Url -OutFile $out -UseBasicParsing -Headers @{ 'User-Agent' = 'zk-custom' } }
+    catch { Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue; throw }
     finally { $ProgressPreference = $old }
     if (-not (& $valid $out)) {
-        Remove-Item $out -Force -ErrorAction SilentlyContinue
-        throw "La descarga de $FileName no supera la verificacion (hash o tamano distinto). Se ha borrado."
+        Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
+        throw "Fail-Closed: la descarga de $FileName no supera la verificacion de integridad (SHA-256 o tamano distinto). Se ha eliminado."
     }
     if (-not $Sha256) { Write-Step "$FileName verificado solo por tamano (el origen no publica hash)" -Level Warn }
     $out
@@ -239,12 +363,12 @@ function Expand-ToCache {
     param([Parameter(Mandatory)][string]$ZipPath, [Parameter(Mandatory)][string]$Name)
     $dest = Join-Path $script:Ctx.CacheDir ("extracted\" + ($Name -replace '[\\/:*?"<>|]', '_'))
     if ($script:Ctx.DryRun) { return $dest }
-    if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
-    Expand-Archive -Path $ZipPath -DestinationPath $dest -Force
+    if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
+    Expand-Archive -LiteralPath $ZipPath -DestinationPath $dest -Force
     # Nunca se conservan ejecutables ni scripts de terceros (p. ej. uninstall.bat de los packs de cursores)
     Get-ChildItem -LiteralPath $dest -Recurse -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Extension.ToLowerInvariant() -in $script:ZKForbiddenExt } |
-        Remove-Item -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath { $_.FullName } -Force -ErrorAction SilentlyContinue
     $dest
 }
 
@@ -335,19 +459,35 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
 '@
 }
 
+if (-not ('ZKCustom.NativeMsg' -as [type])) {
+    Add-Type -Namespace ZKCustom -Name NativeMsg -MemberDefinition @'
+[DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+public static extern IntPtr SendMessageTimeoutNull(IntPtr hWnd, uint Msg, UIntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+[DllImport("user32.dll", SetLastError = true, EntryPoint = "SystemParametersInfoW")]
+public static extern bool SystemParametersInfoNull(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
+'@
+}
+
 function Update-SystemParameter {
-    # SPI_SETCURSORS = 0x57, SPI_SETDESKWALLPAPER = 0x14. Flags 3 = guardar + notificar.
+    # SPI_SETCURSORS = 0x57, SPI_SETDESKWALLPAPER = 0x14, SPI_SETSCREENSAVEACTIVE = 0x11. Flags 3 = guardar + notificar.
+    # Sin cadena ($null), se pasa IntPtr.Zero real para evitar que PowerShell convierta $null en "".
     param([Parameter(Mandatory)][uint32]$Action, [string]$Value = $null)
     if ($script:Ctx.DryRun) { return }
-    [void][ZKCustom.Native]::SystemParametersInfo($Action, 0, $Value, 3)
+    if ($null -ne $Value) { [void][ZKCustom.Native]::SystemParametersInfo($Action, 0, $Value, 3) }
+    else { [void][ZKCustom.NativeMsg]::SystemParametersInfoNull($Action, 0, [IntPtr]::Zero, 3) }
 }
 
 function Send-SettingChange {
     # Avisa a las apps de que han cambiado fuentes (WM_FONTCHANGE) o ajustes (WM_SETTINGCHANGE).
+    # CAUSA RAIZ del aviso "Exception Processing Message 0xc0000005 - Unexpected parameters" (pendiente P1, 30/11/2026):
+    # PowerShell convierte $null en "" al pasarlo a un parametro string de .NET, asi que WM_FONTCHANGE y
+    # WM_SYSCOLORCHANGE se difundian con lParam = puntero a una cadena vacia de ESTE proceso. Esos mensajes no se
+    # serializan entre procesos: las ventanas de carpeta recibian una direccion invalida. Sin area, lParam = NULL real.
     param([uint32]$Message = 0x001A, [string]$Area = $null)
     if ($script:Ctx.DryRun) { return }
     $r = [UIntPtr]::Zero
-    [void][ZKCustom.Native]::SendMessageTimeout([IntPtr]0xffff, $Message, [UIntPtr]::Zero, $Area, 2, 3000, [ref]$r)
+    if ($Area) { [void][ZKCustom.Native]::SendMessageTimeout([IntPtr]0xffff, $Message, [UIntPtr]::Zero, $Area, 2, 3000, [ref]$r) }
+    else { [void][ZKCustom.NativeMsg]::SendMessageTimeoutNull([IntPtr]0xffff, $Message, [UIntPtr]::Zero, [IntPtr]::Zero, 2, 3000, [ref]$r) }
 }
 
 function New-SafeRestorePoint {
@@ -371,25 +511,151 @@ function Install-App {
     if ($LASTEXITCODE -eq 0) { Write-Step "$Name instalado" -Level Ok } else { Write-Step "winget devolvio $LASTEXITCODE al instalar $Name" -Level Warn }
 }
 
+if (-not ('ZK.ZKShellNative' -as [type])) {
+    Add-Type -Namespace 'ZK' -Name 'ZKShellNative' -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+[DllImport("shell32.dll")] public static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
+'@ -ErrorAction SilentlyContinue
+}
+
+function Read-ZKConfigSafe {
+    <# Lee un config.json comprobando que sea un objeto JSON valido. Si esta vacio/truncado/no es un objeto: lo aparta
+       como <archivo>.corrupt-<fecha> (nunca se borra) y devuelve la ultima version buena ($FallbackPath) o 'default'.
+       Devuelve $null si el archivo no existe (flujo normal: se crea el predeterminado). #>
+    param([Parameter(Mandatory)][string]$Path, [string]$FallbackPath)
+    if (-not (Test-Path -LiteralPath $Path)) { return $null }
+    $parse = { param($p)
+        try {
+            $raw = [IO.File]::ReadAllText($p)
+            if (-not $raw.Trim()) { return $null }
+            $o = $raw | ConvertFrom-Json -ErrorAction Stop
+            if ($o -is [pscustomobject] -and @($o.PSObject.Properties).Count) { return $o }
+        } catch { }
+        $null }
+    $cfg = & $parse $Path
+    if ($cfg) { return [pscustomobject]@{ Recovered = $false; Source = $Path; Config = $cfg } }
+    $bad = "$Path.corrupt-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+    Copy-Item -LiteralPath $Path -Destination $bad -Force -ErrorAction SilentlyContinue
+    if ($FallbackPath -and (Test-Path -LiteralPath $FallbackPath)) {
+        $fb = & $parse $FallbackPath
+        if ($fb) { return [pscustomobject]@{ Recovered = $true; Source = $FallbackPath; Config = $fb; CorruptCopy = $bad } }
+    }
+    [pscustomobject]@{ Recovered = $true; Source = 'default'; Config = $null; CorruptCopy = $bad }
+}
+
+function Stop-ZKExplorerProcesses {
+    <# Cierra TODOS los explorer.exe (barra + ventanas de carpeta, que viven en procesos /factory aparte) y espera a
+       que no quede ninguno. Devuelve cuantos tuvo que cerrar. #>
+    param([int]$TimeoutMs = 8000)
+    $n = @(Get-Process explorer -ErrorAction SilentlyContinue).Count
+    Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ((Get-Process explorer -ErrorAction SilentlyContinue) -and $sw.ElapsedMilliseconds -lt $TimeoutMs) {
+        Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 100
+    }
+    $n
+}
+
+function Wait-ZKWindhawkIdle {
+    <# Espera a que el compilador de Windhawk (clang/lld de Windhawk\Compiler) termine: ningun explorer.exe debe
+       arrancar con un DLL de mod a medio compilar. #>
+    param([int]$TimeoutSec = 120)
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        $busy = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -like '*\Windhawk\Compiler\*' } catch { $false } })
+        if (-not $busy) { return $true }
+        Start-Sleep -Milliseconds 250
+    } while ($sw.Elapsed.TotalSeconds -lt $TimeoutSec)
+    $false
+}
+
+function Wait-ZKShellReady {
+    <# Tras lanzar explorer.exe: espera a que exista la barra (Shell_TrayWnd) y deja 2500 ms de estabilizacion antes
+       de refrescar iconos o arrancar programas que se enganchan a la barra (ZK-BatteryBar, Lively). #>
+    param([int]$TimeoutSec = 30, [int]$SettleMs = 2500)
+    $sw = [Diagnostics.Stopwatch]::StartNew(); $ok = $false
+    while ($sw.Elapsed.TotalSeconds -lt $TimeoutSec) {
+        if ([ZK.ZKShellNative]::FindWindow('Shell_TrayWnd', $null) -ne [IntPtr]::Zero) { $ok = $true; break }
+        Start-Sleep -Milliseconds 200
+    }
+    Start-Sleep -Milliseconds $SettleMs
+    $ok
+}
+
+function Get-ZKOpenFolderPaths {
+    <# Rutas de las ventanas de carpeta abiertas, consultadas por COM en un PROCESO aparte que se mata si tarda mas de
+       $TimeoutMs. Un runspace no sirve: su hilo COM colgado impide que PowerShell termine. Devuelve @() si no responde. #>
+    param([int]$TimeoutMs = 3000)
+    $tmp = Join-Path $env:TEMP ('zk-folders-' + [Guid]::NewGuid().ToString('N') + '.txt')
+    $cmd = "@((New-Object -ComObject Shell.Application).Windows() | ForEach-Object { try { `$_.Document.Folder.Self.Path } catch { } } | Where-Object { `$_ } | Select-Object -Unique -First 8) | Set-Content -LiteralPath '$tmp' -Encoding UTF8"
+    try {
+        $p = Start-Process powershell.exe -ArgumentList '-NoProfile', '-STA', '-NonInteractive', '-Command', $cmd -WindowStyle Hidden -PassThru
+        if (-not $p.WaitForExit($TimeoutMs)) {
+            try { $p.Kill() } catch { }
+            Write-Step 'El Explorador no respondio al pedir las carpetas abiertas (3 s): no se reabriran' -Level Warn
+            return @()
+        }
+        if (-not (Test-Path -LiteralPath $tmp)) { return @() }
+        @(Get-Content -LiteralPath $tmp -Encoding UTF8 | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
+    } catch { @() }
+    finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+}
+
+function Close-ZKFolderWindows {
+    <# Cierra SOLO los procesos de ventanas de carpeta (explorer.exe /factory,... -Embedding), no la barra, y recuerda
+       las rutas para que Restart-Explorer las reabra. Motivo (fallo real, 4 veces entre el 27 y el 29/11/2026): el aviso
+       "Exception Processing Message 0xc0000005" salio SIEMPRE en una ventana de carpeta mientras los modulos de tema,
+       cursores y fuentes cambiaban el sistema, antes del reinicio; ese proceso ademas se quedaba colgado. #>
+    if ($script:Ctx.DryRun) { Write-Step 'Cerrar ventanas de carpeta antes de cambiar tema/cursores/fuentes' -Level Skip; return }
+    $paths = @(Get-ZKOpenFolderPaths -TimeoutMs 3000)
+    $factory = @(Get-CimInstance Win32_Process -Filter "Name='explorer.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match '/factory' })
+    foreach ($p in $factory) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
+    $global:ZKReopenFolders = @(@($global:ZKReopenFolders) + $paths | Where-Object { $_ } | Select-Object -Unique)
+    if ($factory) { Write-Step "Ventanas de carpeta cerradas durante la aplicacion: $($factory.Count) (se reabren al final)" -Level Ok }
+}
+
 function Restart-Explorer {
-    <# Un solo reinicio por aplicacion y sin que Windows lo reabra a medias: con AutoRestartShell en 0 el
-       Explorador queda cerrado mientras corre $WhileStopped (p. ej. cambiar el pack de iconos sin que el mod
-       pregunte), y se abre una vez al final. Dos reinicios seguidos tumbaban Lively y podian colgar explorer.exe. #>
+    <# Reinicio serializado y sin carreras (fallo real: aviso "Exception Processing Message 0xc0000005" en ventanas de
+       carpeta cuando un explorer.exe vivo cargaba mods a medio escribir):
+         1. AutoRestartShell=0, se detiene ZK-BatteryBar y se cierran TODOS los explorer.exe (incluidas las ventanas de
+            carpeta, procesos /factory) recordando las carpetas abiertas.
+         2. $WhileStopped escribe mods/iconos. Si Windows relanza un explorer.exe por su cuenta (activacion COM), se
+            cierra otra vez antes y despues (queda en el registro).
+         3. Se espera a que el compilador de Windhawk termine y se lanza explorer.exe UNA vez.
+         4. Se espera a Shell_TrayWnd + 2500 ms y entonces: refresco de iconos (SHChangeNotify), ZK-BatteryBar y las
+            carpetas que estaban abiertas. #>
     param([scriptblock]$WhileStopped)
-    if ($script:Ctx.DryRun) { Write-Step 'Reiniciar explorer.exe' -Level Skip; return }
+    if ($script:Ctx.DryRun) { Write-Step 'Reiniciar explorer.exe (serializado: cerrar todo, escribir mods, esperar compilacion, Shell_TrayWnd + 2500 ms)' -Level Skip; return }
     Write-Step 'Reiniciando el Explorador para aplicar cambios...'
     $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
     $prev = (Get-ItemProperty $key -Name AutoRestartShell -ErrorAction SilentlyContinue).AutoRestartShell
+    # Carpetas abiertas (para reabrirlas). Por COM en otro hilo con limite de 3 s: desde un proceso elevado
+    # Shell.Application.Windows() puede quedarse esperando al Explorador para siempre (cuelgue real del 29/11/2026).
+    $folders = @(@($global:ZKReopenFolders) + @(Get-ZKOpenFolderPaths -TimeoutMs 3000) | Where-Object { $_ } | Select-Object -Unique)
+    $global:ZKReopenFolders = @()
+    $battery = Get-Process 'ZK-BatteryBar' -ErrorAction SilentlyContinue | Select-Object -First 1
+    $batteryExe = $null; if ($battery) { try { $batteryExe = $battery.Path } catch { } }
+    $global:ZKExplorerRestartedAt = Get-Date
     try {
         Set-ItemProperty $key -Name AutoRestartShell -Value 0 -Type DWord -ErrorAction SilentlyContinue
-        Get-Process explorer -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-        for ($i = 0; $i -lt 50 -and (Get-Process explorer -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 100 }
+        if ($battery) { Get-Process 'ZK-BatteryBar' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+        [void](Stop-ZKExplorerProcesses)
         if ($WhileStopped) { & $WhileStopped }
+        $stray = Stop-ZKExplorerProcesses
+        if ($stray) { Write-Step "Windows relanzo $stray explorer.exe mientras se escribian los mods: cerrados antes de reiniciar" -Level Warn }
+        if (-not (Wait-ZKWindhawkIdle)) { Write-Step 'Windhawk sigue compilando tras 120 s; se reinicia el Explorador igualmente' -Level Warn }
     } finally {
         $restore = if ($null -eq $prev) { 1 } else { $prev }
         Set-ItemProperty $key -Name AutoRestartShell -Value $restore -Type DWord -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 300
         if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer.exe }
+        $ready = Wait-ZKShellReady
+        if (-not $ready) { Write-Step 'La barra de tareas tardo mas de 30 s en aparecer' -Level Warn }
+        [ZK.ZKShellNative]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)   # SHCNE_ASSOCCHANGED: iconos nuevos
+        if ($batteryExe -and (Test-Path $batteryExe)) { Start-Process $batteryExe -WindowStyle Hidden -ErrorAction SilentlyContinue }
+        foreach ($f in $folders) { Start-Process explorer.exe -ArgumentList "`"$f`"" -ErrorAction SilentlyContinue }
+        if ($folders) { Write-Step "Carpetas abiertas restauradas: $($folders.Count)" -Level Ok }
     }
 }
 
