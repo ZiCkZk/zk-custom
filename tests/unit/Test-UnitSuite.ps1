@@ -74,6 +74,6 @@ $twSrcPath = Join-Path $whp.ModsSourceDir 'translucent-windows.wh.cpp'
 $okPatch = $true
 if (Test-Path -LiteralPath $twSrcPath) {
     $patchedTw = ConvertTo-ZKPatchedTranslucentSource -Source ([IO.File]::ReadAllText($twSrcPath))
-    $okPatch = [bool]$patchedTw -and $patchedTw.Contains('ZK-PATCH text-contrast v15') -and $patchedTw.Contains('ZkUntouchedApps') -and -not $patchedTw.Contains('ZkIsClassicDialog')
+    $okPatch = [bool]$patchedTw -and $patchedTw.Contains('ZK-PATCH text-contrast v16') -and $patchedTw.Contains('ZkUntouchedApps') -and -not $patchedTw.Contains('ZkIsClassicDialog')
 }
-Add-ZKTestResult 'Unit' 'Cristal conservado: instalador/MCT nivel 3, Rufus nivel 1, #32770 sin degradar, tinte >= B0 (zk15)' $(if ($okRules -and $okTint -and $okPatch) { 'PASS' } else { 'FAIL' }) "rules=$okRules, tint=$okTint, zk15=$okPatch"
+Add-ZKTestResult 'Unit' 'Cristal conservado: instalador/MCT nivel 3, Rufus nivel 1, #32770 sin degradar, tinte >= B0 (zk16)' $(if ($okRules -and $okTint -and $okPatch) { 'PASS' } else { 'FAIL' }) "rules=$okRules, tint=$okTint, zk16=$okPatch"

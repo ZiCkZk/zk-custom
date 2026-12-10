@@ -503,7 +503,7 @@ function Invoke-PendingIconChange {
 # Programa de instalacion de Windows / Media Creation Tool). El parche, al componer cada texto, mira el fondo real
 # bajo el texto; si texto y fondo son oscuros, aclara el texto (conserva el tono). El cristal no se toca.
 # Se aplica sobre el codigo del mod instalado (no es una copia fija), asi sobrevive a sus actualizaciones.
-$script:ZKTextPatchMarker = 'ZK-PATCH text-contrast v15'
+$script:ZKTextPatchMarker = 'ZK-PATCH text-contrast v16'
 $script:ZKTextPatchColorOld = @'
     BYTE pxBlue = GetBValue(GetTextColor(hdc));
     BYTE pxGreen = GetGValue(GetTextColor(hdc));
@@ -540,7 +540,7 @@ static COLORREF ZkReadableTextColor(HDC hdc, LPCRECT rc, COLORREF txt)
 BOOL ExtTextOutComposition(HDC hdc, HPAINTBUFFER hpb, LPCRECT pTextRect)
 '@
 $script:ZKTextPatchPaint = @'
-// ZK-PATCH text-contrast v15 (ZK-Custom). Matriz de niveles por proceso (ajustes ZkUntouchedApps / ZkFrameOnlyApps /
+// ZK-PATCH text-contrast v16 (ZK-Custom). Matriz de niveles por proceso (ajustes ZkUntouchedApps / ZkFrameOnlyApps /
 // ZkTextFixApps que escribe Compat.psm1; listas separadas por ';', admiten * y ?, y rutas completas si llevan '\'):
 //  - Nivel 4, sin intervencion (ZkUntouchedApps): desactiva ganchos y efectos por completo (Notepad++ y apps con tema propio).
 //  - Nivel 2, solo marco Glass (ZkFrameOnlyApps): efecto solo en barra de titulo y bordes. Los dialogos #32770 conservan el cristal completo.
@@ -842,6 +842,56 @@ VOID ApplyHooks()
     }
     ZkPaintRedirectHooks();
 '@
+# zk16 (C-5 / BUG-001): cristal legible por FAMILIA de ventana, nunca por ejecutable. Los dialogos clasicos (#32770) y
+# las ventanas Tk (TkTopLevel) pintan texto GDI sobre el cristal. El acrilico y la Mica del SISTEMA no admiten tinte:
+# medido el 09/12/2026 con un fondo blanco detras, su texto quedaba en ~3,1:1 (y el dialogo de seguridad dentro de
+# Opera, sin el renderizado del tema, perdia el texto). Estas familias usan el desenfoque con el tinte de la regla
+# (minimo C0 para estas familias): sigue siendo cristal y se lee con cualquier fondo. Intento 1 (B0, 09/12): quedaban
+# el desplegable Tk en 1,24:1 y el texto gris del dialogo dentro de Opera en 4,3:1 sobre blanco.
+$script:ZKTintedGlassFamily = @'
+// ZK-PATCH tinted-glass (ZK-Custom, zk16): familias con texto GDI sobre el cristal (#32770, TkTopLevel). Con un fondo
+// del sistema (acrilico/Mica, sin tinte) usan el desenfoque con el tinte de la regla, con opacidad minima C0: legible
+// con fondos claros detras y todavia translucido sobre fondos oscuros.
+static BOOL ZkTintedGlassFamily(HWND hWnd)
+{
+    if (!hWnd || g_settings.BgType <= g_settings.AccentBlurBehind || isWindowFlyout(hWnd))
+        return FALSE;
+    return IsWindowClass(hWnd, L"#32770") || IsWindowClass(hWnd, L"TkTopLevel");
+}
+static VOID ZkEnableTintedBlur(HWND hWnd)
+{
+    DWM_BLURBEHIND bb = {};
+    bb.dwFlags = DWM_BB_ENABLE | DWM_BB_BLURREGION | DWM_BB_TRANSITIONONMAXIMIZED;
+    bb.fEnable = TRUE;
+    bb.hRgnBlur = CreateRectRgn(0, 0, -1, -1);
+    bb.fTransitionOnMaximized = TRUE;
+    DwmEnableBlurBehindWindow(hWnd, &bb);
+    DeleteObject(bb.hRgnBlur);
+    const DWORD minAlpha = 0xC0;
+    DWORD clr = (DWORD)g_settings.AccentBlurBehindClr;
+    if (((clr >> 24) & 0xFF) < minAlpha)
+        clr = (clr & 0x00FFFFFF) | (minAlpha << 24);
+    ACCENT_POLICY accent = {};
+    accent.AccentState = ACCENT_STATE_ENABLE_ACRYLICBLURBEHIND;
+    accent.GradientColor = (INT)clr;
+    WINCOMPATTRDATA data = {};
+    data.Attrib = WCA_ACCENT_POLICY;
+    data.pvData = &accent;
+    data.cbData = sizeof(accent);
+    if (SetWindowCompositionAttribute)
+        SetWindowCompositionAttribute(hWnd, &data);
+}
+'@
+$script:ZKTintedGlassHandle = @'
+    if (ZkTintedGlassFamily(hWnd)) {   // ZK-PATCH tinted-glass
+        if (g_IsSysThemeDarkMode)
+            DwmSetWindowAttribute(hWnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &ENABLE, sizeof(UINT));
+        ZkEnableTintedBlur(hWnd);
+        MARGINS margins = {-1, -1, -1, -1};
+        DwmExtendFrameIntoClientArea(hWnd, &margins);
+        return;
+    }
+'@
 $script:ZKDpiHookBlock = @'
 // ZK-PATCH dpi: la escala de la ventana destino cuando se pinta en un bufer (comctl32/uxtheme pintan en memoria)
 static decltype(&BeginBufferedPaint) ZkBeginBufferedPaint_orig = nullptr;
@@ -959,9 +1009,28 @@ function ConvertTo-ZKPatchedTranslucentSource {
     $out = [regex]::Replace($out, $rxAfter, { param($m) "$($m.Value)$nl    ZkSubclassExistingDialogs();   // ZK-PATCH" })
     $out = [regex]::Replace($out, $rxUninit, { param($m) "$($m.Value)$nl    WindhawkUtils::RemoveAllWindowSubclasses();   // ZK-PATCH" })
     $out = [regex]::Replace($out, $rxExtend, { param($m)
-        "static BOOL ZkIsUntouchedApp();   // ZK-PATCH$nl" + "static BOOL ZkIsCaptionApp();   // ZK-PATCH$nl" + "static BOOL ZkCaptionOnlyEffects(HWND hWnd);   // ZK-PATCH$nl" + $m.Value +
+        "static BOOL ZkIsUntouchedApp();   // ZK-PATCH$nl" + "static BOOL ZkIsCaptionApp();   // ZK-PATCH$nl" + "static BOOL ZkCaptionOnlyEffects(HWND hWnd);   // ZK-PATCH$nl" +
+        (& $norm $script:ZKTintedGlassFamily.TrimEnd()) + $nl + $m.Value +
         "$nl    if (ZkIsUntouchedApp() || ZkIsCaptionApp())   // ZK-PATCH: sin cristal interior$nl        return DwmExtendFrameIntoClientArea_orig(hWnd, pMarInset);" })
-    $out = [regex]::Replace($out, $rxHandle, { param($m) "$($m.Value)$nl    if (ZkCaptionOnlyEffects(hWnd))   // ZK-PATCH$nl        return;" })
+    $out = [regex]::Replace($out, $rxHandle, { param($m) "$($m.Value)$nl    if (ZkCaptionOnlyEffects(hWnd))   // ZK-PATCH$nl        return;$nl" + (& $norm $script:ZKTintedGlassHandle.TrimEnd()) })
+    # zk16 (C-5): borde visible en botones y desplegables (familias BP_PUSHBUTTON y CP_READONLY/CP_BORDER). El original los
+    # dibuja con un borde gris al 38 % (alfa 96) que se funde con el cristal tintado: 1,11:1 sobre un fondo claro. Al 50 %
+    # (alfa 128) se distingue sobre fondos claros (1,47:1) y oscuros (2,2:1) sin cambiar su relleno; al 63 % el OCR ya no leia las etiquetas sobre negro. Opcional (todo o nada).
+    $edgeFix = [ordered]@{
+        'pRenderTarget->CreateSolidColorBrush(MyD2D1Color(96, 112, 112, 112), &borderBrush);' = 'pRenderTarget->CreateSolidColorBrush(MyD2D1Color(128, 128, 128, 128), &borderBrush);   // ZK-PATCH control-edge'
+        '        Brush->SetColor(MyD2D1Color(96, 112, 112, 112));' = '        Brush->SetColor(MyD2D1Color(128, 128, 128, 128));   // ZK-PATCH control-edge'
+        '(iStateId == CBXS_HOT) ? MyD2D1Color(128, 160, 160, 160) : MyD2D1Color(96, 128, 128, 128);' = '(iStateId == CBXS_HOT) ? MyD2D1Color(160, 160, 160, 160) : MyD2D1Color(128, 128, 128, 128);   // ZK-PATCH control-edge'
+    }
+    if (@($edgeFix.Keys | Where-Object { ([regex]::Matches($out, [regex]::Escape($_))).Count -ne 1 }).Count -eq 0) {
+        foreach ($k in $edgeFix.Keys) { $out = $out.Replace($k, $edgeFix[$k]) }
+    }
+    # Si la app pide un fondo del sistema para una ventana de estas familias, se mantiene el desenfoque con tinte (opcional)
+    $tgAsk = & $norm "        if (g_settings.BgType == g_settings.AccentBlurBehind)`n            return DwmSetWindowAttribute_orig(hWnd, DWMWA_SYSTEMBACKDROP_TYPE, &AUTO, sizeof(UINT));"
+    $rxSetAttr = '(?m)^HRESULT WINAPI HookedDwmSetWindowAttribute\(HWND hWnd, DWORD dwAttribute, LPCVOID pvAttribute, DWORD cbAttribute\)[ \t]*\r?$'
+    if (([regex]::Matches($out, [regex]::Escape($tgAsk))).Count -eq 1 -and [regex]::Matches($out, $rxSetAttr).Count -eq 1) {
+        $out = $out.Replace($tgAsk, $tgAsk.Replace('if (g_settings.BgType == g_settings.AccentBlurBehind)', 'if (g_settings.BgType == g_settings.AccentBlurBehind || ZkTintedGlassFamily(hWnd))   // ZK-PATCH tinted-glass'))
+        $out = [regex]::Replace($out, $rxSetAttr, { param($m) "static BOOL ZkTintedGlassFamily(HWND hWnd);   // ZK-PATCH$nl$($m.Value)" })
+    }
     $out = [regex]::Replace($out, $rxSchema, { param($m)
         "- ZkUntouchedApps: `"`"$nl  `$name: ZK-Custom - Sin intervencion$nl  `$description: Procesos (separados por ;, admite * y ?) donde Translucent Windows no interviene.$nl" +
         "- ZkFrameOnlyApps: `"`"$nl  `$name: ZK-Custom - Solo marco Glass$nl  `$description: Procesos (separados por ;) con el efecto solo en el marco y el interior solido.$nl" +
@@ -971,7 +1040,7 @@ function ConvertTo-ZKPatchedTranslucentSource {
     # (fondo DirectUI de tipo 1, "cp_hub_frame") y el mod solo oscurecia el tipo 4 -> lateral blanco y, tras recargas,
     # elementos sin pintar. Medido el 02/12/2026: con 1 y 4 la pagina completa queda sobre cristal y legible. Opcional.
     $out = $out.Replace('        if (v45 == 4)', '        if (v45 == 4 || v45 == 1)   // ZK-PATCH: Panel de control con el estilo de pagina nuevo')    # Version propia para que se vea en Windhawk que es la version con el parche (sube con cada version del parche)
-    [regex]::Replace($out, '(?m)^(//\s*@version\s+)(\S+)\s*$', { param($m) "$($m.Groups[1].Value)$($m.Groups[2].Value)-zk15" }, 1)
+    [regex]::Replace($out, '(?m)^(//\s*@version\s+)(\S+)\s*$', { param($m) "$($m.Groups[1].Value)$($m.Groups[2].Value)-zk16" }, 1)
 }
 
 $script:ZKPatchedTwId = 'local@translucent-windows'
