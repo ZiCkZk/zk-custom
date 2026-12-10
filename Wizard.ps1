@@ -3922,16 +3922,19 @@ if ($UI.BtnClearSmArt)  { $UI.BtnClearSmArt.Add_Click({ Clear-StartMenuHudArt; B
 # ---------------- Sección Limpieza profunda y Reinicio de fábrica ----------------
 
 function Build-DeepCleanPanel {
+    # $Report solo para pruebas (TEST 0d: cifras largas); sin el, el diagnostico real del disco
+    param($Report)
     if (-not $UI.DeepCleanHost) { return }
     $UI.DeepCleanHost.Children.Clear()
-    $rep = Get-ZKDeepCleanReport -Root $Root
+    $rep = if ($Report) { $Report } else { Get-ZKDeepCleanReport -Root $Root }
 
-    # Cabecera resumen con total recuperable y botones principales
+    # Cabecera resumen con total recuperable y botones principales. C-4: el texto va arriba a todo el ancho (con salto
+    # de linea) y los botones debajo en un WrapPanel; antes los botones iban a la derecha y tapaban el total
     $hdr = New-Object Windows.Controls.Border -Property @{ Background = (UiB 'C_Surface'); BorderBrush = (UiB 'C_Border'); BorderThickness = 1; CornerRadius = 10; Padding = '14,12'; Margin = '0,0,0,12' }
     $hdrDp = New-Object Windows.Controls.DockPanel
-    $btnCol = New-Object Windows.Controls.StackPanel -Property @{ Orientation = 'Horizontal'; VerticalAlignment = 'Center' }
-    [Windows.Controls.DockPanel]::SetDock($btnCol, 'Right')
-    $btnAll = New-Object Windows.Controls.Button -Property @{ Content = "Limpieza profunda total ($($rep.TotalReclaimableMB) MB)"; Style = $Window.Resources['Primary']; Padding = '14,7'; Margin = '0,0,8,0' }
+    $btnCol = New-Object Windows.Controls.WrapPanel -Property @{ Name = 'DcButtons'; Orientation = 'Horizontal'; Margin = '0,10,0,-6' }
+    [Windows.Controls.DockPanel]::SetDock($btnCol, 'Bottom')
+    $btnAll = New-Object Windows.Controls.Button -Property @{ Name = 'DcBtnAll'; Content = "Limpieza profunda total ($($rep.TotalReclaimableMB) MB)"; Style = $Window.Resources['Primary']; Padding = '14,7'; Margin = '0,0,8,6' }
     $btnAll.Add_Click({
         $r = Show-ZKDialog "Se limpiarán caché temporal, temas generados nunca usados, recursos importados huérfanos y copias de seguridad antiguas (se conservará la copia más reciente).`n`n¿Continuar?" 'Limpieza profunda total' 'YesNo'
         if ($r -ne 'Yes') { return }
@@ -3940,7 +3943,7 @@ function Build-DeepCleanPanel {
         Build-DeepCleanPanel
         Set-Status "Limpieza profunda completada: $($res.RemovedCount) elemento(s) eliminados ($($res.FreedMB) MB liberados)."
     })
-    $btnFac = New-Object Windows.Controls.Button -Property @{ Content = 'Reiniciar ZK-Custom de fábrica'; Padding = '12,7'; Background = (ConvertTo-ZKSafeBrush '#B91C1C'); Foreground = (ConvertTo-ZKSafeBrush '#FFFFFF') }
+    $btnFac = New-Object Windows.Controls.Button -Property @{ Name = 'DcBtnFactory'; Content = 'Reiniciar ZK-Custom de fábrica'; Padding = '12,7'; Margin = '0,0,0,6'; Background = (ConvertTo-ZKSafeBrush '#B91C1C'); Foreground = (ConvertTo-ZKSafeBrush '#FFFFFF') }
     $btnFac.Add_Click({
         $r = Show-ZKDialog "ATENCIÓN: Esto revertirá cambios aplicados en Windows (si existen respaldos con Restore.ps1), eliminará config.json, vaciará cache\, backups\, assets\imported\ y profiles\custom-themes\ (conservando catalog\static\themes.json), regenerará el catálogo limpio y reiniciará ZK-Custom.`n`n¿Seguro que quieres reiniciar de fábrica?" 'Reiniciar ZK-Custom de fábrica' 'YesNo'
         if ($r -ne 'Yes') { return }
@@ -3950,8 +3953,8 @@ function Build-DeepCleanPanel {
     [void]$hdrDp.Children.Add($btnCol)
 
     $hdrTxt = New-Object Windows.Controls.StackPanel
-    [void]$hdrTxt.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = "Espacio recuperable estimado: $($rep.TotalReclaimableMB) MB"; FontSize = 15; FontWeight = 'SemiBold'; Foreground = (UiB 'C_Text') }))
-    [void]$hdrTxt.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = 'Diagnóstico en tiempo real sobre caché, temas generados, recursos importados y respaldos locales.'; FontSize = 11; Foreground = (UiB 'C_Sub'); Margin = '0,2,0,0' }))
+    [void]$hdrTxt.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Name = 'DcTotal'; Text = "Espacio recuperable estimado: $($rep.TotalReclaimableMB) MB"; FontSize = 15; FontWeight = 'SemiBold'; Foreground = (UiB 'C_Text'); TextWrapping = 'Wrap' }))
+    [void]$hdrTxt.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = 'Diagnóstico en tiempo real sobre caché, temas generados, recursos importados y respaldos locales.'; FontSize = 11; Foreground = (UiB 'C_Sub'); Margin = '0,2,0,0'; TextWrapping = 'Wrap' }))
     [void]$hdrDp.Children.Add($hdrTxt)
     $hdr.Child = $hdrDp
     [void]$UI.DeepCleanHost.Children.Add($hdr)
@@ -5288,6 +5291,53 @@ if ($SelfTest) {
         Show-Step 0; if (-not $navWasVisible) { $Window.Hide() }
     }
     if ($lyBad.Count) { throw "FAIL TEST 0c (C-3): solapes en la ventana -> $($lyBad -join ' | ')" }
+
+    # TEST 0d (C-4): en Limpieza profunda el total recuperable y los dos botones principales no se pisan ni se recortan,
+    # con una cifra larga (13 cifras) y a 820x540 y 1360x840. El informe se inyecta: no se toca el disco
+    $dcBad = @()
+    $dcOld = @{ W = $Window.Width; H = $Window.Height }
+    if (-not $navWasVisible) { $Window.Show() }
+    try {
+        $dcRep = Get-ZKDeepCleanReport -Root $Root
+        $dcRep.TotalReclaimableMB = 1234567890.12
+        foreach ($sz in @(@(820, 540), @(1360, 840))) {
+            $Window.Width = $sz[0]; $Window.Height = $sz[1]; $tag = "$($sz[0])x$($sz[1])"
+            Show-Step ([array]::IndexOf(@($Steps | ForEach-Object { $_.Key }), 'deepclean')); & $navPump
+            Build-DeepCleanPanel -Report $dcRep; & $navPump; Start-Sleep -Milliseconds 150; & $navPump
+            $hdr = $UI.DeepCleanHost.Children[0]
+            $el = @{}; foreach ($n in 'DcTotal', 'DcBtnAll', 'DcBtnFactory') { $el[$n] = [Windows.LogicalTreeHelper]::FindLogicalNode($hdr, $n) }
+            if (@($el.Values | Where-Object { -not $_ }).Count) { $dcBad += "${tag}: faltan elementos de la cabecera"; continue }
+            if ($el.DcTotal.Text -notmatch '1234567890') { $dcBad += "${tag}: el total no muestra la cifra larga" }
+            $rh = & $lyRect $hdr
+            $r = @{}; foreach ($n in $el.Keys) { $r[$n] = & $lyRect $el[$n] }
+            foreach ($pair in @(@('DcTotal', 'DcBtnAll'), @('DcTotal', 'DcBtnFactory'), @('DcBtnAll', 'DcBtnFactory'))) {
+                if (& $lyHit $r[$pair[0]] $r[$pair[1]]) { $dcBad += "${tag}: $($pair[0]) y $($pair[1]) se solapan" } }
+            foreach ($n in $el.Keys) {
+                $e = $el[$n]; $re = $r[$n]
+                if ($re.Left -lt $rh.Left - 0.5 -or $re.Right -gt $rh.Right + 0.5 -or $re.Bottom -gt $rh.Bottom + 0.5 -or $re.Width -le 0) { $dcBad += "${tag}: $n se sale de la cabecera" }
+                # Rectangulo visible: el del elemento recortado por el layout clip suyo y de cada contenedor hasta la cabecera
+                $vis = $re; $a = $e
+                while ($a -and $vis.Width -gt 0) {
+                    if ($a -is [Windows.FrameworkElement]) {
+                        $clip = [Windows.Controls.Primitives.LayoutInformation]::GetLayoutClip($a)
+                        if ($clip -and -not $clip.Bounds.IsEmpty) {
+                            $cb = $a.TransformToAncestor($Window).TransformBounds($clip.Bounds); $vis = [Windows.Rect]::Intersect($vis, $cb); if ($vis.IsEmpty) { $vis = New-Object Windows.Rect 0, 0, 0, 0 } }
+                    }
+                    if ($a -eq $hdr) { break }
+                    $a = [Windows.Media.VisualTreeHelper]::GetParent($a)
+                }
+                if ($vis.Width + 0.5 -lt $re.Width -or $vis.Height + 0.5 -lt $re.Height) { $dcBad += "${tag}: $n se dibuja recortado (se ve $([int]$vis.Width) de $([int]$re.Width) px)" }
+            }
+            # El texto entero a la vista: su alto medido cabe en el que tiene (no se corta la segunda linea)
+            $el.DcTotal.Measure((New-Object Windows.Size $el.DcTotal.ActualWidth, ([double]::PositiveInfinity)))
+            if ($el.DcTotal.DesiredSize.Height -gt $el.DcTotal.ActualHeight + 0.5) { $dcBad += "${tag}: el total no cabe en su alto" }
+        }
+    } finally {
+        $Window.Width = $dcOld.W; $Window.Height = $dcOld.H
+        Show-Step 0; if (-not $navWasVisible) { $Window.Hide() }
+    }
+    if ($dcBad.Count) { throw "FAIL TEST 0d (C-4): la cabecera de Limpieza profunda se solapa -> $($dcBad -join ' | ')" }
+    "[PASS] Limpieza profunda sin solapes a 820x540 y 1360x840 con 1234567890.12 MB: total y botones principales enteros y separados"
     "[PASS] Sin solapes a 820x540 y 1360x840: el estado de la cabecera se recorta antes de «Bajos recursos» y la lista Categoria de Arte PNG queda libre; botones de Arte PNG y de la barra inferior enteros"
 
     $report = foreach ($i in 0..($Steps.Count - 1)) {
