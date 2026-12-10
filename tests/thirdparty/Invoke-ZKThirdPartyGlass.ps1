@@ -1,0 +1,169 @@
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+    Bateria de apps de terceros con cristal: comprueba que lo que ZK-Custom aplica a Windows (cristal de Windhawk)
+    no deja ilegibles ni rotos los programas de otros. Mide el sistema TAL COMO ESTA (mods activos incluidos).
+.DESCRIPTION
+    Por cada fixture (una familia de ventana Win32) y por cada fondo solido controlado (negro y blanco):
+      1. OCR de Windows sobre la PANTALLA COMPUESTA: los textos esperados tienen que poder leerse.
+      2. Geometria DWM: el marco extendido (DWMWA_EXTENDED_FRAME_BOUNDS) queda dentro de GetWindowRect y,
+         sobre fondo negro, no hay cristal pintado fuera del marco (halo).
+      3. Bordes de controles: cada control tiene al menos un borde que se distingue del fondo de la ventana.
+    Durante ~1 minuto se abren y cierran ventanas en pantalla: no uses el raton mientras tanto.
+    Nunca acepta el dialogo de seguridad (lo cierra = Cancelar) y no toca config.json, profiles\ ni backups\.
+.EXAMPLE
+    powershell -STA -ExecutionPolicy Bypass -File tests\thirdparty\Invoke-ZKThirdPartyGlass.ps1
+.EXAMPLE
+    powershell -STA -ExecutionPolicy Bypass -File tests\thirdparty\Invoke-ZKThirdPartyGlass.ps1 -Only security-dialog
+#>
+param(
+    [string[]]$Only,
+    # Borde/marca: los botones nativos de Windows 11 en modo oscuro rondan 1,3-1,5:1; por debajo de 1,25:1 el control
+    # es practicamente invisible (sintoma del BUG-002). No es el 3:1 de WCAG 1.4.11, que Windows tampoco cumple.
+    [ValidateRange(1.0, 21.0)][double]$MinEdgeContrast = 1.25,
+    [ValidateRange(1.0, 21.0)][double]$MinTextContrast = 4.5,
+    [ValidateRange(0.0, 1.0)][double]$MaxHaloRatio = 0.05,
+    [ValidateRange(0.0, 1.0)][double]$HaloLum = 0.02
+)
+
+$ErrorActionPreference = 'Stop'
+$Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$Work = Join-Path $Root 'cache\thirdparty'
+
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -Path (Join-Path $PSScriptRoot 'ThirdPartyNative.cs') -ReferencedAssemblies System.Drawing, System.Windows.Forms
+[void][ZKThird.Native]::EnablePerMonitorDpi()   # antes de crear cualquier ventana
+Import-Module (Join-Path $Root 'tests\lib\WinOcr.psm1') -Force -DisableNameChecking
+. (Join-Path $PSScriptRoot 'Targets.ps1')
+
+if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $Work, $ThirdTmp | Out-Null
+$results = New-Object System.Collections.Generic.List[object]
+$families = New-Object System.Collections.Generic.List[object]
+function Add-Result($t, [string]$bg, [string]$test, [string]$res, [string]$detail) {
+    $results.Add([pscustomobject][ordered]@{ Objetivo = $t.Id; Familia = $t.Family; Fondo = $bg; Prueba = $test; Resultado = $res; Detalle = $detail })
+    $color = @{ PASS = 'Green'; FAIL = 'Red' }[$res]; if (-not $color) { $color = 'Yellow' }
+    Write-Host ('  [{0,-13}] {1,-16} {2,-6} {3}: {4}' -f $res, $t.Id, $bg, $test, $detail) -ForegroundColor $color
+}
+
+$ocrOk = Test-ZKOcrAvailable
+$backdrops = @(@{ Name = 'negro'; Color = [System.Drawing.Color]::Black }, @{ Name = 'blanco'; Color = [System.Drawing.Color]::White })
+$sw = [Diagnostics.Stopwatch]::StartNew()
+Write-Host '=== ZK-Custom :: Bateria de apps de terceros con cristal (no uses el raton ~1 min) ===' -ForegroundColor Magenta
+
+foreach ($t in $ThirdTargets) {
+    if ($Only -and $t.Id -notin $Only) { continue }
+    $ctx = @{ Skip = $null; Hwnd = [IntPtr]::Zero }
+    try {
+        if ($t.Prepare) { . $t.Prepare }
+        if ($ctx.Skip) { Add-Result $t '-' 'arranque' 'PENDIENTE-1A1' $ctx.Skip; continue }
+        . $t.Start
+        $until = [DateTime]::UtcNow.AddSeconds(15)
+        while ($ctx.Hwnd -eq [IntPtr]::Zero -and [DateTime]::UtcNow -lt $until) { [ZKThird.Native]::Pump(250); $ctx.Hwnd = [IntPtr](. $t.Find) }
+        if ($ctx.Hwnd -eq [IntPtr]::Zero) { Add-Result $t '-' 'arranque' 'PENDIENTE-1A1' 'la ventana no aparecio en 15 s'; continue }
+        $ctx.InitialRect = ([ZKThird.Native]::Describe($ctx.Hwnd)).WindowRect
+        $sz = if ($t.Size) { $t.Size } else { @(0, 0) }
+        [ZKThird.Native]::Move($ctx.Hwnd, 160, 160, $sz[0], $sz[1])
+        [ZKThird.Native]::Pump(1200)   # dejar que la app y el mod repinten tras mover
+
+        $wi = [ZKThird.Native]::Describe($ctx.Hwnd)
+        $childClasses = @([ZKThird.Native]::Children($ctx.Hwnd) | ForEach-Object { $_.Class } | Sort-Object -Unique) -join ', '
+        $families.Add([pscustomobject][ordered]@{ Objetivo = $t.Id; Clase = $wi.Class; Popup = $wi.IsPopup; Titulo = $wi.HasCaption
+            Estilo = ('0x{0:X8}' -f $wi.Style); EstiloEx = ('0x{0:X8}' -f $wi.ExStyle); Hijos = $childClasses; Bug = $t.Bug })
+
+        # Geometria DWM (independiente del fondo)
+        $inside = $wi.WindowRect.Contains($wi.FrameBounds)
+        Add-Result $t '-' 'marco DWM dentro de la ventana' $(if ($inside) { 'PASS' } else { 'FAIL' }) "ventana=$($wi.WindowRect) marco=$($wi.FrameBounds)"
+
+        foreach ($bd in $backdrops) {
+            $form = New-Object ZKThird.Backdrop($bd.Color, [System.Drawing.Rectangle]::Inflate($wi.WindowRect, 60, 60))
+            $bmp = $null; $big = $null
+            try {
+                $form.Show(); [ZKThird.Native]::Stack($ctx.Hwnd, $form.Handle)
+                # La ventana tiene que estar ACTIVA: acrilico/Mica no se pintan en ventanas inactivas
+                $active = $false
+                for ($a = 0; $a -lt 3 -and -not $active; $a++) { [void][ZKThird.Native]::Activate($ctx.Hwnd); [ZKThird.Native]::Pump(300); $active = [ZKThird.Native]::IsActive($ctx.Hwnd) }
+                [ZKThird.Native]::Pump(700)
+                $wi = [ZKThird.Native]::Describe($ctx.Hwnd)
+                $cap = [System.Drawing.Rectangle]::Inflate($wi.WindowRect, 24, 24)
+                $bmp = [ZKThird.Native]::CaptureScreen($cap)
+                if (-not ($active -and [ZKThird.Native]::IsActive($ctx.Hwnd))) {
+                    Add-Result $t $bd.Name 'ventana activa' 'PENDIENTE-1A1' 'Windows no dejo activar la ventana (foco en otra app): sin activar, el cristal no se pinta y la medida no vale'
+                    continue
+                }
+                $png = Join-Path $Work "$($t.Id)-$($bd.Name).png"; $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+                $frameLocal = New-Object System.Drawing.Rectangle ($wi.FrameBounds.X - $cap.Left), ($wi.FrameBounds.Y - $cap.Top), $wi.FrameBounds.Width, $wi.FrameBounds.Height
+
+                # 1. OCR: el texto tiene que poder leerse
+                if ($ocrOk) {
+                    $big = [ZKThird.Native]::Upscale($bmp, 2)
+                    $ocrPng = Join-Path $Work "$($t.Id)-$($bd.Name).ocr.png"; $big.Save($ocrPng, [System.Drawing.Imaging.ImageFormat]::Png)
+                    $text = Read-ZKOcrText -Path $ocrPng
+                    [IO.File]::WriteAllText((Join-Path $Work "$($t.Id)-$($bd.Name).ocr.txt"), $text, (New-Object Text.UTF8Encoding($false)))
+                    $missing = @(Test-ZKOcrExpected -OcrText $text -Expected $t.Expected)
+                    Add-Result $t $bd.Name 'texto legible (OCR)' $(if ($missing.Count) { 'FAIL' } else { 'PASS' }) $(if ($missing.Count) { "no se lee: $($missing -join ' ; ')" } else { "$($t.Expected.Count)/$($t.Expected.Count) textos leidos" })
+                } else {
+                    Add-Result $t $bd.Name 'texto legible (OCR)' 'PENDIENTE-1A1' 'no hay idioma de OCR de Windows instalado'
+                }
+
+                # 2. Halo: cristal pintado fuera del marco (solo fiable sobre negro: ahi la sombra de DWM no se ve)
+                if ($bd.Name -eq 'negro') {
+                    $halo = [ZKThird.Metrics]::HaloOverflow($bmp, $frameLocal, 2, 10, $HaloLum)
+                    Add-Result $t $bd.Name 'sin cristal fuera del marco' $(if ($halo -le $MaxHaloRatio) { 'PASS' } else { 'FAIL' }) ('{0:P1} del anillo exterior pintado (max {1:P0})' -f $halo, $MaxHaloRatio)
+                }
+
+                # 3. Bordes de controles
+                if ($t.Controls) {
+                    $ctrls = . $t.Controls
+                    foreach ($name in @($ctrls.Keys)) {
+                        $c0 = $ctrls[$name].Rect; $r = New-Object System.Drawing.Rectangle ($c0.X - $cap.Left), ($c0.Y - $cap.Top), $c0.Width, $c0.Height
+                        switch ($ctrls[$name].Kind) {
+                            'text' { $v = [ZKThird.Metrics]::InkContrast($bmp, $r, 0); $min = $MinTextContrast; $what = 'contraste del texto (WCAG AA)' }
+                            'mark' { $v = [ZKThird.Metrics]::InkContrast($bmp, $r, 4); $min = $MinEdgeContrast; $what = 'marca visible' }
+                            default { $v = [ZKThird.Metrics]::EdgeContrast($bmp, $r, 3); $min = $MinEdgeContrast; $what = 'borde visible' }
+                        }
+                        Add-Result $t $bd.Name "$($what): $name" $(if ($v -ge $min) { 'PASS' } else { 'FAIL' }) "$($v):1 (min $($min):1)"
+                    }
+                }
+            } finally {
+                [ZKThird.Native]::Unstack($ctx.Hwnd)
+                foreach ($o in $big, $bmp) { if ($o) { $o.Dispose() } }
+                $form.Close(); $form.Dispose()
+            }
+        }
+    } catch {
+        Add-Result $t '-' 'ejecucion' 'FAIL' "$($_.Exception.Message) [linea $($_.InvocationInfo.ScriptLineNumber)]"
+    } finally {
+        try { . $t.Stop } catch { }
+        [ZKThird.Native]::Pump(500)
+    }
+}
+Remove-Item -LiteralPath $ThirdTmp -Recurse -Force -ErrorAction SilentlyContinue
+$sw.Stop()
+
+# --- Informe ---
+$nPass = @($results | Where-Object Resultado -eq 'PASS').Count
+$nFail = @($results | Where-Object Resultado -eq 'FAIL').Count
+$nPend = @($results | Where-Object Resultado -eq 'PENDIENTE-1A1').Count
+$md = New-Object System.Collections.Generic.List[string]
+$md.Add('# ZK-Custom · Bateria de apps de terceros con cristal')
+$md.Add('')
+$md.Add("Fecha: $(Get-Date -Format 'dd/MM/yyyy HH:mm:ss') · Pruebas: $($results.Count) · PASS: $nPass · FAIL: $nFail · PENDIENTE-1A1: $nPend · Duracion: $([Math]::Round($sw.Elapsed.TotalSeconds, 1)) s")
+$md.Add('')
+$md.Add('## Familias de ventana evaluadas (para corregir por familia, no por ejecutable)')
+$md.Add('')
+$md.Add('| Objetivo | Clase | WS_POPUP | WS_CAPTION | Estilo | EstiloEx | Clases hijas | Bug |')
+$md.Add('|---|---|---|---|---|---|---|---|')
+foreach ($f in $families) { $md.Add("| $($f.Objetivo) | ``$($f.Clase)`` | $($f.Popup) | $($f.Titulo) | $($f.Estilo) | $($f.EstiloEx) | $($f.Hijos) | $($f.Bug) |") }
+$md.Add('')
+$md.Add('## Resultados')
+$md.Add('')
+$md.Add('| Objetivo | Familia | Fondo | Prueba | Resultado | Detalle |')
+$md.Add('|---|---|---|---|---|---|')
+foreach ($r in $results) { $md.Add("| $($r.Objetivo) | $($r.Familia) | $($r.Fondo) | $($r.Prueba) | ``$($r.Resultado)`` | $($r.Detalle) |") }
+$md.Add('')
+$md.Add('Capturas (pantalla compuesta), imagenes para OCR y texto reconocido en `cache\thirdparty\`.')
+[IO.File]::WriteAllText((Join-Path $Work 'report.md'), ($md -join "`r`n"), (New-Object Text.UTF8Encoding($false)))
+
+Write-Host "RESUMEN: $($results.Count) pruebas | PASS $nPass | FAIL $nFail | PENDIENTE-1A1 $nPend | $([Math]::Round($sw.Elapsed.TotalSeconds, 1)) s | informe: cache\thirdparty\report.md" -ForegroundColor Cyan
+if ($nFail) { exit 1 } else { exit 0 }

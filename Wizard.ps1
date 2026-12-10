@@ -8,8 +8,12 @@
     Construye la ventana y recorre todos los pasos sin mostrarla ni aplicar nada.
 .PARAMETER Snapshot
     Con -SelfTest, guarda capturas PNG de varios pasos en esa carpeta.
+.PARAMETER Golden
+    Con -SelfTest, fotografía todas las vistas para la regresión visual (lo usa tests\golden\Invoke-ZKGolden.ps1).
+.PARAMETER ConfigPath
+    Con -SelfTest, lee esta configuración (solo lectura) en lugar de config.json.
 #>
-param([switch]$SelfTest, [string]$Snapshot)
+param([switch]$SelfTest, [string]$Snapshot, [string]$Golden, [string]$ConfigPath)
 
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
@@ -181,6 +185,7 @@ $Steps = @(
 $StepByKey = @{}; foreach ($s in $Steps) { $StepByKey[$s.Key] = $s }
 
 $cfgFile = Join-Path $Root 'config.json'
+if ($SelfTest -and $ConfigPath) { $cfgFile = $ConfigPath }   # pruebas con una configuración fija, nunca la del usuario
 # config.json corrupto (vacio, truncado por un corte de luz, editado a mano): se aparta como .corrupt-<fecha> y se
 # recupera la ultima version buena (cache\config.anterior.json) o se regenera la predeterminada. Antes, el asistente no abria.
 if (-not $SelfTest) {
@@ -2886,6 +2891,8 @@ function Get-WindowsPalette {
     $acc = '#4CC2FF'
     $dw = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\DWM' -ErrorAction SilentlyContinue).AccentColor
     if ($null -ne $dw) { $v = [uint32]([int64]$dw -band 0xFFFFFFFF); $acc = '#{0:X2}{1:X2}{2:X2}' -f ($v -band 0xFF), (($v -shr 8) -band 0xFF), (($v -shr 16) -band 0xFF) }
+    # Regresión visual: tema de ventana fijo (ZK-Custom cambia el acento de Windows al aplicar una paleta)
+    if ($SelfTest -and $Golden) { $light = [bool]$script:ZKGoldenLight; $acc = '#4CC2FF' }
     if ($light) { @{ base = '#F3F3F3'; surface = '#FFFFFF'; text = '#1B1B1B'; muted = '#6B6B6B'; primary = $acc; secondary = (Get-Shade $acc -0.25); highlight = (Get-Shade $acc 0.3) } }
     else { @{ base = '#202020'; surface = '#2B2B2B'; text = '#FFFFFF'; muted = '#9A9A9A'; primary = $acc; secondary = (Get-Shade $acc 0.25); highlight = (Get-Shade $acc 0.45) } }
 }
@@ -5078,6 +5085,7 @@ if (-not $SelfTest -and -not $State.Low -and (Test-ZKVSThemesAutoSyncNeeded -Roo
     } catch { }
 }
 
+if ($SelfTest -and $Golden) { . (Join-Path $Root 'tests\golden\GoldenCapture.ps1'); return }
 if ($SelfTest -and $Snapshot) {
     New-Item -ItemType Directory -Force -Path $Snapshot | Out-Null
     $Window.Left = -3000; $Window.ShowActivated = $false; $Window.Show()

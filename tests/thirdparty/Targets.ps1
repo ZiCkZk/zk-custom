@@ -1,0 +1,142 @@
+﻿# Targets.ps1 - Objetivos de la bateria de terceros: fixtures ligeros y deterministas, uno por familia grafica.
+# Se carga con dot-source desde Invoke-ZKThirdPartyGlass.ps1 ($Root, $Work y [ZKThird.*] ya disponibles).
+#
+# Campos:
+#   Id / Family   Nombre del objetivo y familia de ventana (clase Win32) a la que representa.
+#   Bug           Bugs de BUGS_V1.md que reproduce.
+#   Prepare       (opcional) Preparacion previa; devuelve $false + motivo en $ctx.Skip si no se puede ejecutar.
+#   Start         Arranca el fixture y guarda en $ctx lo necesario (procesos, rutas).
+#   Find          Devuelve el HWND de la ventana evaluada (o [IntPtr]::Zero si aun no existe).
+#   Controls      (opcional) name -> @{ Rect; Kind }. Kind: text (contraste WCAG del texto), edge (borde del
+#                 control distinguible del fondo) o mark (marca de una casilla).
+#   Size          (opcional) Tamaño al que se lleva la ventana (ancho, alto).
+#   Expected      Textos que el OCR tiene que leer; alternativas por idioma separadas por '|'.
+#   Stop          Cierra el fixture sin dejar nada abierto (nunca acepta el dialogo de seguridad).
+
+$ThirdTmp = Join-Path $env:TEMP 'ZK-ThirdParty'
+
+# Compila en local un fixture C# (cero binarios descargados). Devuelve $null o el motivo del fallo.
+function New-ZKThirdExe([string]$Source, [string]$Out) {
+    $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    if (-not (Test-Path -LiteralPath $csc)) { return 'csc.exe no disponible para compilar los fixtures.' }
+    New-Item -ItemType Directory -Force -Path (Split-Path $Out -Parent) | Out-Null
+    & $csc /nologo /target:winexe "/out:$Out" (Join-Path $Root "tests\thirdparty\fixtures\$Source") | Out-Null
+    if ($LASTEXITCODE -ne 0) { return "No se pudo compilar $Source." }
+    $null
+}
+# Ejecutable vacio con marca de la web (zona Internet): Windows mostrara su dialogo real de seguridad
+$PrepareDummyExe = {
+    $ctx.Exe = Join-Path $ThirdTmp 'ZK-Prueba-Cristal.exe'
+    $ctx.Skip = New-ZKThirdExe 'ZKDummy.cs' $ctx.Exe
+    if (-not $ctx.Skip) { Set-Content -LiteralPath $ctx.Exe -Stream 'Zone.Identifier' -Value "[ZoneTransfer]`r`nZoneId=3" -Encoding Ascii }
+}
+$SecurityDialogExpected = @('desea ejecutar este software|want to run this software', 'Editor desconocido|Unknown Publisher', 'Ejecutar|Run', 'Cancelar|Cancel', 'firma digital|digital signature')
+$SecurityDialogControls = {
+    $o = [ordered]@{}
+    foreach ($c in [ZKThird.Native]::Children($ctx.Hwnd)) {
+        $label = ($c.Title -replace '&', '')
+        if ($c.Class -eq 'Button' -and $label -and $c.WindowRect.Width -gt 40) { $o["boton '$label'"] = @{ Rect = $c.WindowRect; Kind = 'edge' } }
+        elseif ($c.Class -in 'Static', 'SysLink' -and $label.Trim() -and $c.WindowRect.Width -gt 20) { $o["texto '$($label.Substring(0, [Math]::Min(24, $label.Length)))'"] = @{ Rect = $c.WindowRect; Kind = 'text' } }
+    }
+    $o
+}
+$StopSecurityDialog = {
+    # WM_CLOSE en este dialogo equivale a Cancelar: el ejecutable nunca se lanza
+    if ($ctx.Hwnd -and [ZKThird.Native]::Alive($ctx.Hwnd)) { [ZKThird.Native]::Close($ctx.Hwnd) }
+    if ($ctx.Proc -and -not $ctx.Proc.WaitForExit(4000)) { try { $ctx.Proc.Kill() } catch { } }
+    # Si el dialogo no salio y el archivo llego a ejecutarse, se cierra (es un ejecutable vacio)
+    Get-Process -Name 'ZK-Prueba-Cristal' -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch { } }
+    [ZKThird.Native]::Pump(500)
+    if ($ctx.Exe) { Remove-Item -LiteralPath $ctx.Exe -Force -ErrorAction SilentlyContinue }
+}
+
+$ThirdTargets = @(
+    @{
+        Id = 'tk-fixture'; Family = 'TkTopLevel'; Bug = 'BUG-002'
+        Expected = @('Texto de prueba ZK', 'Boton ZK', 'Opcion ZK', 'Casilla ZK')
+        Prepare = {
+            $py = Get-Command py.exe -ErrorAction SilentlyContinue
+            if (-not $py) { $ctx.Skip = 'Python (py.exe) no esta instalado: no se puede crear la ventana Tkinter.'; return }
+            $ctx.Py = $py.Source
+        }
+        Start = {
+            $ctx.Geo = Join-Path $ThirdTmp 'tk-geometry.json'
+            Remove-Item -LiteralPath $ctx.Geo -Force -ErrorAction SilentlyContinue
+            $fx = Join-Path $Root 'tests\thirdparty\fixtures\tk_fixture.py'
+            $ctx.Proc = Start-Process -FilePath $ctx.Py -ArgumentList @('-3', '-I', "`"$fx`"", '160', '160', "`"$($ctx.Geo)`"", '120') -WindowStyle Hidden -PassThru
+        }
+        Find = {
+            if (-not (Test-Path -LiteralPath $ctx.Geo)) { return [IntPtr]::Zero }
+            $ctx.GeoData = Get-Content -LiteralPath $ctx.Geo -Raw | ConvertFrom-Json
+            [IntPtr][long]$ctx.GeoData.hwnd
+        }
+        Controls = {
+            # La geometria se vuelve a pedir tras mover la ventana: se lee del propio Tk al vuelo
+            $wi = [ZKThird.Native]::Describe($ctx.Hwnd)
+            $dx = $wi.WindowRect.Left - $ctx.InitialRect.Left; $dy = $wi.WindowRect.Top - $ctx.InitialRect.Top
+            $o = [ordered]@{}
+            foreach ($p in $ctx.GeoData.controls.PSObject.Properties) {
+                $v = @($p.Value)
+                $o[$p.Name] = @{ Rect = (New-Object System.Drawing.Rectangle ([int]$v[0] + $dx), ([int]$v[1] + $dy), ([int]$v[2]), ([int]$v[3])); Kind = [string]$v[4] }
+            }
+            $o
+        }
+        Stop = {
+            if ($ctx.Hwnd) { [ZKThird.Native]::Close($ctx.Hwnd) }
+            if ($ctx.Proc -and -not $ctx.Proc.WaitForExit(3000)) { try { $ctx.Proc.Kill() } catch { } }
+        }
+    }
+    @{
+        Id = 'security-dialog'; Family = '#32770'; Bug = 'BUG-001'
+        # La ruta del archivo no se pide al OCR (lee mal las barras); su legibilidad la mide el contraste de su texto
+        Expected = $SecurityDialogExpected
+        Prepare = $PrepareDummyExe
+        Start = {
+            # Como un doble clic: el Explorador comprueba la zona y muestra el dialogo real (en explorer.exe).
+            # (ShellExecuteEx desde cmd/PowerShell NO lo muestra: ejecutaria el archivo sin preguntar.)
+            $ctx.Before = @([ZKThird.Native]::TopWindows(0, '#32770') | ForEach-Object { $_.Hwnd.ToInt64() })
+            Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList "`"$($ctx.Exe)`""
+        }
+        Find = {
+            $w = @([ZKThird.Native]::TopWindows(0, '#32770') | Where-Object { $_.Hwnd.ToInt64() -notin $ctx.Before -and
+                ((Get-Process -Id $_.Pid -ErrorAction SilentlyContinue).Name -eq 'explorer') }) | Select-Object -First 1
+            if ($w) { $w.Hwnd } else { [IntPtr]::Zero }
+        }
+        Controls = $SecurityDialogControls
+        Stop = $StopSecurityDialog
+    }
+    @{
+        # BUG-001 tal como lo vio el usuario: abrir una descarga desde Opera. El dialogo vive DENTRO del proceso del
+        # navegador y recibe su regla de cristal por nombre de proceso. Anfitrion minimo llamado opera.exe que solo
+        # llama a IAttachmentExecute::Prompt (nunca Execute).
+        Id = 'security-dialog-opera'; Family = '#32770 en opera.exe'; Bug = 'BUG-001'
+        Expected = $SecurityDialogExpected
+        Prepare = {
+            . $PrepareDummyExe
+            if ($ctx.Skip) { return }
+            $ctx.HostExe = Join-Path $ThirdTmp 'browser\opera.exe'
+            $ctx.Skip = New-ZKThirdExe 'BrowserPromptHost.cs' $ctx.HostExe
+        }
+        Start = { $ctx.Proc = Start-Process -FilePath $ctx.HostExe -ArgumentList "`"$($ctx.Exe)`"" -PassThru }
+        Find = {
+            $w = @([ZKThird.Native]::TopWindows([uint32]$ctx.Proc.Id, '#32770')) | Select-Object -First 1
+            if ($w) { $w.Hwnd } else { [IntPtr]::Zero }
+        }
+        Controls = $SecurityDialogControls
+        Stop = $StopSecurityDialog
+    }
+    @{
+        Id = 'control-panel'; Family = 'CabinetWClass/DirectUIHWND'; Bug = '(Panel de control blanco, ya resuelto: blindaje)'
+        Size = @(1000, 680)
+        Expected = @('Panel de control|Control Panel', 'Sistema y seguridad|System and Security|Sistema|System', 'Programas|Programs')
+        Start = {
+            $ctx.Before = @([ZKThird.Native]::TopWindows(0, 'CabinetWClass') | ForEach-Object { $_.Hwnd.ToInt64() })
+            Start-Process -FilePath (Join-Path $env:WINDIR 'System32\control.exe') | Out-Null
+        }
+        Find = {
+            $w = @([ZKThird.Native]::TopWindows(0, 'CabinetWClass') | Where-Object { $_.Hwnd.ToInt64() -notin $ctx.Before }) | Select-Object -First 1
+            if ($w) { $w.Hwnd } else { [IntPtr]::Zero }
+        }
+        Stop = { if ($ctx.Hwnd -and [ZKThird.Native]::Alive($ctx.Hwnd)) { [ZKThird.Native]::Close($ctx.Hwnd) } }
+    }
+)

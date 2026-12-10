@@ -1,0 +1,44 @@
+# BUGS_V1 — Lista cerrada de errores para la v1.0
+
+Reglas de trabajo (estrictas):
+
+1. **Feature freeze:** aquí solo entran bugs. Las mejoras van a [BACKLOG_V2.md](BACKLOG_V2.md).
+2. **1 bug = 1 cambio = 1 commit.** Nunca dos bugs a la vez.
+3. **Ciclo por bug:**
+   1. Elegir un único bug de esta lista y marcarlo `EN CURSO`.
+   2. Comprobar el árbol limpio en Git (`git status`).
+   3. Aplicar el arreglo mínimo y aislado (estilos y estado dentro de la vista afectada).
+   4. Ejecutar la regresión visual: `powershell -STA -ExecutionPolicy Bypass -File tests\golden\Invoke-ZKGolden.ps1`.
+      Si el bug es de cristal o de apps de terceros, ejecutar además
+      `powershell -STA -ExecutionPolicy Bypass -File tests\thirdparty\Invoke-ZKThirdPartyGlass.ps1`
+      (abre y cierra ventanas durante unos 15 s: no uses el ratón).
+   5. Solo pueden cambiar las vistas que el bug debía cambiar. Se aprueban con `-Update -Only <vista>`.
+      Si cambió cualquier otra vista → revertir (`git checkout -- <archivo>`), no poner parches encima.
+   6. `Wizard.ps1 -SelfTest` y `Install.cmd -DryRun` con ExitCode 0 → commit exclusivo `fix(BUG-NNN): …`.
+4. **Bug repetido:** si el bug ya había ocurrido antes, se añade su escenario a
+   `tests\golden\Scenarios.ps1` (sección «Regresiones») o un fixture a `tests\thirdparty\Targets.ps1` antes de cerrarlo.
+5. **Cristal: corregir por familia gráfica, nunca por ejecutable.** Antes de tocar reglas de Windhawk, mira la
+   tabla «Familias de ventana» de `cache\thirdparty\report.md` (clase `TkTopLevel`, `#32770`,
+   `CabinetWClass/DirectUIHWND`, estilos `WS_POPUP`/`WS_CAPTION`). La corrección se expresa como regla de clase o estilo y
+   tiene que pasar en **todas** las familias de la batería. Excepción: cuando el proceso anfitrión cambia el
+   comportamiento (p. ej., un `#32770` dentro de un navegador), la regla se combina clase + proceso anfitrión y se
+   documenta el motivo.
+
+## Estados
+
+`ABIERTO` · `EN CURSO` · `CERRADO (commit)` · `NO SE REPRODUCE`
+
+## Lista
+
+| ID | Prioridad | Vista / pantalla | Descripción | Pasos para reproducir | Repetido | Estado | Commit |
+|---|---|---|---|---|---|---|---|
+| BUG-001 | **P1** | Cristal en apps de terceros → diálogo de Windows «Advertencia de seguridad de Abrir archivo» (#32770) **alojado en Opera GX** | El diálogo aparece sin ningún texto: no se ve el nombre del archivo, el editor ni la pregunta. Solo se ven los botones Ejecutar/Cancelar, la casilla y los iconos. El usuario no puede saber qué va a ejecutar. **Reproducido el 09/12** con el fixture `security-dialog-opera`: un anfitrión llamado `opera.exe` abre la descarga con `ShellExecuteEx`, igual que Chromium, y el diálogo vive dentro de ese proceso. Recibe la regla de cristal de `opera.exe` (`ThemeBackground=0`, Mica, tinte `B0232323`), y con la ventana activa el cuerpo del diálogo se vuelve transparente y el texto se pinta en rosa/gris claro: sobre fondo claro cae a 2,2–3,1:1 y el OCR ya no lee «Cancelar». El 07/12 (foto) la regla tenía el tinte `3A232323`, mucho más transparente, lo que explica que el texto desapareciera del todo. El mismo diálogo abierto desde el Explorador también falla con fondo claro (3,09:1; ver C-5). | Con el cristal aplicado, descargar un `.exe` en Opera GX y abrirlo desde las descargas. Fixture: `tests\thirdparty\Invoke-ZKThirdPartyGlass.ps1 -Only security-dialog-opera`. | Sí (familia cristal/legibilidad; la prueba unitaria «#32770 sin degradar» pasa, pero el diálogo real falla) | ABIERTO | — |
+| BUG-002 | **P2** | Cristal en apps de terceros → Ultimate Vocal Remover 5.6.1 (Tkinter) | Los controles quedan invisibles: botones, desplegables y casillas pierden el fondo y el borde, y solo queda el texto flotando. El marco de cristal tampoco coincide con la ventana: sobresale por la derecha y por abajo. **Medido el 09/12 (fixture `tk-fixture`):** reproducido en parte. Con fondo claro detrás, el desplegable pierde el borde (1,09:1) y el texto cae a 3,09:1. El desborde del marco NO se reproduce con el fixture (0 % fuera del marco DWM); quizá depende de algo propio de UVR (tamaño, `overrideredirect` o tema ttk personalizado). | Con el cristal aplicado, abrir UVR. Fixture: `tests\thirdparty\Invoke-ZKThirdPartyGlass.ps1 -Only tk-fixture`. | Sí (familia cristal) | ABIERTO | — |
+| BUG-003 | ? | Explorador / escritorio (foto 2, 07/12 11:15) | *Falta descripción:* en la respuesta del 09/12 la plantilla llegó sin rellenar («[indica qué ventana es…]»). Pendiente de que el usuario diga qué ventana falla y cómo, o que lo descarte para la v1.0. | — | ? | ABIERTO | — |
+| C-5 | **P1** | Cristal en todas las familias salvo DirectUI (Tk y #32770) | Con un fondo claro detrás, el tinte mínimo `B0` deja la ventana en gris medio y todo el texto a ~3,1:1 (por debajo de WCAG AA 4,5:1). El valor es idéntico en Tk y en `#32770`, así que la causa está en la fórmula del tinte, no en cada app. Es probablemente la raíz común de BUG-001 y BUG-002. El Panel de control (DirectUI con zk15) sí pasa. | Batería de terceros, fondo blanco. | Sí (familia cristal/legibilidad) | ABIERTO (**P1**, confirmado por el usuario el 09/12; se ataca junto a BUG-001) | — |
+| C-1 | ? | ZK-Custom → Asistente IA | *Propuesto por el banco Golden, falta confirmación:* la vista previa no se dibuja («Los tipos de argumentos no coinciden»). | Abrir la sección Asistente IA. | No | PROPUESTO | — |
+| C-2 | ? | ZK-Custom → Reloj, Batería, Carpetas, Estela, Sonidos, Detalles visuales | *Propuesto, falta confirmación:* abrir la sección cambia la configuración sin que el usuario elija nada (p. ej., el reloj de la vista previa del resto de secciones). | Abrir Reloj y volver a otra sección. | No | PROPUESTO | — |
+| C-3 | ? | ZK-Custom con la ventana al mínimo (820×540) | *Propuesto, falta confirmación:* la cabecera se monta sobre «Bajos recursos», y en Menú Inicio → Arte PNG la lista «Categoría» queda sin ancho. | Reducir la ventana al mínimo. | No | PROPUESTO | — |
+| C-4 | ? | ZK-Custom → Limpieza profunda | *Propuesto, falta confirmación:* el botón tapa el texto «Espacio recuperable estimado». | Abrir Limpieza profunda. | No | PROPUESTO | — |
+
+Prioridad: **P1** bloquea el uso o rompe el sistema · **P2** visible y molesto en uso normal · **P3** cosmético.
