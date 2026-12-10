@@ -5,7 +5,8 @@
     con las imagenes base aprobadas en tests\golden\baseline\.
 .DESCRIPTION
     1. Lanza Wizard.ps1 -SelfTest -Golden en un proceso aparte, con config fija (fixture-config.json).
-       No toca config.json, profiles\ ni backups\ del usuario.
+       No toca config.json, profiles\ ni backups\ del usuario: ni siquiera los lee (C-7). Los perfiles y "Mis temas"
+       salen de la copia congelada tests\golden\fixture-profiles\.
     2. Compara cada captura con su golden. Ignora los pixeles volatiles (animaciones) y los elementos
        con datos del equipo en vivo (ver Scenarios.ps1).
     3. Si una vista cambio, deja en cache\golden\diff\ una imagen GOLDEN | ACTUAL | DIFF (cambios en magenta)

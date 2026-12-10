@@ -10,6 +10,8 @@
 #     los pixeles que se mueven se guardan como <id>.volatile.png y la comparacion los ignora.
 #   - Elementos con datos del equipo en vivo ($GoldenMaskElements) se enmascaran por nombre.
 
+# C-7: Golden nunca pinta los perfiles reales del usuario (cambian al usar la app y rompian 01-profiles)
+if ($ProfileDir -ne (Join-Path $Root 'tests\golden\fixture-profiles')) { throw "C-7: Golden tiene que leer los perfiles congelados de tests\golden\fixture-profiles, no '$ProfileDir'." }
 Add-Type -Path (Join-Path $Root 'tests\golden\GoldenPixels.cs') -ReferencedAssemblies System.Drawing
 . (Join-Path $Root 'tests\golden\Scenarios.ps1')
 

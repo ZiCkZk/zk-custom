@@ -1,0 +1,437 @@
+{
+    "name":  "Respaldo automático anterior",
+    "created":  "2026-12-01 14:35:52",
+    "config":  {
+                   "meta":  {
+                                "name":  "Nord",
+                                "version":  "2026.12.01",
+                                "minBuild":  22000
+                            },
+                   "palette":  {
+                                   "base":  "#2E3440",
+                                   "surface":  "#3B4252",
+                                   "primary":  "#88C0D0",
+                                   "secondary":  "#81A1C1",
+                                   "highlight":  "#8FBCBB",
+                                   "text":  "#D8DEE9",
+                                   "muted":  "#4C566A",
+                                   "ansi":  {
+                                                "black":  "#3B4252",
+                                                "red":  "#BF616A",
+                                                "green":  "#A3BE8C",
+                                                "yellow":  "#EBCB8B",
+                                                "blue":  "#81A1C1",
+                                                "purple":  "#B48EAD",
+                                                "cyan":  "#88C0D0",
+                                                "white":  "#E5E9F0",
+                                                "brightBlack":  "#4C566A",
+                                                "brightRed":  "#BF616A",
+                                                "brightGreen":  "#A3BE8C",
+                                                "brightYellow":  "#EBCB8B",
+                                                "brightBlue":  "#81A1C1",
+                                                "brightPurple":  "#B48EAD",
+                                                "brightCyan":  "#88C0D0",
+                                                "brightWhite":  "#D8DEE9"
+                                            }
+                               },
+                   "modules":  {
+                                   "Theme":  true,
+                                   "Tweaks":  false,
+                                   "Taskbar":  false,
+                                   "Windhawk":  true,
+                                   "Cursors":  true,
+                                   "Fonts":  true,
+                                   "Wallpaper":  true,
+                                   "Terminal":  true,
+                                   "Animated":  false,
+                                   "DayNight":  false,
+                                   "Folders":  false,
+                                   "BatteryMonitor":  false,
+                                   "Sounds":  false
+                               },
+                   "wizard":  {
+                                  "selections":  {
+                                                     "palette":  "nord",
+                                                     "wallpaper":  "dharmx/walls/cold/a_snow_covered_mountain_top.jpg",
+                                                     "taskbar":  "TintedGlass",
+                                                     "startmenu":  "TintedGlass",
+                                                     "notifications":  "TintedGlass",
+                                                     "explorer":  "TintedGlass",
+                                                     "effects":  "mica",
+                                                     "corners":  "soft",
+                                                     "menus":  "mica-alt",
+                                                     "icons":  "Arc Neutral Grey",
+                                                     "cursors":  "bibata-modern-ice",
+                                                     "trail":  "ice",
+                                                     "selection":  "rounded",
+                                                     "clock":  "seconds",
+                                                     "fonts":  "ibm-plex-mono-nf",
+                                                     "startbtn":  "orange",
+                                                     "lockclock":  "flip",
+                                                     "themes":  "nord-frost",
+                                                     "borders":  "accent"
+                                                 },
+                                  "options":  {
+                                                  "trail":  {
+
+                                                            },
+                                                  "taskbar":  {
+
+                                                              },
+                                                  "tbsize":  {
+
+                                                             },
+                                                  "startbtn":  {
+
+                                                               },
+                                                  "selection":  {
+                                                                    "radius":  8,
+                                                                    "opacity":  25,
+                                                                    "border":  1
+                                                                },
+                                                  "menus":  {
+
+                                                            },
+                                                  "corners":  {
+                                                                  "custom":  -1
+                                                              },
+                                                  "lockclock":  {
+
+                                                                },
+                                                  "startmenu":  {
+
+                                                                },
+                                                  "notifications":  {
+
+                                                                    },
+                                                  "explorer":  {
+
+                                                               },
+                                                  "settingsapp":  {
+
+                                                                  },
+                                                  "profiles":  {
+
+                                                               },
+                                                  "battery":  {
+
+                                                              },
+                                                  "themes":  {
+
+                                                             },
+                                                  "palette":  {
+
+                                                              },
+                                                  "wallpaper":  {
+
+                                                                },
+                                                  "effects":  {
+
+                                                              },
+                                                  "icons":  {
+
+                                                            },
+                                                  "cursors":  {
+
+                                                              },
+                                                  "clock":  {
+
+                                                            },
+                                                  "fonts":  {
+
+                                                            },
+                                                  "borders":  {
+
+                                                              }
+                                              },
+                                  "lowResources":  false
+                              },
+                   "windhawk":  {
+                                    "mods":  [
+                                                 {
+                                                     "id":  "win11-accent-border",
+                                                     "name":  "Windows 11 Accent Window Border",
+                                                     "enabled":  true
+                                                 },
+                                                 {
+                                                     "id":  "invisible-borders",
+                                                     "name":  "Invisible Window Borders",
+                                                     "enabled":  false
+                                                 },
+                                                 {
+                                                     "id":  "windows-11-file-explorer-styler",
+                                                     "name":  "Windows 11 File Explorer Styler",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "theme":  "TintedGlass"
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "custom-corner-radius",
+                                                     "name":  "Custom Corner Radius",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "radius":  12,
+                                                                      "smallRadius":  6
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "explorer-translucent-menus",
+                                                     "name":  "Explorer Translucent Menus",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "backgroundEffect":  "mica-alt",
+                                                                      "tintOpacity":  35,
+                                                                      "roundedCorners":  true
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "icon-resource-redirect",
+                                                     "name":  "Resource Redirect",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "iconTheme":  "Arc Neutral Grey|themes/icons/niivu/arc-neutral%20grey.zip"
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "cursor-trail",
+                                                     "name":  "Cursor Trail",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "style":  "simple_line",
+                                                                      "simpleLineOptions.color.values":  "FFFFFF,7DCFFF,0077FF",
+                                                                      "simpleLineOptions.width.values":  "3,1",
+                                                                      "simpleLineOptions.timeBased.tail_duration":  500
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "rounded-selection-rectangle",
+                                                     "name":  "Rounded Selection Rectangle",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "CornerRadius":  8,
+                                                                      "FillOpacity":  25,
+                                                                      "BorderWidth":  1
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "taskbar-clock-customization",
+                                                     "name":  "Taskbar Clock Customization",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "ShowSeconds":  1,
+                                                                      "TimeFormat":  "HH\u0027:\u0027mm\u0027:\u0027ss",
+                                                                      "DateFormat":  "dd/MM/yyyy",
+                                                                      "TopLine":  "%time%",
+                                                                      "BottomLine":  "%date%",
+                                                                      "TooltipLine":  "-"
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "lock-screen-clock-styler",
+                                                     "name":  "Lock Screen Clock Styler",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "clockStyle":  "flip",
+                                                                      "showSeconds":  true,
+                                                                      "timeFormat":  "24h",
+                                                                      "glassOpacity":  45
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "windows-11-notification-center-styler",
+                                                     "name":  "Windows 11 Notification Center Styler",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "theme":  "TintedGlass"
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "windows-11-taskbar-styler",
+                                                     "name":  "Windows 11 Taskbar Styler",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "theme":  "TintedGlass"
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "windows-11-start-menu-styler",
+                                                     "name":  "Windows 11 Start Menu Styler",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "theme":  "TintedGlass"
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "translucent-windows",
+                                                     "name":  "Translucent Windows",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "RenderingMod.ThemeBackground":  1,
+                                                                      "RenderingMod.SysColors":  0,
+                                                                      "RenderingMod.AccentColorControls":  1,
+                                                                      "BackgroundEffects.type":  "mica",
+                                                                      "BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "FlyoutsEffects":  1,
+                                                                      "ZkFrameOnlyApps":  "mmc.exe;regedit.exe;taskmgr.exe;msconfig.exe;dxdiag.exe;wordpad.exe;rundll32.exe;control.exe;*\\is-*.tmp\\*.tmp",
+                                                                      "ZkTextFixApps":  "msiexec.exe;setup.exe;setupprep.exe;setuphost.exe;mediacreationtool*.exe",
+                                                                      "RuledPrograms[0].target":  "notepad++.exe",
+                                                                      "RuledPrograms[0].RenderingMod.ThemeBackground":  0,
+                                                                      "RuledPrograms[0].RenderingMod.AccentColorControls":  0,
+                                                                      "RuledPrograms[0].BackgroundEffects.type":  "none",
+                                                                      "RuledPrograms[0].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[1].target":  "ZK-Custom.exe",
+                                                                      "RuledPrograms[1].RenderingMod.ThemeBackground":  0,
+                                                                      "RuledPrograms[1].RenderingMod.AccentColorControls":  0,
+                                                                      "RuledPrograms[1].BackgroundEffects.type":  "none",
+                                                                      "RuledPrograms[1].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[2].target":  "ZK-BatteryBar.exe",
+                                                                      "RuledPrograms[2].RenderingMod.ThemeBackground":  0,
+                                                                      "RuledPrograms[2].RenderingMod.AccentColorControls":  0,
+                                                                      "RuledPrograms[2].BackgroundEffects.type":  "none",
+                                                                      "RuledPrograms[2].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[3].target":  "mmc.exe",
+                                                                      "RuledPrograms[3].RenderingMod.ThemeBackground":  1,
+                                                                      "RuledPrograms[3].RenderingMod.AccentColorControls":  1,
+                                                                      "RuledPrograms[3].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[3].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[4].target":  "regedit.exe",
+                                                                      "RuledPrograms[4].RenderingMod.ThemeBackground":  1,
+                                                                      "RuledPrograms[4].RenderingMod.AccentColorControls":  1,
+                                                                      "RuledPrograms[4].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[4].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[5].target":  "taskmgr.exe",
+                                                                      "RuledPrograms[5].RenderingMod.ThemeBackground":  1,
+                                                                      "RuledPrograms[5].RenderingMod.AccentColorControls":  1,
+                                                                      "RuledPrograms[5].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[5].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[6].target":  "msconfig.exe",
+                                                                      "RuledPrograms[6].RenderingMod.ThemeBackground":  1,
+                                                                      "RuledPrograms[6].RenderingMod.AccentColorControls":  1,
+                                                                      "RuledPrograms[6].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[6].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[7].target":  "dxdiag.exe",
+                                                                      "RuledPrograms[7].RenderingMod.ThemeBackground":  1,
+                                                                      "RuledPrograms[7].RenderingMod.AccentColorControls":  1,
+                                                                      "RuledPrograms[7].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[7].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[8].target":  "wordpad.exe",
+                                                                      "RuledPrograms[8].RenderingMod.ThemeBackground":  1,
+                                                                      "RuledPrograms[8].RenderingMod.AccentColorControls":  1,
+                                                                      "RuledPrograms[8].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[8].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[9].target":  "rundll32.exe",
+                                                                      "RuledPrograms[9].RenderingMod.ThemeBackground":  1,
+                                                                      "RuledPrograms[9].RenderingMod.AccentColorControls":  1,
+                                                                      "RuledPrograms[9].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[9].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[10].target":  "control.exe",
+                                                                      "RuledPrograms[10].RenderingMod.ThemeBackground":  1,
+                                                                      "RuledPrograms[10].RenderingMod.AccentColorControls":  1,
+                                                                      "RuledPrograms[10].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[10].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[11].target":  "opera.exe",
+                                                                      "RuledPrograms[11].RenderingMod.ThemeBackground":  0,
+                                                                      "RuledPrograms[11].RenderingMod.AccentColorControls":  0,
+                                                                      "RuledPrograms[11].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[11].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[12].target":  "chrome.exe",
+                                                                      "RuledPrograms[12].RenderingMod.ThemeBackground":  0,
+                                                                      "RuledPrograms[12].RenderingMod.AccentColorControls":  0,
+                                                                      "RuledPrograms[12].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[12].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[13].target":  "msedge.exe",
+                                                                      "RuledPrograms[13].RenderingMod.ThemeBackground":  0,
+                                                                      "RuledPrograms[13].RenderingMod.AccentColorControls":  0,
+                                                                      "RuledPrograms[13].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[13].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[14].target":  "brave.exe",
+                                                                      "RuledPrograms[14].RenderingMod.ThemeBackground":  0,
+                                                                      "RuledPrograms[14].RenderingMod.AccentColorControls":  0,
+                                                                      "RuledPrograms[14].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[14].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[15].target":  "vivaldi.exe",
+                                                                      "RuledPrograms[15].RenderingMod.ThemeBackground":  0,
+                                                                      "RuledPrograms[15].RenderingMod.AccentColorControls":  0,
+                                                                      "RuledPrograms[15].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[15].BackgroundEffects.AccentBlurBehind":  "3A232323",
+                                                                      "RuledPrograms[16].target":  "firefox.exe",
+                                                                      "RuledPrograms[16].RenderingMod.ThemeBackground":  0,
+                                                                      "RuledPrograms[16].RenderingMod.AccentColorControls":  0,
+                                                                      "RuledPrograms[16].BackgroundEffects.type":  "mica",
+                                                                      "RuledPrograms[16].BackgroundEffects.AccentBlurBehind":  "3A232323"
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "taskbar-start-button-colorizer",
+                                                     "name":  "Start button colorizer",
+                                                     "enabled":  true,
+                                                     "settings":  {
+                                                                      "color":  "orange",
+                                                                      "size":  100
+                                                                  }
+                                                 },
+                                                 {
+                                                     "id":  "start-button-replacer",
+                                                     "name":  "Start Button Replacer",
+                                                     "enabled":  false
+                                                 }
+                                             ],
+                                    "files":  [
+
+                                              ]
+                                },
+                   "taskbar":  {
+                                   "alignment":  "center",
+                                   "hideSearch":  false,
+                                   "hideTaskView":  false,
+                                   "hideWidgets":  false
+                               },
+                   "terminal":  {
+                                    "font":  "BlexMono Nerd Font",
+                                    "fontSize":  11,
+                                    "opacity":  92
+                                },
+                   "wallpaper":  {
+                                     "file":  null,
+                                     "url":  "https://raw.githubusercontent.com/dharmx/walls/main/cold/a_snow_covered_mountain_top.jpg",
+                                     "style":  "Fill",
+                                     "lockScreen":  false,
+                                     "size":  1861092,
+                                     "name":  "Snow covered mountain top"
+                                 },
+                   "theme":  {
+                                 "darkMode":  true,
+                                 "transparency":  true
+                             },
+                   "tweaks":  {
+
+                              },
+                   "animated":  {
+                                    "style":  "none"
+                                },
+                   "battery":  {
+                                   "enabled":  false,
+                                   "style":  "compact"
+                               },
+                   "performance":  {
+                                       "lowResources":  false,
+                                       "disableAutoExpand":  false
+                                   },
+                   "cursors":  {
+                                   "source":  "github",
+                                   "repo":  "ful1e5/Bibata_Cursor",
+                                   "asset":  "^Bibata-Modern-Ice-Windows\\.zip$",
+                                   "variant":  "Regular"
+                               },
+                   "fonts":  [
+                                 {
+                                     "family":  "BlexMono Nerd Font",
+                                     "source":  "github",
+                                     "repo":  "ryanoasis/nerd-fonts",
+                                     "asset":  "^IBMPlexMono\\.zip$",
+                                     "filter":  "^BlexMonoNerdFont-.*\\.(ttf|otf)$"
+                                 }
+                             ]
+               }
+}

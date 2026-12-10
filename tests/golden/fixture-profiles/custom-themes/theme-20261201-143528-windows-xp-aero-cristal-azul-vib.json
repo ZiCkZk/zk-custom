@@ -1,0 +1,123 @@
+{
+    "id":  "theme-20261201-143528-windows-xp-aero-cristal-azul-vib",
+    "name":  "Windows xp aero cristal azul vibra",
+    "description":  "Tema IA (23 secciones · glass · contraste 10.59:1 · 1 asset(s) web) basado en Tokyo Night.",
+    "custom":  true,
+    "created":  "2026-12-01 14:35:28",
+    "mode":  "from-prompt",
+    "sourcePrompt":  "windows xp aero cristal azul vibrante",
+    "file":  "theme-20261201-143528-windows-xp-aero-cristal-azul-vib.json",
+    "thumb":  "D:\\ZiCk\\Proyectos\\Zk-Custom\\profiles\\custom-themes\\theme-20261201-143528-windows-xp-aero-cristal-azul-vib-thumb.png",
+    "preview":  "D:\\ZiCk\\Proyectos\\Zk-Custom\\profiles\\custom-themes\\theme-20261201-143528-windows-xp-aero-cristal-azul-vib-thumb.png",
+    "selections":  {
+                       "startmenu":  "Windows10X",
+                       "taskbar":  "WinXP",
+                       "palette":  "tokyo-night",
+                       "notifications":  "TranslucentShell",
+                       "wallpaper":  "dharmx/walls/chillop/a_cartoon_of_a_cat_02.png",
+                       "effects":  "acrylic",
+                       "battery":  "compact",
+                       "explorer":  "Translucent Explorer11",
+                       "clock":  "ampm-seconds",
+                       "daynight":  "none",
+                       "animated":  "none",
+                       "settingsapp":  "Translucent_Settings11",
+                       "corners":  "subtle",
+                       "borders":  "accent",
+                       "menus":  "acrylic",
+                       "icons":  "vst-local-icons-hud-machine-destructor",
+                       "cursors":  "capitaine-gruvbox-white",
+                       "trail":  "neon-blue",
+                       "selection":  "palette",
+                       "tbsize":  "none",
+                       "lockclock":  "flip",
+                       "startbtn":  "lib-Asus-Horn-10-colors/ROG_Cyan.png",
+                       "fonts":  "0xproto-nf"
+                   },
+    "options":  {
+                    "taskbar":  {
+                                    "usePalette":  true,
+                                    "accent":  "#7AA2F7",
+                                    "transp":  32,
+                                    "radius":  8,
+                                    "text":  "#C0CAF5"
+                                },
+                    "menus":  {
+                                  "usePalette":  true,
+                                  "tint":  45,
+                                  "rounded":  true
+                              },
+                    "battery":  {
+                                    "backdrop":  true,
+                                    "lowThreshold":  15,
+                                    "showCharging":  true,
+                                    "dimIdle":  true,
+                                    "multiMonitor":  true,
+                                    "pollSeconds":  60
+                                }
+                },
+    "palette":  {
+                    "base":  "#1A1B26",
+                    "surface":  "#24283B",
+                    "primary":  "#7AA2F7",
+                    "secondary":  "#BB9AF7",
+                    "highlight":  "#7DCFFF",
+                    "text":  "#C0CAF5",
+                    "muted":  "#565F89",
+                    "ansi":  {
+                                 "black":  "#15161E",
+                                 "red":  "#F7768E",
+                                 "green":  "#9ECE6A",
+                                 "yellow":  "#E0AF68",
+                                 "blue":  "#7AA2F7",
+                                 "purple":  "#BB9AF7",
+                                 "cyan":  "#7DCFFF",
+                                 "white":  "#A9B1D6",
+                                 "brightBlack":  "#565F89",
+                                 "brightRed":  "#F7768E",
+                                 "brightGreen":  "#9ECE6A",
+                                 "brightYellow":  "#E0AF68",
+                                 "brightBlue":  "#7AA2F7",
+                                 "brightPurple":  "#BB9AF7",
+                                 "brightCyan":  "#7DCFFF",
+                                 "brightWhite":  "#C0CAF5"
+                             }
+                },
+    "wallpaper":  null,
+    "externalOrb":  null,
+    "webAssets":  [
+                      {
+                          "section":  "wallpaper",
+                          "source":  "Wallhaven",
+                          "name":  "Wallhaven wex7w7",
+                          "url":  "https://wallhaven.cc/w/wex7w7"
+                      }
+                  ],
+    "agentReport":  {
+                        "usedWebAgents":  true,
+                        "localMatches":  92,
+                        "remoteMatches":  8,
+                        "elapsedMs":  1831,
+                        "usedLlm":  false,
+                        "ownedUsed":  [
+                                          "icons=vst-local-icons-hud-machine-destructor",
+                                          "startbtn=lib-Asus-Horn-10-colors/ROG_Cyan.png"
+                                      ]
+                    },
+    "battery":  {
+                    "enabled":  true,
+                    "style":  "compact",
+                    "backdrop":  true,
+                    "pollSeconds":  60,
+                    "lowResources":  false
+                },
+    "terminal":  {
+                     "font":  "0xProto Nerd Font",
+                     "fontSize":  11,
+                     "opacity":  92
+                 },
+    "compatFixes":  [
+                        "Cristal (acrylicsystem) en todo Windows. Nivel 4 sin intervencion: notepad++.exe, ZK-Custom.exe, ZK-BatteryBar.exe. Nivel 2 solo marco Glass: mmc.exe, regedit.exe, taskmgr.exe, msconfig.exe, dxdiag.exe, wordpad.exe, rundll32.exe, control.exe, *\\is-*.tmp\\*.tmp. Nivel 3 arreglo de texto: msiexec.exe, setup.exe, setupprep.exe, setuphost.exe, mediacreationtool*.exe"
+                    ],
+    "contrastRatio":  10.59
+}

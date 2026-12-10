@@ -1,0 +1,123 @@
+{
+    "id":  "theme-20261128-133310-oled-negro-puro-minimalista-rojo",
+    "name":  "Oled negro puro minimalista rojo b",
+    "description":  "Tema IA (23 secciones · solid · contraste 18.5:1 · 1 asset(s) web) basado en OLED Carmesí.",
+    "custom":  true,
+    "created":  "2026-11-28 13:33:10",
+    "mode":  "from-prompt",
+    "sourcePrompt":  "oled negro puro minimalista rojo blanco",
+    "file":  "theme-20261128-133310-oled-negro-puro-minimalista-rojo.json",
+    "thumb":  "D:\\ZiCk\\Proyectos\\Zk-Custom\\profiles\\custom-themes\\theme-20261128-133310-oled-negro-puro-minimalista-rojo-thumb.png",
+    "preview":  "D:\\ZiCk\\Proyectos\\Zk-Custom\\profiles\\custom-themes\\theme-20261128-133310-oled-negro-puro-minimalista-rojo-thumb.png",
+    "selections":  {
+                       "startmenu":  "SideBySideMinimal",
+                       "taskbar":  "CleanSlate",
+                       "palette":  "oled-crimson",
+                       "notifications":  "Borderless",
+                       "wallpaper":  "dharmx/walls/monochrome/a_city_skyline_seen_through_a_window.jpg",
+                       "effects":  "solid-accent",
+                       "battery":  "compact",
+                       "explorer":  "Minimal Explorer11",
+                       "clock":  "hud-disk-cpu-sec",
+                       "daynight":  "none",
+                       "animated":  "none",
+                       "settingsapp":  "none",
+                       "corners":  "soft",
+                       "borders":  "invisible",
+                       "menus":  "solid",
+                       "icons":  "OS X Minimalism",
+                       "cursors":  "fuchsia",
+                       "trail":  "none",
+                       "selection":  "palette",
+                       "tbsize":  "none",
+                       "lockclock":  "flip",
+                       "startbtn":  "lib-BlazBlue-Start-Orbs.png",
+                       "fonts":  "lilex-nf"
+                   },
+    "options":  {
+                    "taskbar":  {
+                                    "usePalette":  true,
+                                    "accent":  "#FF2A4B",
+                                    "transp":  0,
+                                    "radius":  8,
+                                    "text":  "#F3F4F6"
+                                },
+                    "menus":  {
+                                  "usePalette":  true,
+                                  "tint":  80,
+                                  "rounded":  true
+                              },
+                    "battery":  {
+                                    "backdrop":  true,
+                                    "lowThreshold":  15,
+                                    "showCharging":  true,
+                                    "dimIdle":  true,
+                                    "multiMonitor":  true,
+                                    "pollSeconds":  60
+                                }
+                },
+    "palette":  {
+                    "base":  "#050507",
+                    "surface":  "#121218",
+                    "primary":  "#FF2A4B",
+                    "secondary":  "#FF6B6B",
+                    "highlight":  "#FFB4A2",
+                    "text":  "#F3F4F6",
+                    "muted":  "#6B7280",
+                    "ansi":  {
+                                 "black":  "#050507",
+                                 "red":  "#FF2A4B",
+                                 "green":  "#34D399",
+                                 "yellow":  "#FBBF24",
+                                 "blue":  "#60A5FA",
+                                 "purple":  "#F472B6",
+                                 "cyan":  "#22D3EE",
+                                 "white":  "#F3F4F6",
+                                 "brightBlack":  "#6B7280",
+                                 "brightRed":  "#FF4D6D",
+                                 "brightGreen":  "#6EE7B7",
+                                 "brightYellow":  "#FDE68A",
+                                 "brightBlue":  "#93C5FD",
+                                 "brightPurple":  "#F9A8D4",
+                                 "brightCyan":  "#67E8F9",
+                                 "brightWhite":  "#FFFFFF"
+                             }
+                },
+    "wallpaper":  null,
+    "externalOrb":  null,
+    "webAssets":  [
+                      {
+                          "section":  "wallpaper",
+                          "source":  "Wallhaven",
+                          "name":  "Wallhaven lqlq8l",
+                          "url":  "https://wallhaven.cc/w/lqlq8l"
+                      }
+                  ],
+    "agentReport":  {
+                        "usedWebAgents":  true,
+                        "localMatches":  118,
+                        "remoteMatches":  8,
+                        "elapsedMs":  1174,
+                        "usedLlm":  false,
+                        "ownedUsed":  [
+                                          "startbtn=lib-BlazBlue-Start-Orbs.png"
+                                      ]
+                    },
+    "battery":  {
+                    "enabled":  true,
+                    "style":  "compact",
+                    "backdrop":  true,
+                    "pollSeconds":  60,
+                    "lowResources":  false
+                },
+    "terminal":  {
+                     "font":  "Lilex Nerd Font",
+                     "fontSize":  11,
+                     "opacity":  100
+                 },
+    "compatFixes":  [
+                        "Cristal (acrylicblur) en todo Windows. Sin intervencion del mod: notepad++.exe, ZK-Custom.exe, ZK-BatteryBar.exe. Sin Cristal (con colores): ninguno",
+                        "Monitor de bateria: fondo pildora activado automaticamente para garantizar legibilidad sobre barra transparente"
+                    ],
+    "contrastRatio":  18.5
+}

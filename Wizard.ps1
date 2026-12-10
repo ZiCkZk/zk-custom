@@ -802,7 +802,7 @@ function Get-StepItems($step) {
                     $sugIdx++
                 }
             }
-            foreach ($ct in (Get-ZKCustomThemes -Root $Root)) {
+            foreach ($ct in (Get-ZKCustomThemes -Root $Root -CustomThemesDir $(if ($SelfTest -and $Golden) { Join-Path $ProfileDir 'custom-themes' }))) {
                 $ctPlain = ConvertTo-Plain $ct
                 $ctPlain.category = 'Mis temas'
                 $cardCt = New-CardItem $step $ctPlain $p
@@ -1505,7 +1505,8 @@ function Invoke-ExportPortableBundle {
 
 # ---------------- Perfiles ----------------
 # Cada perfil es profiles\<nombre>.json con el estilo completo (config.json en ese momento).
-$ProfileDir = Join-Path $Root 'profiles'
+# C-7: Golden (-SelfTest -Golden) nunca lee los perfiles reales del usuario (cambian al usarlo): usa una copia congelada.
+$ProfileDir = if ($SelfTest -and $Golden) { Join-Path $Root 'tests\golden\fixture-profiles' } else { Join-Path $Root 'profiles' }
 function Get-ProfileItems {
     $list = New-Object System.Collections.Generic.List[object]
     if (-not (Test-Path $ProfileDir)) { return $list }
