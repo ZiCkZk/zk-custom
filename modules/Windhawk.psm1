@@ -173,14 +173,31 @@ function ConvertTo-ZKSafeStylerSettings($Settings) {
     $h
 }
 
-function Set-ZKGlassStatus([string]$State, [string]$Version, [string]$Detail) {
-    <# cache\glass-status.json: la cabecera del asistente avisa si el cristal usa la red de seguridad. #>
+function Set-ZKGlassStatus([string]$State, [string]$Version, [string]$Detail, [string]$Sha256 = '') {
+    <# cache\glass-status.json: la cabecera del asistente avisa si el cristal usa la red de seguridad.
+       Escritura atomica (temporal + reemplazo): nunca queda a medias. Sin contexto de instalacion (llamada suelta,
+       proceso elevado) usa la carpeta del proyecto; antes salia en silencio y el estado quedaba desfasado. #>
     try {
-        $root = (Get-ZKContext).Root; if (-not $root) { return }
-        $p = Join-Path $root 'cache\glass-status.json'
-        $data = [ordered]@{ state = $State; version = $Version; detail = $Detail; when = (Get-Date -Format 's') }
-        [IO.File]::WriteAllText($p, (ConvertTo-Json $data), (New-Object Text.UTF8Encoding($false)))
-    } catch { }
+        $root = (Get-ZKContext).Root
+        if (-not $root) { $root = Split-Path $PSScriptRoot -Parent }
+        $dir = Join-Path $root 'cache'
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+        $p = Join-Path $dir 'glass-status.json'
+        $data = [ordered]@{ state = $State; version = $Version; sha256 = $Sha256; detail = $Detail; when = (Get-Date -Format 's') }
+        $tmp = "$p.$PID.tmp"
+        [IO.File]::WriteAllText($tmp, (ConvertTo-Json $data), (New-Object Text.UTF8Encoding($false)))
+        if (Test-Path -LiteralPath $p) { [IO.File]::Replace($tmp, $p, [NullString]::Value) }   # $null llegaria como '' (ruta invalida) else { [IO.File]::Move($tmp, $p) }
+    } catch {
+        Remove-Item -LiteralPath "$p.$PID.tmp" -Force -ErrorAction SilentlyContinue
+        if (Get-Command Write-Step -ErrorAction SilentlyContinue) { Write-Step "No se pudo actualizar cache\glass-status.json: $($_.Exception.Message)" -Level Warn }
+    }
+}
+
+function Get-ZKSourceHash([AllowEmptyString()][string]$Source) {
+    <# SHA-256 del codigo de un mod normalizado (saltos de linea LF, sin espacios al final): decide si hay que recompilar. #>
+    $norm = ($Source -replace "`r`n", "`n").TrimEnd()
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($norm)) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
 }
 
 $script:ZKStylerAutoFixKeys = @(
@@ -1064,7 +1081,9 @@ function Install-ZKTranslucentTextPatch {
         return 'translucent-windows'
     }
     $verOf = { param($code) if ($code -match '(?m)^//\s*@version\s+(\S+)') { $Matches[1] } }
-    $upToDate = (Test-Path $local) -and ((& $verOf ([IO.File]::ReadAllText($local))) -eq (& $verOf $patched))
+    # Se compara el codigo COMPLETO (SHA-256), no solo la version: un cambio del parche sin subir "zkNN" tambien recompila
+    $wantHash = Get-ZKSourceHash $patched
+    $upToDate = (Test-Path $local) -and ((Get-ZKSourceHash ([IO.File]::ReadAllText($local))) -eq $wantHash)
     if (-not $upToDate) {
         $isNew = -not (Test-Path $local)
         $tmp = Join-Path $env:TEMP 'zk-translucent-windows.wh.cpp'
@@ -1080,7 +1099,8 @@ function Install-ZKTranslucentTextPatch {
             # Habia una version anterior del parche ya compilada: se conserva (nunca quedan los dos activos)
             Write-Step "Translucent Windows: no se pudo compilar la version nueva del parche; se mantiene la anterior ($($r.Output.Trim()))" -Level Warn
             Invoke-WindhawkCli -Arguments @('mod', 'disable', 'translucent-windows', '--quiet') -AllowFailure | Out-Null
-            Set-ZKGlassStatus 'fallback-old-patch' '' 'la version nueva del parche no compila; se mantiene la anterior.'
+            $old = [IO.File]::ReadAllText($local)
+            Set-ZKGlassStatus 'fallback-old-patch' ([string](& $verOf $old)) 'la version nueva del parche no compila; se mantiene la anterior.' (Get-ZKSourceHash $old)
             return $script:ZKPatchedTwId
         }
         # Restore.ps1 desinstala lo que figura aqui (la copia original vuelve a quedar activa con windhawk-before.zip)
@@ -1088,7 +1108,14 @@ function Install-ZKTranslucentTextPatch {
         Write-Step 'Translucent Windows: texto legible sobre el cristal (parche de contraste compilado)' -Level Ok
     } else { Write-Step 'Translucent Windows: parche de contraste de texto al dia' -Level Skip }
     Invoke-WindhawkCli -Arguments @('mod', 'disable', 'translucent-windows', '--quiet') -AllowFailure | Out-Null
-    Set-ZKGlassStatus 'patched' ([string](& $verOf $patched)) 'parche de ZK-Custom activo.'
+    # El estado refleja lo que Windhawk tiene INSTALADO de verdad (no lo que se pidio): si no coincide, queda marcado
+    $installed = if (Test-Path $local) { [IO.File]::ReadAllText($local) } else { '' }
+    $gotHash = Get-ZKSourceHash $installed
+    if ($gotHash -eq $wantHash) { Set-ZKGlassStatus 'patched' ([string](& $verOf $installed)) 'parche de ZK-Custom activo.' $gotHash }
+    else {
+        Write-Step 'Translucent Windows: el codigo instalado no coincide con el parche esperado (SHA-256 distinto)' -Level Warn
+        Set-ZKGlassStatus 'patch-mismatch' ([string](& $verOf $installed)) 'el codigo instalado no coincide con el parche de esta version de ZK-Custom.' $gotHash
+    }
     $script:ZKPatchedTwId
 }
 

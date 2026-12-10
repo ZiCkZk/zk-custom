@@ -77,3 +77,11 @@ if (Test-Path -LiteralPath $twSrcPath) {
     $okPatch = [bool]$patchedTw -and $patchedTw.Contains('ZK-PATCH text-contrast v16') -and $patchedTw.Contains('ZkUntouchedApps') -and -not $patchedTw.Contains('ZkIsClassicDialog')
 }
 Add-ZKTestResult 'Unit' 'Cristal conservado: instalador/MCT nivel 3, Rufus nivel 1, #32770 sin degradar, tinte >= B0 (zk16)' $(if ($okRules -and $okTint -and $okPatch) { 'PASS' } else { 'FAIL' }) "rules=$okRules, tint=$okTint, zk16=$okPatch"
+
+# 8. Recompilacion por contenido (10/12/2026): el instalador compara el SHA-256 del codigo, no solo "@version zkNN".
+#    Mismo texto de version con distinto codigo -> hash distinto; CRLF/LF y espacios finales -> mismo hash.
+$hA = Get-ZKSourceHash "// @version 1.8.2-zk16`nBORDE 96`n"
+$hB = Get-ZKSourceHash "// @version 1.8.2-zk16`nBORDE 128`n"
+$hC = Get-ZKSourceHash "// @version 1.8.2-zk16`r`nBORDE 96`r`n"
+$okHash = ($hA -ne $hB) -and ($hA -eq $hC) -and ($hA -match '^[0-9a-f]{64}$')
+Add-ZKTestResult 'Unit' 'Instalador del cristal: recompila por SHA-256 del codigo (no solo por version)' $(if ($okHash) { 'PASS' } else { 'FAIL' }) "distinto=$($hA -ne $hB), crlf=$($hA -eq $hC)"

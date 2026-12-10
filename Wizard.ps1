@@ -2998,7 +2998,8 @@ function Update-WindhawkStatus {
     $gs = $null; try { $gp = Join-Path $CacheDir 'glass-status.json'; if (Test-Path $gp) { $gs = Get-Content $gp -Raw -Encoding UTF8 | ConvertFrom-Json } } catch { }
     if ($gs -and $gs.state -ne 'patched') {
         $UI.WhStatus.Text += ' · ⚠ Cristal en modo seguro'
-        $UI.WhStatus.ToolTip = "Translucent Windows usa su versión original: $($gs.detail) Los programas de Solo marco Glass quedan sin cristal y los instaladores sin intervención hasta que el parche vuelva a compilar."
+        $UI.WhStatus.ToolTip = if ($gs.state -eq 'patch-mismatch') { "Translucent Windows tiene instalado un parche distinto al de esta versión de ZK-Custom: $($gs.detail) Pulsa «Aplicar a mi PC» para recompilarlo." }
+                               else { "Translucent Windows usa su versión original: $($gs.detail) Los programas de Solo marco Glass quedan sin cristal y los instaladores sin intervención hasta que el parche vuelva a compilar." }
     }
     $sm = @(); try { $sm = @(Get-ZKSafeModeMods $Root) } catch { }
     if ($sm) { $UI.WhStatus.Text += " · ⚠ Perfil seguro: $($sm -join ', ')"; $UI.WhStatus.ToolTip = "Estos mods cerraron el Explorador tras una aplicación y siguen desactivados. Vuelve a elegirlos y borra cache\zk-safe-mode.json para reactivarlos." }
