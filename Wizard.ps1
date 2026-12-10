@@ -1189,9 +1189,16 @@ $StylerTargets = @{
     settingsapp   = @{ Bg = @('SplitView#RootSplitView > Grid > Grid#ContentRoot > Border > Grid#ContentGrid'); NoRadius = $true }
 }
 
+function Get-OptsStore([string]$Key) {
+    <# Escritura (C-2): la entrada de opciones de una seccion, creada en la configuracion SOLO cuando el usuario cambia algo. #>
+    $o = $State.Config.wizard.options[$Key]
+    if ($null -eq $o) { $o = [ordered]@{}; $State.Config.wizard.options[$Key] = $o }
+    $o
+}
 function Get-Opts($step) {
+    # Solo lectura (C-2): si la seccion aun no tiene opciones guardadas se leen sus valores por defecto sin crear nada
     $o = $State.Config.wizard.options[$step.Key]
-    if (-not $o) { $o = [ordered]@{}; $State.Config.wizard.options[$step.Key] = $o }
+    if ($null -eq $o) { $o = [ordered]@{} }
     $out = @{}
     $specs = @()
     if ($step.Key -in $GroupedFamilySteps -and $step.Opts -ne 'family') { $specs += $OptSpecs.family }
@@ -1926,17 +1933,18 @@ function Get-FolderPreview([string]$hex) {
 }
 function Build-Folders {
     $UI.TweaksList.Children.Clear()
-    if (-not $State.Config.folders) { $State.Config.folders = [ordered]@{} }
+    # Solo lectura (C-2): sin carpetas guardadas se pinta la lista por defecto; la entrada se crea al elegir un color
+    $fd = $State.Config.folders; if ($null -eq $fd) { $fd = [ordered]@{} }
     $known = [ordered]@{}
     foreach ($f in @(@('Desktop', 'Escritorio'), @('MyDocuments', 'Documentos'), @('MyPictures', 'Imágenes'), @('MyMusic', 'Música'), @('MyVideos', 'Vídeos'))) {
         $known[[Environment]::GetFolderPath($f[0])] = $f[1]
     }
     $known[(Join-Path $env:USERPROFILE 'Downloads')] = 'Descargas'
-    foreach ($k in $State.Config.folders.Keys) { if (-not $known.Contains($k)) { $known[$k] = Split-Path $k -Leaf } }
+    foreach ($k in $fd.Keys) { if (-not $known.Contains($k)) { $known[$k] = Split-Path $k -Leaf } }
     $p = Get-Palette (Get-CurrentSel)
     $choices = @('none', $p.primary, $p.secondary, $p.highlight) + $FolderColors
     foreach ($path in $known.Keys) {
-        $cur = [string]$State.Config.folders[$path]
+        $cur = [string]$fd[$path]
         $row = New-Object Windows.Controls.DockPanel -Property @{ Margin = '0,6,0,6' }
         $img = New-Object Windows.Controls.Image -Property @{ Source = (Get-FolderPreview $cur); Width = 44; Height = 44; Margin = '0,0,12,0' }
         [Windows.Controls.DockPanel]::SetDock($img, 'Left'); [void]$row.Children.Add($img)
@@ -1950,7 +1958,7 @@ function Build-Folders {
             $btn = New-Object Windows.Controls.Button -Property @{ Width = 24; Height = 24; Padding = '0'; Margin = '0,0,4,0'; Tag = @{ P = $path; H = $hex }; ToolTip = $(if ($hex -eq 'none') { 'Sin color (como Windows)' } else { $hex }) }
             if ($hex -eq 'none') { $btn.Content = '×'; $btn.Background = (UiB 'C_Surface') } else { $btn.Background = (B $hex) }
             if ($cur -eq $hex -or (-not $cur -and $hex -eq 'none')) { $btn.BorderBrush = (UiB 'C_Text'); $btn.BorderThickness = '2' }
-            $btn.Add_Click({ param($c) $State.Config.folders[$c.Tag.P] = $c.Tag.H; $State.Config.modules.Folders = $true; Add-Pending $StepByKey.folders; Build-Folders; Update-StepList; Request-Render })
+            $btn.Add_Click({ param($c) if ($null -eq $State.Config.folders) { $State.Config.folders = [ordered]@{} }; $State.Config.folders[$c.Tag.P] = $c.Tag.H; $State.Config.modules.Folders = $true; Add-Pending $StepByKey.folders; Build-Folders; Update-StepList; Request-Render })
             [void]$wp.Children.Add($btn)
         }
         [void]$row.Children.Add($wp)
@@ -1960,7 +1968,7 @@ function Build-Folders {
     $add.Add_Click({
         Add-Type -AssemblyName System.Windows.Forms
         $fb = New-Object System.Windows.Forms.FolderBrowserDialog -Property @{ Description = 'Elige la carpeta a la que quieres dar color' }
-        if ($fb.ShowDialog() -eq 'OK') { $State.Config.folders[$fb.SelectedPath] = $FolderColors[5]; $State.Config.modules.Folders = $true; Add-Pending $StepByKey.folders; Build-Folders; Update-StepList; Request-Render }
+        if ($fb.ShowDialog() -eq 'OK') { if ($null -eq $State.Config.folders) { $State.Config.folders = [ordered]@{} }; $State.Config.folders[$fb.SelectedPath] = $FolderColors[5]; $State.Config.modules.Folders = $true; Add-Pending $StepByKey.folders; Build-Folders; Update-StepList; Request-Render }
     })
     [void]$UI.TweaksList.Children.Add($add)
 }
@@ -1975,7 +1983,7 @@ function Select-CustomOrb {
         $rel += "assets/orbs/$name"; $n++
     }
     $step = $StepByKey.startbtn
-    [void](Get-Opts $step); $State.Config.wizard.options.startbtn.customFiles = $rel
+    (Get-OptsStore 'startbtn')['customFiles'] = $rel
     $State.AllItems.Remove('startbtn')
     $it = Find-Item 'startbtn' 'orb-custom'
     if ($it) { Set-Selection $step $it }
@@ -3189,7 +3197,7 @@ function Build-Options {
                 $cb.IsChecked = $(if ($s.On) { $val -ne $s.Off } else { [bool]$val })
                 $cb.Add_Click({ param($c) $sp = $c.Tag; $st = $Steps[$State.Index]
                     $v = if ($sp.On) { $(if ($c.IsChecked) { $sp.On } else { $sp.Off }) } else { [bool]$c.IsChecked }
-                    if ($sp.Cfg) { Set-CfgValue $sp.K $v; Add-Pending $st; Update-StepList; Request-Render } else { $State.Config.wizard.options[$st.Key][$sp.K] = $v; On-OptionChanged $st } })
+                    if ($sp.Cfg) { Set-CfgValue $sp.K $v; Add-Pending $st; Update-StepList; Request-Render } else { (Get-OptsStore $st.Key)[$sp.K] = $v; On-OptionChanged $st } })
                 [void]$UI.OptsList.Children.Add($cb)
             }
             'slider' {
@@ -3197,7 +3205,7 @@ function Build-Options {
                 $lbl = New-Label "$($s.L): $val$($s.U)"
                 $sl = New-Object Windows.Controls.Slider -Property @{ Minimum = $s.Min; Maximum = $s.Max; Value = [double]$val; IsSnapToTickEnabled = $true; TickFrequency = $(if ($s.Step) { $s.Step } else { 1 }); Tag = @{ S = $s; L = $lbl } }
                 $sl.Add_ValueChanged({ param($c) $sp = $c.Tag.S; $v = [int]$c.Value; $c.Tag.L.Text = "$($sp.L): $v$($sp.U)"; $st = $Steps[$State.Index]
-                    if ($sp.Cfg) { Set-CfgValue $sp.K $v; Add-Pending $st; $State.OptTimerStep = $null } else { $State.Config.wizard.options[$st.Key][$sp.K] = $v; $State.OptTimerStep = $st }
+                    if ($sp.Cfg) { Set-CfgValue $sp.K $v; Add-Pending $st; $State.OptTimerStep = $null } else { (Get-OptsStore $st.Key)[$sp.K] = $v; $State.OptTimerStep = $st }
                     $OptTimer.Stop(); $OptTimer.Start() })
                 [void]$UI.OptsList.Children.Add($lbl); [void]$UI.OptsList.Children.Add($sl)
             }
@@ -3206,13 +3214,13 @@ function Build-Options {
                 $wp = New-Object Windows.Controls.WrapPanel
                 $tb = New-Object Windows.Controls.TextBox -Property @{ Text = $val; Width = 74; Margin = '0,0,6,4'; ToolTip = 'Color en hexadecimal, por ejemplo #7AA2F7. Vacío = automático'; Tag = $s }
                 $tb.Add_LostFocus({ param($c) $t = $c.Text.Trim(); if ($t -and $t -notmatch '^#[0-9A-Fa-f]{6}$') { $c.Text = ''; $t = '' }
-                    $st = $Steps[$State.Index]; $State.Config.wizard.options[$st.Key][$c.Tag.K] = $t; On-OptionChanged $st })
+                    $st = $Steps[$State.Index]; (Get-OptsStore $st.Key)[$c.Tag.K] = $t; On-OptionChanged $st })
                 [void]$wp.Children.Add($tb)
                 foreach ($hex in @('', $p.primary, $p.secondary, $p.highlight, $p.base, $p.surface, $p.text, '#FFFFFF', '#000000')) {
                     $btn = New-Object Windows.Controls.Button -Property @{ Width = 20; Height = 20; Padding = '0'; Margin = '0,0,3,4'; Tag = @{ S = $s; H = $hex; T = $tb }; ToolTip = $(if ($hex) { $hex } else { 'Automático (el del tema)' }) }
                     $btn.Background = $(if ($hex) { B $hex } else { UiB 'C_Surface' }); if (-not $hex) { $btn.Content = 'A'; $btn.FontSize = 10 }
                     if ($val -eq $hex -and $hex) { $btn.BorderBrush = UiB 'C_Text' }
-                    $btn.Add_Click({ param($c) $st = $Steps[$State.Index]; $c.Tag.T.Text = $c.Tag.H; $State.Config.wizard.options[$st.Key][$c.Tag.S.K] = $c.Tag.H; On-OptionChanged $st; Build-Options })
+                    $btn.Add_Click({ param($c) $st = $Steps[$State.Index]; $c.Tag.T.Text = $c.Tag.H; (Get-OptsStore $st.Key)[$c.Tag.S.K] = $c.Tag.H; On-OptionChanged $st; Build-Options })
                     [void]$wp.Children.Add($btn)
                 }
                 [void]$UI.OptsList.Children.Add($wp)
@@ -3222,7 +3230,7 @@ function Build-Options {
                 $cmb = New-Object Windows.Controls.ComboBox -Property @{ ItemsSource = $s.Choices; Tag = $s; Foreground = '#1A1B26' }
                 $cmb.SelectedItem = $(if ($val) { $val } else { $s.D })
                 $cmb.Add_SelectionChanged({ param($c) if ($State.Loading) { return }; $st = $Steps[$State.Index]
-                    if ($c.Tag.Cfg) { Set-CfgValue $c.Tag.K $c.SelectedItem; Add-Pending $st; Update-StepList } else { $State.Config.wizard.options[$st.Key][$c.Tag.K] = $c.SelectedItem; On-OptionChanged $st } })
+                    if ($c.Tag.Cfg) { Set-CfgValue $c.Tag.K $c.SelectedItem; Add-Pending $st; Update-StepList } else { (Get-OptsStore $st.Key)[$c.Tag.K] = $c.SelectedItem; On-OptionChanged $st } })
                 [void]$UI.OptsList.Children.Add($cmb)
             }
             'wallhaven' {
@@ -3413,10 +3421,12 @@ function Select-LocalWallpaper {
 # ---------------- Constructor interactivo del Reloj de la barra (1, 2 o 3 líneas) ----------------
 
 function Get-ClockBuilderState {
+    <# Solo lectura (C-2): el constructor guardado o, si aun no hay, un borrador por defecto en memoria. Abrir o pintar
+       la seccion Reloj nunca escribe en la configuracion; solo Apply-ClockBuilderToConfig (acciones del usuario) lo guarda. #>
     $co = $State.Config.wizard.options.clock
-    if (-not $co) { $co = [ordered]@{}; $State.Config.wizard.options.clock = $co }
-    if (-not $co.builder) {
-        $co.builder = [ordered]@{
+    if ($co -and $co.builder) { return $co.builder }
+    if (-not $State.ClockBuilder) {
+        $State.ClockBuilder = [ordered]@{
             enabled    = $true
             linesCount = 2
             alignment  = 'Derecha'
@@ -3429,7 +3439,7 @@ function Get-ClockBuilderState {
             )
         }
     }
-    $co.builder
+    $State.ClockBuilder
 }
 
 function Get-ClockLineFormatString($line, [string]$sep, [string]$city) {
@@ -3496,8 +3506,9 @@ function Resolve-ClockLineColor($Line, [int]$LineIdx, $DesktopPalette, [string]$
 
 function Get-ClockBuilderPreviewInfo($Palette, [string]$DefaultTextColor) {
     $co = $State.Config.wizard.options.clock
-    if (-not $co -or -not $co.builder -or -not $co.builder.enabled) { return $null }
-    $b = $co.builder
+    # El constructor guardado; en la propia seccion Reloj, tambien el borrador que muestra el panel (sin guardarlo: C-2)
+    $b = if ($co -and $co.builder) { $co.builder } elseif ($Steps[$State.Index].Key -eq 'clock') { Get-ClockBuilderState } else { $null }
+    if (-not $b -or -not $b.enabled) { return $null }
     $n = [Math]::Max(1, [Math]::Min(3, [int]$b.linesCount))
     $sep = if ($null -ne $b.separator) { [string]$b.separator } else { ' · ' }
     $city = [string]$b.city
@@ -3524,6 +3535,10 @@ function Apply-ClockBuilderToConfig {
     param([switch]$ResetWindows)
     $step = $StepByKey['clock']
     $b = Get-ClockBuilderState
+    # El usuario ha cambiado algo: ahora si se guarda el constructor (si era el borrador por defecto, se engancha)
+    $co = $State.Config.wizard.options.clock
+    if (-not $co) { $co = [ordered]@{}; $State.Config.wizard.options.clock = $co }
+    if (-not $co.builder) { $co.builder = $b; $State.ClockBuilder = $null }
     if ($ResetWindows) {
         $b.enabled = $false
         $State.Config.wizard.selections.clock = 'none'
@@ -4445,7 +4460,7 @@ function Start-Undo {
 function Set-StartMenuArtFile([string]$relPath, [string]$name) {
     if (-not $relPath) { Set-Status 'No se pudo cargar ese arte PNG.'; return }
     if (-not $State.Config.wizard.options.startmenu) { $State.Config.wizard.options.startmenu = [ordered]@{} }
-    $State.Config.wizard.options.startmenu.hudArtFile = $relPath
+    (Get-OptsStore 'startmenu')['hudArtFile'] = $relPath
     $it = Find-Item 'startmenu' $State.Config.wizard.selections.startmenu
     if (-not $it -or $it.Id -eq 'none') { $it = Find-Item 'startmenu' 'hud-valorant-sm' }
     if ($it) { Set-Selection $StepByKey['startmenu'] $it }
@@ -4683,7 +4698,7 @@ function Select-ExplorerWatermark {
     $name = 'wm-' + (Get-Date -Format 'yyyyMMddHHmmss') + [IO.Path]::GetExtension($dlg.FileName).ToLower()
     Copy-Item $dlg.FileName (Join-Path $dir $name) -Force
     if (-not $State.Config.wizard.options.explorer) { $State.Config.wizard.options.explorer = [ordered]@{} }
-    $State.Config.wizard.options.explorer.explArtFile = "assets/explorer/$name"
+    (Get-OptsStore 'explorer')['explArtFile'] = "assets/explorer/$name"
     $it = Find-Item 'explorer' $State.Config.wizard.selections.explorer
     if (-not $it -or $it.Id -eq 'none') { $it = Find-Item 'explorer' 'Matter' }
     if ($it) { Set-Selection $StepByKey['explorer'] $it }
@@ -4719,13 +4734,13 @@ function Invoke-SyncCharacterPack {
         Set-OrbEntry $relOrb (Get-Opts $StepByKey['startbtn'])
         # 2. Menú Inicio
         if (-not $State.Config.wizard.options.startmenu) { $State.Config.wizard.options.startmenu = [ordered]@{} }
-        $State.Config.wizard.options.startmenu.hudArtFile = "assets/startmenu/$smName"
+        (Get-OptsStore 'startmenu')['hudArtFile'] = "assets/startmenu/$smName"
         $itSm = Find-Item 'startmenu' $State.Config.wizard.selections.startmenu
         if (-not $itSm -or $itSm.Id -eq 'none') { $itSm = Find-Item 'startmenu' 'TranslucentStartMenu' }
         if ($itSm) { Set-Selection $StepByKey['startmenu'] $itSm }
         # 3. Explorador
         if (-not $State.Config.wizard.options.explorer) { $State.Config.wizard.options.explorer = [ordered]@{} }
-        $State.Config.wizard.options.explorer.explArtFile = "assets/explorer/$exName"
+        (Get-OptsStore 'explorer')['explArtFile'] = "assets/explorer/$exName"
         $itEx = Find-Item 'explorer' $State.Config.wizard.selections.explorer
         if (-not $itEx -or $itEx.Id -eq 'none') { $itEx = Find-Item 'explorer' 'Matter' }
         if ($itEx) { Set-Selection $StepByKey['explorer'] $itEx }
@@ -4743,7 +4758,7 @@ function Select-StartMenuHudArt {
     $name = 'art-' + (Get-Date -Format 'yyyyMMddHHmmss') + [IO.Path]::GetExtension($dlg.FileName).ToLower()
     Copy-Item $dlg.FileName (Join-Path $dir $name) -Force
     if (-not $State.Config.wizard.options.startmenu) { $State.Config.wizard.options.startmenu = [ordered]@{} }
-    $State.Config.wizard.options.startmenu.hudArtFile = "assets/startmenu/$name"
+    (Get-OptsStore 'startmenu')['hudArtFile'] = "assets/startmenu/$name"
     $it = Find-Item 'startmenu' $State.Config.wizard.selections.startmenu
     if (-not $it -or $it.Id -eq 'none') { $it = Find-Item 'startmenu' 'hud-valorant-sm' }
     if ($it) { Set-Selection $StepByKey['startmenu'] $it }
@@ -5116,6 +5131,100 @@ if ($SelfTest -and $Snapshot) {
     return
 }
 if ($SelfTest) {
+    # TEST 0 (C-2): navegar es de solo lectura. Se recorren TODAS las secciones seguidas, sin restaurar nada entre
+    # vistas, y la configuracion + los cambios pendientes tienen que quedar identicos byte a byte (SHA-256). Dos pasadas:
+    # con la configuracion cargada y con la configuracion fija de Golden (sin bloques de reloj, bateria, carpetas...: asi
+    # la prueba no depende de lo que ya tenga el config.json de quien la ejecute).
+    $navSnap = {
+        $flat = [ordered]@{}
+        $walk = { param($o, [string]$p)
+            # Contenedores vacios y tipo de cada valor incluidos: un [] o {} nuevo, o "30" en lugar de 30, tambien es escribir
+            if ($o -is [System.Collections.IDictionary]) { $flat["$p{}"] = $o.Count; foreach ($k in @($o.Keys)) { & $walk $o[$k] "$p.$k" } }
+            elseif ($o -is [pscustomobject]) { $flat["$p{}"] = @($o.PSObject.Properties).Count; foreach ($q in $o.PSObject.Properties) { & $walk $q.Value "$p.$($q.Name)" } }
+            elseif ($o -is [System.Collections.IEnumerable] -and $o -isnot [string]) { $n = 0; foreach ($x in $o) { & $walk $x "$p[$n]"; $n++ }; $flat["$p[]"] = $n }
+            elseif ($null -eq $o) { $flat[$p] = '<null>' }
+            else { $flat[$p] = "$($o.GetType().Name):$o" } }
+        & $walk $State.Config 'config'
+        $flat['state.Pending'] = (@($State.Pending) -join ',')
+        $flat['state.Dirty'] = [string]$State.Dirty
+        $flat
+    }
+    $navHash = { param($f) $b = [Text.Encoding]::UTF8.GetBytes((($f.Keys | ForEach-Object { "$_=$($f[$_])" }) -join "`n"))
+        $sha = [Security.Cryptography.SHA256]::Create(); try { [BitConverter]::ToString($sha.ComputeHash($b)) -replace '-', '' } finally { $sha.Dispose() } }
+    # Con la ventana mostrada (fuera de pantalla) y el despachador vacio tras cada vista, como la ve el usuario: los
+    # eventos Loaded/SelectionChanged/ValueChanged de los controles solo se disparan asi
+    $navPump = { $Window.Dispatcher.Invoke([Action]{ }, [Windows.Threading.DispatcherPriority]::ApplicationIdle) }
+    $navWalk = { param([string]$Label)
+        $State.ClockBuilder = $null; $State.AllItems.Clear(); Update-StepList; Show-Step 0; & $navPump
+        $h0 = & $navHash (& $navSnap); $prev = & $navSnap; $bad = @()
+        foreach ($i in 0..($Steps.Count - 1)) {
+            Show-Step $i; & $navPump; Start-Sleep -Milliseconds 150; & $navPump
+            $cur = & $navSnap
+            if ((& $navHash $cur) -ne (& $navHash $prev)) {
+                $keys = @(@($cur.Keys) + @($prev.Keys) | Sort-Object -Unique | Where-Object { $cur[$_] -ne $prev[$_] })
+                $bad += "[$Label] $($Steps[$i].Title): $(($keys | Select-Object -First 4) -join ', ')$(if ($keys.Count -gt 4) { " (+$($keys.Count - 4))" })"
+            }
+            $prev = $cur
+        }
+        Show-Step 0; & $navPump
+        if ((& $navHash (& $navSnap)) -ne $h0 -and -not $bad) { $bad += "[$Label] el estado final no coincide con el inicial" }
+        [pscustomobject]@{ Bad = $bad; Hash = $h0 }
+    }
+    $navWasVisible = $Window.IsVisible
+    if (-not $navWasVisible) { $Window.ShowActivated = $false; $Window.ShowInTaskbar = $false; $Window.WindowStartupLocation = 'Manual'; $Window.Left = [Windows.SystemParameters]::VirtualScreenLeft - 3200; $Window.Top = 0; $Window.Show() }
+    $navCfg = $State.Config; $navPend = @($State.Pending); $navDirty = $State.Dirty
+    try {
+        $navR1 = & $navWalk 'config cargada'
+        $State.Config = Read-Json (Join-Path $Root 'tests\golden\fixture-config.json'); $State.Pending.Clear(); $State.Dirty = $false
+        $navR2 = & $navWalk 'config minima de Golden'
+    } finally {
+        $State.Config = $navCfg; $State.Pending.Clear(); foreach ($p in $navPend) { [void]$State.Pending.Add($p) }; $State.Dirty = $navDirty
+        $State.ClockBuilder = $null; $State.AllItems.Clear(); Update-StepList; Show-Step 0
+        if (-not $navWasVisible) { $Window.Hide() }
+    }
+    $navBad = @($navR1.Bad) + @($navR2.Bad)
+    if ($navBad.Count) { throw "FAIL TEST 0 (C-2): abrir secciones cambio la configuracion o el estado sin que el usuario eligiera nada -> $($navBad -join ' | ')" }
+    "[PASS] Navegacion de solo lectura: $($Steps.Count) secciones seguidas x 2 configuraciones, SHA-256 de configuracion y estado identico ($($navR1.Hash.Substring(0, 12))... / $($navR2.Hash.Substring(0, 12))...)"
+
+    # TEST 0b (C-2): la otra cara. Separar lectura (Get-Opts) y escritura (Get-OptsStore) no puede romper el guardado:
+    # partiendo de una configuracion SIN esas entradas, elegir de verdad en Sonidos, Carpetas y un interruptor de
+    # opciones las crea, y sobreviven a guardar y releer config.json (en la carpeta de pruebas, nunca la del usuario).
+    $wrClick = { param($b) $b.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent, $b))) }
+    $wrBad = @()
+    if (-not $navWasVisible) { $Window.Show() }
+    try {
+        $State.Config = Read-Json (Join-Path $Root 'tests\golden\fixture-config.json'); $State.Pending.Clear(); $State.Dirty = $false
+        $State.Config.Remove('folders'); $State.Config.wizard.options.Remove('battery'); $State.Config.wizard.options.Remove('sounds'); $State.AllItems.Clear()
+        # Sonidos: elegir un esquema de la lista
+        Show-Step ([array]::IndexOf(@($Steps | ForEach-Object { $_.Key }), 'sounds')); & $navPump
+        $wrSnd = @(Get-StepItems $StepByKey.sounds | Where-Object { $_.Id -ne 'none' })[0]
+        $UI.Items.SelectedItem = $wrSnd; & $navPump
+        # Carpetas: pulsar un color en la fila de Documentos
+        Show-Step ([array]::IndexOf(@($Steps | ForEach-Object { $_.Key }), 'folders')); & $navPump
+        $wrDocs = [Environment]::GetFolderPath('MyDocuments'); $wrHex = $FolderColors[2]
+        $wrBtn = $null
+        foreach ($row in @($UI.TweaksList.Children)) { if ($row -is [Windows.Controls.DockPanel]) { foreach ($ch in $row.Children) { if ($ch -is [Windows.Controls.WrapPanel]) { foreach ($b in $ch.Children) { if ($b.Tag.P -eq $wrDocs -and $b.Tag.H -eq $wrHex) { $wrBtn = $b } } } } } }
+        if ($wrBtn) { & $wrClick $wrBtn; & $navPump } else { $wrBad += 'no aparece el boton de color de Documentos' }
+        # Opciones (Get-OptsStore): el primer interruptor propio de Bateria
+        Show-Step ([array]::IndexOf(@($Steps | ForEach-Object { $_.Key }), 'battery')); & $navPump
+        $wrCb = @($UI.OptsList.Children | Where-Object { $_ -is [Windows.Controls.CheckBox] -and -not $_.Tag.Cfg -and $_.Tag.K -and -not $_.Tag.On })[0]
+        $wrVal = $null
+        if ($wrCb) { $wrCb.IsChecked = -not $wrCb.IsChecked; $wrVal = [bool]$wrCb.IsChecked; & $wrClick $wrCb; & $navPump } else { $wrBad += 'Bateria no tiene interruptores propios' }
+        $wrPath = Save-WizardConfig
+        $wrBack = Read-Json $wrPath
+        if (-not $wrSnd -or [string]$wrBack.wizard.selections.sounds -ne $wrSnd.Id) { $wrBad += "Sonidos: se eligio '$($wrSnd.Id)' y se guardo '$($wrBack.wizard.selections.sounds)'" }
+        if ($wrBtn -and [string]$wrBack.folders[$wrDocs] -ne $wrHex) { $wrBad += "Carpetas: se eligio $wrHex y se guardo '$($wrBack.folders[$wrDocs])'" }
+        if ($wrBtn -and -not $wrBack.modules.Folders) { $wrBad += 'Carpetas: el modulo Folders no quedo activado' }
+        if ($wrCb -and ($null -eq $wrBack.wizard.options.battery -or $wrBack.wizard.options.battery[$wrCb.Tag.K] -ne $wrVal)) { $wrBad += "Bateria: $($wrCb.Tag.K)=$wrVal no se guardo" }
+        foreach ($k in 'sounds', 'folders', 'battery') { if ($k -notin @($State.Pending)) { $wrBad += "$k no quedo como cambio pendiente" } }
+    } finally {
+        $State.Config = $navCfg; $State.Pending.Clear(); foreach ($p in $navPend) { [void]$State.Pending.Add($p) }; $State.Dirty = $navDirty
+        $State.ClockBuilder = $null; $State.AllItems.Clear(); Update-StepList; Show-Step 0
+        if (-not $navWasVisible) { $Window.Hide() }
+    }
+    if ($wrBad.Count) { throw "FAIL TEST 0b (C-2): una eleccion real no se guardo -> $($wrBad -join ' | ')" }
+    "[PASS] Escritura tras C-2: Sonidos ($($wrSnd.Id)), Carpetas (Documentos $wrHex) y Bateria ($($wrCb.Tag.K)=$wrVal) se crean al elegir y sobreviven a guardar y releer config.json"
+
     $report = foreach ($i in 0..($Steps.Count - 1)) {
         Show-Step $i
         $s = $Steps[$i]
