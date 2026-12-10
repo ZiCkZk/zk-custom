@@ -1032,13 +1032,15 @@ function ConvertTo-ZKPatchedTranslucentSource {
         (& $norm $script:ZKTintedGlassFamily.TrimEnd()) + $nl + $m.Value +
         "$nl    if (ZkIsUntouchedApp() || ZkIsCaptionApp())   // ZK-PATCH: sin cristal interior$nl        return DwmExtendFrameIntoClientArea_orig(hWnd, pMarInset);" })
     $out = [regex]::Replace($out, $rxHandle, { param($m) "$($m.Value)$nl    if (ZkCaptionOnlyEffects(hWnd))   // ZK-PATCH$nl        return;$nl" + (& $norm $script:ZKTintedGlassHandle.TrimEnd()) })
-    # zk16 (C-5): borde visible en botones y desplegables (familias BP_PUSHBUTTON y CP_READONLY/CP_BORDER). El original los
+    # zk16 (C-5) / zk17 (BUG-002): borde visible en botones, desplegables y cuadros de texto (BP_PUSHBUTTON, CP_READONLY/CP_BORDER, EP_EDITBORDER). El original los
     # dibuja con un borde gris al 38 % (alfa 96) que se funde con el cristal tintado: 1,11:1 sobre un fondo claro. Al 50 %
     # (alfa 128) se distingue sobre fondos claros (1,47:1) y oscuros (2,2:1) sin cambiar su relleno; al 63 % el OCR ya no leia las etiquetas sobre negro. Opcional (todo o nada).
     $edgeFix = [ordered]@{
         'pRenderTarget->CreateSolidColorBrush(MyD2D1Color(96, 112, 112, 112), &borderBrush);' = 'pRenderTarget->CreateSolidColorBrush(MyD2D1Color(128, 128, 128, 128), &borderBrush);   // ZK-PATCH control-edge'
         '        Brush->SetColor(MyD2D1Color(96, 112, 112, 112));' = '        Brush->SetColor(MyD2D1Color(128, 128, 128, 128));   // ZK-PATCH control-edge'
         '(iStateId == CBXS_HOT) ? MyD2D1Color(128, 160, 160, 160) : MyD2D1Color(96, 128, 128, 128);' = '(iStateId == CBXS_HOT) ? MyD2D1Color(160, 160, 160, 160) : MyD2D1Color(128, 128, 128, 128);   // ZK-PATCH control-edge'
+        # zk17 (BUG-002): el borde del cuadro de texto (EP_EDITBORDER, p. ej. ttk.Entry con el tema nativo de Tk) seguia al 38 %: 1,24:1 sobre blanco
+        '(iStateId == ETS_HOT) ? MyD2D1Color(128, 160, 160, 160) : MyD2D1Color(96, 112, 112, 112);' = '(iStateId == ETS_HOT) ? MyD2D1Color(160, 160, 160, 160) : MyD2D1Color(128, 128, 128, 128);   // ZK-PATCH control-edge'
     }
     if (@($edgeFix.Keys | Where-Object { ([regex]::Matches($out, [regex]::Escape($_))).Count -ne 1 }).Count -eq 0) {
         foreach ($k in $edgeFix.Keys) { $out = $out.Replace($k, $edgeFix[$k]) }
@@ -1059,7 +1061,7 @@ function ConvertTo-ZKPatchedTranslucentSource {
     # (fondo DirectUI de tipo 1, "cp_hub_frame") y el mod solo oscurecia el tipo 4 -> lateral blanco y, tras recargas,
     # elementos sin pintar. Medido el 02/12/2026: con 1 y 4 la pagina completa queda sobre cristal y legible. Opcional.
     $out = $out.Replace('        if (v45 == 4)', '        if (v45 == 4 || v45 == 1)   // ZK-PATCH: Panel de control con el estilo de pagina nuevo')    # Version propia para que se vea en Windhawk que es la version con el parche (sube con cada version del parche)
-    [regex]::Replace($out, '(?m)^(//\s*@version\s+)(\S+)\s*$', { param($m) "$($m.Groups[1].Value)$($m.Groups[2].Value)-zk16" }, 1)
+    [regex]::Replace($out, '(?m)^(//\s*@version\s+)(\S+)\s*$', { param($m) "$($m.Groups[1].Value)$($m.Groups[2].Value)-zk17" }, 1)
 }
 
 $script:ZKPatchedTwId = 'local@translucent-windows'

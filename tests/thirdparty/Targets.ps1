@@ -50,20 +50,22 @@ $StopSecurityDialog = {
     if ($ctx.Exe) { Remove-Item -LiteralPath $ctx.Exe -Force -ErrorAction SilentlyContinue }
 }
 
-$ThirdTargets = @(
+# Ventana Tkinter (familia TkTopLevel). Modo 'nativo': ttk con el tema del sistema; modo 'uvr': la estructura de
+# Ultimate Vocal Remover (BUG-002): sin conciencia de DPI, imagen de cabecera oscura y tema ttk oscuro propio.
+function New-ZKTkTarget([string]$Id, [string]$Mode) {
     @{
-        Id = 'tk-fixture'; Family = 'TkTopLevel'; Bug = 'BUG-002'
-        Expected = @('Texto de prueba ZK', 'Boton ZK', 'Opcion ZK', 'Casilla ZK')
+        Id = $Id; Family = "TkTopLevel ($Mode)"; Bug = 'BUG-002'
+        Expected = @('Texto de prueba ZK', 'Boton ZK', 'Opcion ZK', 'Casilla ZK', 'Boton ttk ZK', 'Casilla ttk ZK')
         Prepare = {
             $py = Get-Command py.exe -ErrorAction SilentlyContinue
             if (-not $py) { $ctx.Skip = 'Python (py.exe) no esta instalado: no se puede crear la ventana Tkinter.'; return }
             $ctx.Py = $py.Source
         }
         Start = {
-            $ctx.Geo = Join-Path $ThirdTmp 'tk-geometry.json'
+            $ctx.Geo = Join-Path $ThirdTmp "$($t.Id)-geometry.json"
             Remove-Item -LiteralPath $ctx.Geo -Force -ErrorAction SilentlyContinue
             $fx = Join-Path $Root 'tests\thirdparty\fixtures\tk_fixture.py'
-            $ctx.Proc = Start-Process -FilePath $ctx.Py -ArgumentList @('-3', '-I', "`"$fx`"", '160', '160', "`"$($ctx.Geo)`"", '120') -WindowStyle Hidden -PassThru
+            $ctx.Proc = Start-Process -FilePath $ctx.Py -ArgumentList @('-3', '-I', "`"$fx`"", '160', '160', "`"$($ctx.Geo)`"", '120', $t.Mode) -WindowStyle Hidden -PassThru
         }
         Find = {
             if (-not (Test-Path -LiteralPath $ctx.Geo)) { return [IntPtr]::Zero }
@@ -85,7 +87,42 @@ $ThirdTargets = @(
             if ($ctx.Hwnd) { [ZKThird.Native]::Close($ctx.Hwnd) }
             if ($ctx.Proc -and -not $ctx.Proc.WaitForExit(3000)) { try { $ctx.Proc.Kill() } catch { } }
         }
+        Mode = $Mode
     }
+}
+
+# Ultimate Vocal Remover real (BUG-002). Pesado (arranca PyTorch, ~10 s): solo con -IncludeHeavyApps.
+$UvrTarget = @{
+    Id = 'uvr-real'; Family = 'TkTopLevel (UVR 5.6.1 real)'; Bug = 'BUG-002'; Heavy = $true
+    Expected = @('Select Input', 'Select Output', 'CHOOSE PROCESS METHOD', 'Start Processing')
+    Prepare = {
+        $keys = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+        $loc = @(Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match 'Ultimate Vocal Remover' } | ForEach-Object { $_.InstallLocation }) | Select-Object -First 1
+        $ctx.Exe = if ($loc) { Join-Path $loc 'UVR.exe' } else { '' }
+        if (-not $ctx.Exe -or -not (Test-Path -LiteralPath $ctx.Exe)) { $ctx.Skip = 'Ultimate Vocal Remover no esta instalado.' }
+    }
+    Start = { $ctx.Proc = Start-Process -FilePath $ctx.Exe -WorkingDirectory (Split-Path $ctx.Exe) -PassThru }
+    Find = {
+        # La ventana puede vivir en el proceso lanzado o en un hijo suyo
+        $ids = @([uint32]$ctx.Proc.Id) + @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($ctx.Proc.Id)" -ErrorAction SilentlyContinue | ForEach-Object { [uint32]$_.ProcessId })
+        foreach ($id in $ids) {
+            $w = @([ZKThird.Native]::TopWindows($id, 'TkTopLevel') | Where-Object { $_.WindowRect.Width -gt 300 }) | Select-Object -First 1
+            if ($w) { $ctx.WinPid = $w.Pid; return $w.Hwnd }
+        }
+        [IntPtr]::Zero
+    }
+    Stop = {
+        if ($ctx.Hwnd -and [ZKThird.Native]::Alive($ctx.Hwnd)) { [ZKThird.Native]::Close($ctx.Hwnd) }
+        foreach ($id in @($ctx.WinPid, $ctx.Proc.Id) | Where-Object { $_ }) {
+            $pr = Get-Process -Id $id -ErrorAction SilentlyContinue
+            if ($pr -and -not $pr.WaitForExit(5000)) { try { $pr.Kill() } catch { } }
+        }
+    }
+}
+$ThirdTargets = @(
+    (New-ZKTkTarget 'tk-fixture' 'nativo')
+    (New-ZKTkTarget 'tk-fixture-uvr' 'uvr')
+    $UvrTarget
     @{
         Id = 'security-dialog'; Family = '#32770'; Bug = 'BUG-001'
         # La ruta del archivo no se pide al OCR (lee mal las barras); su legibilidad la mide el contraste de su texto

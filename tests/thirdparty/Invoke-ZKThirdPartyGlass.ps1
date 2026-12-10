@@ -15,9 +15,13 @@
     powershell -STA -ExecutionPolicy Bypass -File tests\thirdparty\Invoke-ZKThirdPartyGlass.ps1
 .EXAMPLE
     powershell -STA -ExecutionPolicy Bypass -File tests\thirdparty\Invoke-ZKThirdPartyGlass.ps1 -Only security-dialog
+.EXAMPLE
+    powershell -STA -ExecutionPolicy Bypass -File tests\thirdparty\Invoke-ZKThirdPartyGlass.ps1 -IncludeHeavyApps
 #>
 param(
     [string[]]$Only,
+    # Incluye las apps reales pesadas (Ultimate Vocal Remover): fuera de la corrida rapida por defecto
+    [switch]$IncludeHeavyApps,
     # Borde/marca: los botones nativos de Windows 11 en modo oscuro rondan 1,3-1,5:1; por debajo de 1,25:1 el control
     # es practicamente invisible (sintoma del BUG-002). No es el 3:1 de WCAG 1.4.11, que Windows tampoco cumple.
     [ValidateRange(1.0, 21.0)][double]$MinEdgeContrast = 1.25,
@@ -53,6 +57,7 @@ Write-Host '=== ZK-Custom :: Bateria de apps de terceros con cristal (no uses el
 
 foreach ($t in $ThirdTargets) {
     if ($Only -and $t.Id -notin $Only) { continue }
+    if ($t.Heavy -and -not $IncludeHeavyApps) { continue }
     $ctx = @{ Skip = $null; Hwnd = [IntPtr]::Zero }
     try {
         if ($t.Prepare) { . $t.Prepare }
