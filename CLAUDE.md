@@ -27,5 +27,5 @@ Notas:
 - Las ideas nuevas van a `BACKLOG_V2.md` antes de implementarse.
 - Nunca se suben ni se modifican estos archivos personales del usuario: `config.json`, `profiles/`, `catalog/generated/*.json`, `palacio-mental/`.
 - Nunca ejecutar como prueba: `Install.ps1` sin `-DryRun`, `Restore.ps1` ni el reinicio de fábrica.
-- La legibilidad nunca se arregla quitando el cristal. Los arreglos se aplican por clase de ventana o familia de control, nunca por ejecutable.
+- Cristal interior por lista blanca (`compat.glassApps`, BUG-006/007): fuera de la lista blanca, solo marco nativo por diseño. Dentro de ella, los arreglos siguen siendo por clase de ventana o familia de control, nunca por ejecutable, y nunca se quita el cristal para arreglar la legibilidad.
 - Codificación: `.ps1`/`.psm1` en UTF-8 con BOM. `.json`/`.md` en UTF-8 sin BOM. Respetar el salto de línea que ya tenga cada archivo.

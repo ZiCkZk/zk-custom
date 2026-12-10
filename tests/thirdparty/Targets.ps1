@@ -10,6 +10,8 @@
 #   Controls      (opcional) name -> @{ Rect; Kind }. Kind: text (contraste WCAG del texto), edge (borde del
 #                 control distinguible del fondo) o mark (marca de una casilla).
 #   Size          (opcional) Tamaño al que se lleva la ventana (ancho, alto).
+#   Interior      (opcional) 'cristal' u 'opaco' (BUG-006/007): lo que tiene que ser el interior con la regla de lista
+#                 blanca. Probe = zona vacia del interior en fracciones de la ventana (x0, y0, x1, y1).
 #   Expected      Textos que el OCR tiene que leer; alternativas por idioma separadas por '|'.
 #   Stop          Cierra el fixture sin dejar nada abierto (nunca acepta el dialogo de seguridad).
 
@@ -55,6 +57,8 @@ $StopSecurityDialog = {
 function New-ZKTkTarget([string]$Id, [string]$Mode) {
     @{
         Id = $Id; Family = "TkTopLevel ($Mode)"; Bug = 'BUG-002'
+        # python.exe no esta en la lista blanca (zk20): TkTopLevel lleva cristal solo si su fondo pintado es oscuro
+        Interior = $(if ($Mode -eq 'oscuro') { 'cristal' } else { 'opaco' }); Probe = @(0.55, 0.62, 0.92, 0.88)
         Expected = @('Texto de prueba ZK', 'Boton ZK', 'Opcion ZK', 'Casilla ZK', 'Boton ttk ZK', 'Casilla ttk ZK')
         Prepare = {
             $py = Get-Command py.exe -ErrorAction SilentlyContinue
@@ -94,6 +98,7 @@ function New-ZKTkTarget([string]$Id, [string]$Mode) {
 # Ultimate Vocal Remover real (BUG-002). Pesado (arranca PyTorch, ~10 s): solo con -IncludeHeavyApps.
 $UvrTarget = @{
     Id = 'uvr-real'; Family = 'TkTopLevel (UVR 5.6.1 real)'; Bug = 'BUG-002'; Heavy = $true
+    Interior = 'cristal'; Probe = @(0.04, 0.55, 0.33, 0.61)   # fondo oscuro propio: cristal por familia sin lista blanca
     Expected = @('Select Input', 'Select Output', 'CHOOSE PROCESS METHOD', 'Start Processing')
     Prepare = {
         $keys = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
@@ -122,9 +127,11 @@ $UvrTarget = @{
 $ThirdTargets = @(
     (New-ZKTkTarget 'tk-fixture' 'nativo')
     (New-ZKTkTarget 'tk-fixture-uvr' 'uvr')
+    (New-ZKTkTarget 'tk-fixture-dark' 'oscuro')
     $UvrTarget
     @{
         Id = 'security-dialog'; Family = '#32770'; Bug = 'BUG-001'
+        Interior = 'cristal'; Probe = @(0.05, 0.58, 0.5, 0.63)
         # La ruta del archivo no se pide al OCR (lee mal las barras); su legibilidad la mide el contraste de su texto
         Expected = $SecurityDialogExpected
         Prepare = $PrepareDummyExe
@@ -146,7 +153,8 @@ $ThirdTargets = @(
         # BUG-001 tal como lo vio el usuario: abrir una descarga desde Opera. El dialogo vive DENTRO del proceso del
         # navegador y recibe su regla de cristal por nombre de proceso. Anfitrion minimo llamado opera.exe que solo
         # llama a IAttachmentExecute::Prompt (nunca Execute).
-        Id = 'security-dialog-opera'; Family = '#32770 en opera.exe'; Bug = 'BUG-001'
+        Id = 'security-dialog-opera'; Family = '#32770 en opera.exe'; Bug = 'BUG-001, BUG-005'
+        Interior = 'opaco'; Probe = @(0.05, 0.58, 0.5, 0.63)   # navegador: solo marco; dialogo claro -> opaco (zk20)
         Expected = $SecurityDialogExpected
         Prepare = {
             . $PrepareDummyExe
@@ -167,7 +175,8 @@ $ThirdTargets = @(
         # (StretchDIBits de 24 bits, BitBlt desde una DIB de 32 bits con alfa 0 y, como el PSViewC de Photoshop, StretchBlt en
         # GM_ADVANCED con traslacion). Con el cristal en toda la zona de
         # cliente, esas imagenes desaparecian y se veia lo que habia detras. Cada franja tiene que verse con su color.
-        Id = 'gdi-image'; Family = 'ventana propia con imagenes GDI'; Bug = 'BUG-004'
+        Id = 'gdi-image'; Family = 'ventana propia con imagenes GDI'; Bug = 'BUG-004, BUG-007'
+        Interior = 'opaco'; Probe = @(0.1, 0.89, 0.9, 0.96)   # proceso fuera de la lista blanca: solo marco nativo
         Expected = @('Imagen Stretch', 'Imagen BitBlt', 'Imagen Avanzada')   # el OCR lee 'DlBits' (I/l): basta con 'Stretch'
         Prepare = {
             $ctx.Exe = Join-Path $ThirdTmp 'ZKImageFixture.exe'
@@ -200,7 +209,116 @@ $ThirdTargets = @(
         }
     }
     @{
+        # BUG-001 en un proceso FUERA de la lista blanca (solo marco): el dialogo #32770 es claro, asi que queda opaco
+        # con sus controles hijos (zk20) y su texto legible; con fondo oscuro se promoveria a cristal.
+        Id = 'security-dialog-host'; Family = '#32770 en un proceso de solo marco'; Bug = 'BUG-001, BUG-007'
+        Interior = 'opaco'; Probe = @(0.05, 0.58, 0.5, 0.63)   # dialogo claro fuera de la lista blanca: opaco (zk20)
+        Expected = $SecurityDialogExpected
+        Prepare = {
+            . $PrepareDummyExe
+            if ($ctx.Skip) { return }
+            $ctx.HostExe = Join-Path $ThirdTmp 'host\ZK-Anfitrion.exe'
+            $ctx.Skip = New-ZKThirdExe 'BrowserPromptHost.cs' $ctx.HostExe
+        }
+        Start = { $ctx.Proc = Start-Process -FilePath $ctx.HostExe -ArgumentList "`"$($ctx.Exe)`"" -PassThru }
+        Find = {
+            $w = @([ZKThird.Native]::TopWindows([uint32]$ctx.Proc.Id, '#32770')) | Select-Object -First 1
+            if ($w) { $w.Hwnd } else { [IntPtr]::Zero }
+        }
+        Controls = $SecurityDialogControls
+        Stop = $StopSecurityDialog
+    }
+    @{
+        # BUG-006: consola clasica (conhost, ConsoleWindowClass). Fuera de la lista blanca: interior opaco y legible.
+        Id = 'console-classic'; Family = 'ConsoleWindowClass'; Bug = 'BUG-006'
+        Interior = 'opaco'; Probe = @(0.3, 0.6, 0.9, 0.85); Size = @(820, 480)
+        Expected = @('Texto de prueba ZK')
+        Start = {
+            $ctx.Before = @([ZKThird.Native]::TopWindows(0, 'ConsoleWindowClass') | ForEach-Object { $_.Hwnd.ToInt64() })
+            $ctx.Proc = Start-Process -FilePath (Join-Path $env:WINDIR 'System32\conhost.exe') -ArgumentList 'cmd.exe /d /k "title ZK Consola Prueba & echo.    Texto de prueba ZK"' -PassThru   # sangria: el OCR corta la letra pegada al borde
+        }
+        Find = {
+            $w = @([ZKThird.Native]::TopWindows(0, 'ConsoleWindowClass') | Where-Object { $_.Hwnd.ToInt64() -notin $ctx.Before -and $_.Title -like '*ZK Consola Prueba*' }) | Select-Object -First 1
+            if ($w) { $w.Hwnd } else { [IntPtr]::Zero }
+        }
+        Stop = {
+            if ($ctx.Hwnd -and [ZKThird.Native]::Alive($ctx.Hwnd)) { [ZKThird.Native]::Close($ctx.Hwnd) }
+            if ($ctx.Proc -and -not $ctx.Proc.WaitForExit(3000)) { try { $ctx.Proc.Kill() } catch { } }
+        }
+    }
+    @{
+        # BUG-007: PowerShell ISE real (WPF, pestaña clara). Fuera de la lista blanca: interior opaco, pestaña legible.
+        Id = 'powershell-ise'; Family = 'HwndWrapper (WPF) en powershell_ise.exe'; Bug = 'BUG-007'
+        Interior = 'opaco'; Probe = @(0.45, 0.28, 0.9, 0.4); Size = @(1000, 700)
+        Expected = @('Untitled1|Sin titul', 'PS C:|PS D:')   # el OCR lee 'titulol.psl'
+        Prepare = {
+            $ctx.Exe = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell_ise.exe'
+            if (-not (Test-Path -LiteralPath $ctx.Exe)) { $ctx.Skip = 'PowerShell ISE no esta instalado (caracteristica opcional de Windows).' }
+        }
+        Start = { $ctx.Proc = Start-Process -FilePath $ctx.Exe -ArgumentList '-NoProfile' -PassThru }
+        Find = {
+            $w = @([ZKThird.Native]::TopWindows([uint32]$ctx.Proc.Id, '') | Where-Object { $_.WindowRect.Width -gt 400 -and $_.Title }) | Select-Object -First 1
+            if ($w) { [ZKThird.Native]::Pump(2500); $w.Hwnd } else { [IntPtr]::Zero }   # WPF termina de pintar tras crear la ventana
+        }
+        Stop = {
+            if ($ctx.Hwnd -and [ZKThird.Native]::Alive($ctx.Hwnd)) { [ZKThird.Native]::Close($ctx.Hwnd) }
+            if ($ctx.Proc -and -not $ctx.Proc.WaitForExit(5000)) { try { $ctx.Proc.Kill() } catch { } }
+        }
+    }
+    @{
+        # BUG-006/007: ventana Win32 propia dentro de python.exe. python.exe no esta en la lista blanca: su ventana queda
+        # opaca, mientras las TkTopLevel del mismo python.exe conservan el cristal por familia (tk-fixture).
+        Id = 'python-win32'; Family = 'ZKPyWin32 en python.exe'; Bug = 'BUG-006, BUG-007'
+        Interior = 'opaco'; Probe = @(0.1, 0.55, 0.9, 0.85)
+        Expected = @('Texto de prueba ZK', 'Ventana Win32 en Python')
+        Prepare = {
+            $py = Get-Command py.exe -ErrorAction SilentlyContinue
+            if (-not $py) { $ctx.Skip = 'Python (py.exe) no esta instalado: no se puede crear la ventana Win32 de Python.'; return }
+            $ctx.Py = $py.Source
+        }
+        Start = {
+            $ctx.Geo = Join-Path $ThirdTmp 'python-win32.json'
+            Remove-Item -LiteralPath $ctx.Geo -Force -ErrorAction SilentlyContinue
+            $fx = Join-Path $Root 'tests\thirdparty\fixtures\py_win32_fixture.py'
+            $ctx.Proc = Start-Process -FilePath $ctx.Py -ArgumentList @('-3', '-I', "`"$fx`"", "`"$($ctx.Geo)`"") -WindowStyle Hidden -PassThru
+        }
+        Find = {
+            if (-not (Test-Path -LiteralPath $ctx.Geo)) { return [IntPtr]::Zero }
+            [IntPtr][long](Get-Content -LiteralPath $ctx.Geo -Raw | ConvertFrom-Json).hwnd
+        }
+        Stop = {
+            if ($ctx.Hwnd -and [ZKThird.Native]::Alive($ctx.Hwnd)) { [ZKThird.Native]::Close($ctx.Hwnd) }
+            if ($ctx.Proc -and -not $ctx.Proc.WaitForExit(3000)) { try { $ctx.Proc.Kill() } catch { } }
+            Get-CimInstance Win32_Process -Filter "ParentProcessId=$($ctx.Proc.Id)" -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    @{
+        # BUG-008 (comprobacion): dialogo estandar «Guardar como» (IFileSaveDialog: #32770 con la vista del Explorador
+        # DirectUIHWND incrustada) en un proceso FUERA de la lista blanca. Claro -> opaco y legible, listado incluido.
+        Id = 'save-dialog'; Family = '#32770 + DirectUIHWND (Guardar como) en un proceso de solo marco'; Bug = 'BUG-008'
+        Interior = 'opaco'; Probe = @(0.45, 0.4, 0.9, 0.6); Size = @(900, 560)
+        Expected = @('Documento ZK', 'Nombre|Name', 'Guardar|Save', 'Cancelar|Cancel')
+        Prepare = {
+            $ctx.Exe = Join-Path $ThirdTmp 'save\ZK-Guardar.exe'
+            $ctx.Skip = New-ZKThirdExe 'ZKSaveDialog.cs' $ctx.Exe
+            $ctx.Dir = Join-Path $ThirdTmp 'save\carpeta'
+            New-Item -ItemType Directory -Force -Path $ctx.Dir | Out-Null
+            Set-Content -LiteralPath (Join-Path $ctx.Dir 'Documento ZK.txt') -Value 'ZK' -Encoding Ascii
+        }
+        Start = { $ctx.Proc = Start-Process -FilePath $ctx.Exe -ArgumentList "`"$($ctx.Dir)`"" -PassThru }
+        Controls = $SecurityDialogControls   # botones y etiquetas: contraste y OCR control a control
+        Find = {
+            $w = @([ZKThird.Native]::TopWindows([uint32]$ctx.Proc.Id, '#32770')) | Select-Object -First 1
+            if ($w) { [ZKThird.Native]::Pump(1500); $w.Hwnd } else { [IntPtr]::Zero }   # el listado se rellena despues
+        }
+        Stop = {
+            if ($ctx.Hwnd -and [ZKThird.Native]::Alive($ctx.Hwnd)) { [ZKThird.Native]::Close($ctx.Hwnd) }   # = Cancelar
+            if ($ctx.Proc -and -not $ctx.Proc.WaitForExit(3000)) { try { $ctx.Proc.Kill() } catch { } }
+        }
+    }
+    @{
         Id = 'control-panel'; Family = 'CabinetWClass/DirectUIHWND'; Bug = '(Panel de control blanco, ya resuelto: blindaje)'
+        Interior = 'cristal'; Probe = @(0.2, 0.8, 0.8, 0.93)   # explorer.exe: lista blanca
         Size = @(1000, 680)
         Expected = @('Panel de control|Control Panel', 'Sistema y seguridad|System and Security|Sistema|System', 'Programas|Programs')
         Start = {

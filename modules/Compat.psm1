@@ -17,12 +17,17 @@ $script:NeedsBackdrop = @('Translucent Explorer11', 'MicaBar', 'MicaTabless')
 $script:GlassThemeRx  = 'Glass|Translucent|Mica|Frosty|Tinted|Lucent|Liquid|Aero|Fluid'
 $script:StylerMods    = @('windows-11-taskbar-styler', 'windows-11-start-menu-styler', 'windows-11-notification-center-styler',
                           'windows-11-file-explorer-styler', 'windows-11-settings-styler')
-# Translucent Windows: matriz de 4 niveles por proceso (sin reglas globales arriesgadas). Listas en config.json ->
-# compat.noGlassApps / compat.textFixApps / compat.untouchedApps, editables en el asistente (Efectos de ventana).
-#   Nivel 1 - Cristal completo: todo lo que no esta en una lista (apps modernas, Explorador, Configuracion). Los
-#             navegadores, con cristal pero sin el renderizado del mod (campos <input> legibles).
-#   Nivel 2 - Solo marco Glass (noGlassApps): el efecto en barra de titulo y bordes y el interior solido legible (modo
-#             oscuro y acento del mod, sin extender el cristal al area cliente). Herramientas Win32/GDI clasicas.
+# Translucent Windows: matriz de niveles por proceso. Listas en config.json -> compat.glassApps / compat.noGlassApps /
+# compat.textFixApps / compat.untouchedApps (las tres ultimas editables en el asistente, Efectos de ventana).
+# BUG-006/BUG-007 (10/12/2026): el cristal interior es una LISTA BLANCA. Fuera de ella, solo marco nativo por diseño.
+# Orden de evaluacion: N4 > N3 > navegadores > N1 > N2 (predeterminado). Las listas no se solapan: un programa
+# puesto a mano en noGlassApps sale de la lista blanca (exclusion explicita).
+#   Nivel 1 - Cristal completo (glassApps; si config.json no la tiene: Explorador y Configuracion, que en Windows 11
+#             dibuja su marco ApplicationFrameHost.exe). Los navegadores, con cristal pero sin el renderizado del mod
+#             (campos <input> legibles).
+#   Nivel 2 - Solo marco nativo, PREDETERMINADO para todo lo demas: ThemeBackground=0 (interior y colores nativos del
+#             programa, sin cristal en el area cliente) y el efecto solo en barra de titulo y bordes. En cualquier
+#             proceso, las familias #32770 y TkTopLevel conservan el cristal interior con tinte (parche zk19).
 #   Nivel 3 - Arreglo de texto (textFixApps): cristal completo + recomposicion de texto RichEdit/Static/#32770 SOLO en
 #             motores de instalacion. Admite * y rutas (Inno Setup: *\is-*.tmp\*.tmp). NSIS se detecta solo (.ndata).
 #   Nivel 4 - Sin intervencion (untouchedApps): el mod no toca el proceso. Notepad++ (tema nativo con NotepadPP.ps1).
@@ -43,12 +48,14 @@ $script:TextFixDefault   = @('msiexec.exe', 'setup.exe', 'setupprep.exe', 'setup
 $script:TextFixLiteral   = @('msiexec.exe', 'setup.exe', 'setupprep.exe', 'setuphost.exe', 'mediacreationtool.exe', 'mediacreationtool_22h2.exe',
                              'mediacreationtool22h2.exe', 'mediacreationtoolw11.exe')
 $script:WebBrowserApps   = @('opera.exe', 'chrome.exe', 'msedge.exe', 'brave.exe', 'vivaldi.exe', 'firefox.exe')
+# Nivel 1 (lista blanca) si config.json no trae compat.glassApps: solo procesos cubiertos por la bateria de terceros
+$script:GlassDefault     = @('explorer.exe', 'SystemSettings.exe', 'ApplicationFrameHost.exe')
 function Get-ZKCaptionGlassApps { @($script:FrameOnlyDefault) }   # compatibilidad: lista predeterminada del nivel 2
 function Get-ZKTextFixLiteral { @($script:TextFixLiteral) }
 
 function Get-ZKGlassRules($Compat) {
-    <# Listas efectivas de los niveles 2-4. Si config.json no las tiene, las predeterminadas. Los programas con tema
-       propio pasan siempre a nivel 4. Un programa solo esta en un nivel (prioridad 4 > 2 > 3). #>
+    <# Listas efectivas de los niveles 1-4. Si config.json no las tiene, las predeterminadas. Los programas con tema
+       propio pasan siempre a nivel 4. Un programa solo esta en un nivel (prioridad 4 > 3 > 2 explicito > 1). #>
     $read = { param($key, $default)
         $has = if ($Compat -is [Collections.IDictionary]) { $Compat.Contains($key) } elseif ($Compat) { [bool]$Compat.PSObject.Properties[$key] } else { $false }
         $l = if ($has) { @(Get-ZKProp $Compat $key) } else { $default }
@@ -56,10 +63,12 @@ function Get-ZKGlassRules($Compat) {
     $untouched = @(& $read 'untouchedApps' $script:UntouchedDefault)
     $noGlass   = @(& $read 'noGlassApps' $script:FrameOnlyDefault)
     $textFix   = @(& $read 'textFixApps' $script:TextFixDefault)
-    $untouched = @(@($untouched) + @(@($noGlass) + @($textFix) | Where-Object { $_ -in $script:OwnThemeApps }) | Select-Object -Unique)
-    $noGlass   = @($noGlass | Where-Object { $_ -notin $untouched } | Select-Object -Unique)
-    $textFix   = @($textFix | Where-Object { $_ -notin $untouched -and $_ -notin $noGlass } | Select-Object -Unique)
-    [pscustomobject]@{ NoGlass = $noGlass; Untouched = $untouched; TextFix = $textFix; Caption = $noGlass }
+    $glass     = @(& $read 'glassApps' $script:GlassDefault)
+    $untouched = @(@($untouched) + @(@($noGlass) + @($textFix) + @($glass) | Where-Object { $_ -in $script:OwnThemeApps }) | Select-Object -Unique)
+    $textFix   = @($textFix | Where-Object { $_ -notin $untouched } | Select-Object -Unique)
+    $noGlass   = @($noGlass | Where-Object { $_ -notin $untouched -and $_ -notin $textFix } | Select-Object -Unique)
+    $glass     = @($glass | Where-Object { $_ -notin $untouched -and $_ -notin $textFix -and $_ -notin $noGlass } | Select-Object -Unique)
+    [pscustomobject]@{ NoGlass = $noGlass; Untouched = $untouched; TextFix = $textFix; Glass = $glass; Caption = $noGlass }
 }
 
 function Get-ZKTranslucentSettings {
@@ -68,6 +77,7 @@ function Get-ZKTranslucentSettings {
         [string[]]$NoGlass = $null,      # $null = listas predeterminadas
         [string[]]$Untouched = $null,
         [string[]]$TextFix = $null,
+        [string[]]$Glass = $null,
         [string[]]$Caption = $null,      # obsoleto (antes "cristal en el marco"): se trata como NoGlass
         [string]$BlurTint = 'B0232323',   # opacidad minima B0: legible incluso con un fondo blanco detras (ver Windhawk.psm1)
         [int]$Flyouts = 1
@@ -75,12 +85,19 @@ function Get-ZKTranslucentSettings {
     if ($null -eq $Untouched) { $Untouched = $script:UntouchedDefault }
     if ($null -eq $NoGlass)   { $NoGlass = if ($null -ne $Caption) { $Caption } else { $script:FrameOnlyDefault } }
     if ($null -eq $TextFix)   { $TextFix = $script:TextFixDefault }
+    if ($null -eq $Glass)     { $Glass = $script:GlassDefault }
     $Untouched = @($Untouched | Where-Object { $_ } | Select-Object -Unique)
-    $NoGlass   = @($NoGlass | Where-Object { $_ -and $_ -notin $Untouched } | Select-Object -Unique)
-    $TextFix   = @($TextFix | Where-Object { $_ -and $_ -notin $Untouched -and $_ -notin $NoGlass } | Select-Object -Unique)
-    $s = [ordered]@{ 'RenderingMod.ThemeBackground' = 1; 'RenderingMod.SysColors' = 0; 'RenderingMod.AccentColorControls' = 1
+    $TextFix   = @($TextFix | Where-Object { $_ -and $_ -notin $Untouched } | Select-Object -Unique)
+    $NoGlass   = @($NoGlass | Where-Object { $_ -and $_ -notin $Untouched -and $_ -notin $TextFix } | Select-Object -Unique)
+    $Glass     = @($Glass | Where-Object { $_ -and $_ -notin $Untouched -and $_ -notin $TextFix -and $_ -notin $NoGlass } | Select-Object -Unique)
+    $browsers  = @($script:WebBrowserApps | Where-Object { $_ -notin $Untouched -and $_ -notin $NoGlass -and $_ -notin $TextFix })
+    # Global = nivel 2 predeterminado: interior nativo (ThemeBackground=0, sin acento del mod) y el efecto en el marco.
+    # ZkGlassApps es la lista blanca que el parche lee (solo N1); fuera de ella y de N3/N4, solo marco. Los navegadores
+    # tienen su propia regla (ThemeBackground=0 + efecto) y, sin estar en la lista, el parche les deja el efecto en el marco.
+    $s = [ordered]@{ 'RenderingMod.ThemeBackground' = 0; 'RenderingMod.SysColors' = 0; 'RenderingMod.AccentColorControls' = 0
                      'BackgroundEffects.type' = $Type; 'BackgroundEffects.AccentBlurBehind' = $BlurTint; 'FlyoutsEffects' = $Flyouts
-                     'ZkUntouchedApps' = ($Untouched -join ';'); 'ZkFrameOnlyApps' = ($NoGlass -join ';'); 'ZkTextFixApps' = ($TextFix -join ';') }
+                     'ZkUntouchedApps' = ($Untouched -join ';'); 'ZkFrameOnlyApps' = ($NoGlass -join ';'); 'ZkTextFixApps' = ($TextFix -join ';')
+                     'ZkGlassApps' = ($Glass -join ';') }
     $i = 0
     $rule = { param($app, [int]$colors, [string]$bgType = 'none')
         $s["RuledPrograms[$i].target"] = $app
@@ -90,10 +107,15 @@ function Get-ZKTranslucentSettings {
         $s["RuledPrograms[$i].BackgroundEffects.AccentBlurBehind"] = $BlurTint }
     # Nivel 4: el mod no interviene (comodines gestionados por ZkUntouchedApps en el parche zk12)
     foreach ($app in @($Untouched | Where-Object { $_ -notmatch '[*?]' })) { . $rule $app 0 'none'; $i++ }
-    # Nivel 2: colores del mod + efecto elegido; el parche lo limita al marco (ZkFrameOnlyApps)
-    foreach ($app in @($NoGlass | Where-Object { $_ -notmatch '[*?]' })) { . $rule $app 1 $Type; $i++ }
-    # Nivel 1 (navegadores): cristal sin renderizado del mod
-    foreach ($br in @($script:WebBrowserApps | Where-Object { $_ -notin $Untouched -and $_ -notin $NoGlass })) { . $rule $br 0 $Type; $i++ }
+    # Nivel 3 (instaladores): cristal completo con el renderizado del mod. Las reglas del mod no admiten comodines:
+    # cada comodin se cubre con los nombres literales conocidos (Get-ZKTextFixLiteral)
+    $fixNames = @(foreach ($f in $TextFix) { if ($f -match '[*?\\]') { @($script:TextFixLiteral | Where-Object { $_ -like $f }) } else { $f } })
+    foreach ($app in @($fixNames | Select-Object -Unique)) { . $rule $app 1 $Type; $i++ }
+    # Navegadores: efecto en la barra sin renderizado del mod (campos <input> legibles)
+    foreach ($br in $browsers) { . $rule $br 0 $Type; $i++ }
+    # Nivel 1 (lista blanca): cristal completo con el renderizado del mod
+    foreach ($app in @($Glass | Where-Object { $_ -notmatch '[*?]' })) { . $rule $app 1 $Type; $i++ }
+    # Nivel 2 (noGlassApps y todo lo demas): sin regla; el global ya es interior nativo y el parche limita el efecto al marco
     $s
 }
 
@@ -331,13 +353,14 @@ function Repair-ZKConfig {
         if (-not $type -or $type -eq 'none') { $type = 'acrylicblur' }
         if (-not $modernBackdrop -and $type -in 'mica', 'mica_tabbed', 'acrylicsystem') { $type = 'acrylicblur' }
         $rules = Get-ZKGlassRules (Get-ZKProp $Config 'compat')
-        $want = [pscustomobject](Get-ZKTranslucentSettings -Type $type -NoGlass $rules.NoGlass -Untouched $rules.Untouched -TextFix $rules.TextFix)
+        $want = [pscustomobject](Get-ZKTranslucentSettings -Type $type -NoGlass $rules.NoGlass -Untouched $rules.Untouched -TextFix $rules.TextFix -Glass $rules.Glass)
         if ((ConvertTo-Json $ts -Compress) -ne (ConvertTo-Json $want -Compress)) {
             Set-ZKProp $tw 'settings' $want
             $u = if ($rules.Untouched) { $rules.Untouched -join ', ' } else { 'ninguno' }
             $n = if ($rules.NoGlass) { $rules.NoGlass -join ', ' } else { 'ninguno' }
             $f3 = if ($rules.TextFix) { $rules.TextFix -join ', ' } else { 'ninguno' }
-            & $fix $tw "Cristal ($type) en todo Windows. Nivel 4 sin intervencion: $u. Nivel 2 solo marco Glass: $n. Nivel 3 arreglo de texto: $f3"
+            $g1 = if ($rules.Glass) { $rules.Glass -join ', ' } else { 'ninguno' }
+            & $fix $tw "Cristal ($type): interior solo en la lista blanca ($g1) y en dialogos/Tk; el resto, solo marco nativo. Nivel 4 sin intervencion: $u. Nivel 2 a mano: $n. Nivel 3 arreglo de texto: $f3"
         }
     }
     # Iconos mas grandes que la barra

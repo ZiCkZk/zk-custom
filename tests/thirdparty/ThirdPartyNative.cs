@@ -134,6 +134,23 @@ namespace ZKThird
             using (var g = Graphics.FromImage(bmp)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(src, 0, 0, bmp.Width, bmp.Height); }
             return bmp;
         }
+
+        // Negativo de la captura (BUG-005): el OCR de Windows se salta a veces el texto claro dentro de botones
+        // enmarcados sobre fondo oscuro; en negativo (texto oscuro sobre claro) lo reconoce.
+        public static Bitmap Invert(Bitmap src)
+        {
+            var bmp = new Bitmap(src.Width, src.Height);
+            var m = new System.Drawing.Imaging.ColorMatrix(new float[][] {
+                new float[] { -1, 0, 0, 0, 0 }, new float[] { 0, -1, 0, 0, 0 }, new float[] { 0, 0, -1, 0, 0 },
+                new float[] { 0, 0, 0, 1, 0 }, new float[] { 1, 1, 1, 0, 1 } });
+            using (var ia = new System.Drawing.Imaging.ImageAttributes())
+            using (var g = Graphics.FromImage(bmp))
+            {
+                ia.SetColorMatrix(m);
+                g.DrawImage(src, new Rectangle(0, 0, src.Width, src.Height), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, ia);
+            }
+            return bmp;
+        }
     }
 
     // Ventana de fondo de color solido, sin borde ni sombra, que no aparece en la barra de tareas
@@ -243,6 +260,20 @@ namespace ZKThird
                     if (Math.Abs(c.R - want.R) <= tol && Math.Abs(c.G - want.G) <= tol && Math.Abs(c.B - want.B) <= tol) ok++;
                 }
             return n == 0 ? 0 : Math.Round((double)ok / n, 3);
+        }
+
+        // Color medio de una zona (BUG-006/007): comparando la MISMA zona sobre fondo negro y blanco se sabe si el interior
+        // es opaco (no cambia) o cristal (deja pasar parte del fondo).
+        public static Color MeanColor(Bitmap bmp, Rectangle r)
+        {
+            long n = 0, sr = 0, sg = 0, sb = 0;
+            for (int y = r.Top; y < r.Bottom; y++)
+                for (int x = r.Left; x < r.Right; x++)
+                {
+                    if (x < 0 || y < 0 || x >= bmp.Width || y >= bmp.Height) continue;
+                    var c = bmp.GetPixel(x, y); n++; sr += c.R; sg += c.G; sb += c.B;
+                }
+            return n == 0 ? Color.Empty : Color.FromArgb((int)(sr / n), (int)(sg / n), (int)(sb / n));
         }
 
         static void Add(Bitmap b, int x, int y, List<double> l) { if (x >= 0 && y >= 0 && x < b.Width && y < b.Height) l.Add(Lum(b.GetPixel(x, y))); }

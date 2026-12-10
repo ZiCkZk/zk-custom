@@ -562,7 +562,8 @@ $script:ZKTextPatchPaint = @'
 // ZK-PATCH text-contrast v16 (ZK-Custom). Matriz de niveles por proceso (ajustes ZkUntouchedApps / ZkFrameOnlyApps /
 // ZkTextFixApps que escribe Compat.psm1; listas separadas por ';', admiten * y ?, y rutas completas si llevan '\'):
 //  - Nivel 4, sin intervencion (ZkUntouchedApps): desactiva ganchos y efectos por completo (Notepad++ y apps con tema propio).
-//  - Nivel 2, solo marco Glass (ZkFrameOnlyApps): efecto solo en barra de titulo y bordes. Los dialogos #32770 conservan el cristal completo.
+//  - Nivel 2, solo marco (predeterminado desde zk19; tambien ZkFrameOnlyApps): efecto solo en barra de titulo y bordes,
+//    interior nativo. Las familias #32770 y TkTopLevel (y sus hijos) conservan el cristal interior con tinte.
 //  - Nivel 3, arreglo de texto (msiexec, instalador de Windows, MediaCreationTool): recompone texto RichEdit/Static/#32770 sobre el cristal.
 static decltype(&BeginPaint) ZkBeginPaint_orig = nullptr;
 static decltype(&EndPaint) ZkEndPaint_orig = nullptr;
@@ -572,6 +573,9 @@ static thread_local INT g_zkPaintDepth = 0;
 static INT g_zkUntouched = -1;   // -1 = sin calcular
 static INT g_zkFrameOnly = -1;
 static INT g_zkTextFix = -1;
+static BOOL ZkIsGlassFamily(HWND hWnd);   // zk19/zk20: definidas con el cristal con tinte
+static HWND ZkFamilyRoot(HWND hWnd);
+static VOID ZkFamilyWatch(HWND root);
 
 static BOOL ZkWildMatch(const WCHAR* pat, const WCHAR* str)
 {
@@ -631,10 +635,14 @@ static VOID ZkLoadProcessLevels()
     auto untouched = WindhawkUtils::StringSetting(Wh_GetStringSetting(L"ZkUntouchedApps"));
     auto frame = WindhawkUtils::StringSetting(Wh_GetStringSetting(L"ZkFrameOnlyApps"));
     auto fix = WindhawkUtils::StringSetting(Wh_GetStringSetting(L"ZkTextFixApps"));
-    // Prioridad: Nivel 4 (ZkUntouchedApps) > Nivel 2 (ZkFrameOnlyApps / NSIS) > Nivel 3 (ZkTextFixApps)
+    auto glass = WindhawkUtils::StringSetting(Wh_GetStringSetting(L"ZkGlassApps"));
+    // zk19 (BUG-006/007): el cristal interior es una LISTA BLANCA (ZkGlassApps: lista blanca + navegadores). Orden:
+    // N4 (ZkUntouchedApps) > N3 (ZkTextFixApps) > lista blanca > N2 solo marco (ZkFrameOnlyApps, NSIS y TODO lo demas).
+    // Sin lista (ajustes de una version anterior): Explorador y Configuracion, para no dejar el Explorador sin cristal.
+    LPCWSTR glassList = (glass.get() && *glass.get()) ? glass.get() : L"explorer.exe;SystemSettings.exe;ApplicationFrameHost.exe";
     g_zkUntouched = ZkProcessInList(untouched.get()) ? 1 : 0;
-    g_zkFrameOnly = (!g_zkUntouched && (ZkProcessInList(frame.get()) || ZkIsNsisInstaller())) ? 1 : 0;
-    g_zkTextFix = (!g_zkUntouched && !g_zkFrameOnly && ZkProcessInList(fix.get())) ? 1 : 0;
+    g_zkTextFix = (!g_zkUntouched && ZkProcessInList(fix.get())) ? 1 : 0;
+    g_zkFrameOnly = (!g_zkUntouched && !g_zkTextFix && (!ZkProcessInList(glassList) || ZkProcessInList(frame.get()) || ZkIsNsisInstaller())) ? 1 : 0;
 }
 static BOOL ZkIsUntouchedApp() { if (g_zkUntouched < 0) ZkLoadProcessLevels(); return g_zkUntouched == 1; }
 static BOOL ZkIsPaintApp() { if (g_zkTextFix < 0) ZkLoadProcessLevels(); return g_zkTextFix == 1; }
@@ -648,6 +656,11 @@ static BOOL ZkCaptionOnlyEffects(HWND hWnd)
         return FALSE;
     if (isWindowFlyout(hWnd) || g_settings.BgType == g_settings.Default)
         return TRUE;
+    if (ZkFamilyRoot(hWnd)) {
+        if (ZkIsGlassFamily(hWnd))
+            return FALSE;   // zk20: #32770/TkTopLevel con fondo oscuro -> cristal interior con tinte
+        ZkFamilyWatch(GetAncestor(hWnd, GA_ROOT));   // clara o sin decidir: solo marco, y se vigila su fondo pintado
+    }
     if (g_IsSysThemeDarkMode)
         DwmSetWindowAttribute(hWnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &ENABLE, sizeof(UINT));
     UINT backdrop = MAINWINDOW;
@@ -871,11 +884,140 @@ $script:ZKTintedGlassFamily = @'
 // ZK-PATCH tinted-glass (ZK-Custom, zk16): familias con texto GDI sobre el cristal (#32770, TkTopLevel). Con un fondo
 // del sistema (acrilico/Mica, sin tinte) usan el desenfoque con el tinte de la regla, con opacidad minima C0: legible
 // con fondos claros detras y todavia translucido sobre fondos oscuros.
+// zk20 (BUG-005/006/007): familias #32770 y TkTopLevel en procesos de SOLO MARCO (fuera de ZkGlassApps). Sin el
+// renderizado del mod pintan su interior nativo: si es claro, el cristal se satura a blanco y el texto oscuro deja ver el
+// fondo (texto gris sobre fondos claros: 'Aplicacion' 4,3:1 en el dialogo de Opera). Por eso solo llevan cristal si su
+// fondo PINTADO es oscuro (UVR, dialogos en modo oscuro). El estado vive en la ventana RAIZ y los hijos lo consultan:
+//   sin propiedad = sin decidir, 1 = clara (opaca, solo marco), 2 = oscura (cristal con tinte).
+// Tk crea la ventana clara y pinta el lienzo oscuro despues: durante ~6 s tras crearse se muestrea el fondo cada 250 ms
+// y se PROMUEVE de opaca a cristal; nunca vuelve atras (sin alternar en bucle). En los procesos de la lista blanca
+// (renderizado del mod: fondo oscuro garantizado) las familias llevan cristal como hasta ahora.
+static ATOM g_zkFamilyAtom = 0, g_zkFamilyTickAtom = 0;
+static const UINT_PTR ZK_FAMILY_TIMER = 0x5A4B2001;
+static const INT ZK_FAMILY_TICKS = 24;
+static BOOL ZkFamilyAtoms()
+{
+    if (!g_zkFamilyAtom) g_zkFamilyAtom = GlobalAddAtomW(L"ZK.FamilyGlass");
+    if (!g_zkFamilyTickAtom) g_zkFamilyTickAtom = GlobalAddAtomW(L"ZK.FamilyTicks");
+    return g_zkFamilyAtom && g_zkFamilyTickAtom;
+}
+static BOOL ZkIsFamilyClass(HWND w)
+{
+    WCHAR cls[16] = {0};
+    return w && GetClassNameW(w, cls, 16) && (wcscmp(cls, L"#32770") == 0 || wcscmp(cls, L"TkTopLevel") == 0);
+}
+// La familia se decide por la RAIZ: los controles hijos (Static, Button, Edit) heredan el trato de su dialogo
+static HWND ZkFamilyRoot(HWND hWnd)
+{
+    HWND root = hWnd ? GetAncestor(hWnd, GA_ROOT) : nullptr;
+    return ZkIsFamilyClass(root) ? root : nullptr;
+}
+static INT ZkFamilyState(HWND root)
+{
+    return (root && ZkFamilyAtoms()) ? (INT)(INT_PTR)GetPropW(root, MAKEINTATOM(g_zkFamilyAtom)) : 0;
+}
+// Cristal de familia EFECTIVO para una ventana o cualquiera de sus hijos
+static BOOL ZkIsGlassFamily(HWND hWnd)
+{
+    HWND root = ZkFamilyRoot(hWnd);
+    if (!root)
+        return FALSE;
+    return !ZkIsCaptionApp() || ZkFamilyState(root) == 2;
+}
+// Fondo pintado: 25 puntos del area cliente leidos de la ventana mas profunda en cada punto (los hijos pintan en la
+// misma superficie). Oscuro si al menos el 60 % de las muestras validas tiene luminancia < 96.
+static BOOL ZkFamilyPaintedDark(HWND root)
+{
+    RECT rc;
+    if (!GetClientRect(root, &rc) || rc.right < 40 || rc.bottom < 40)
+        return FALSE;
+    INT n = 0, dark = 0;
+    for (INT gy = 1; gy <= 5; gy++)
+        for (INT gx = 1; gx <= 5; gx++) {
+            POINT pt = { rc.right * gx / 6, rc.bottom * gy / 6 };
+            HWND w = root;
+            for (INT depth = 0; depth < 16; depth++) {
+                HWND c = ChildWindowFromPointEx(w, pt, CWP_SKIPINVISIBLE | CWP_SKIPTRANSPARENT);
+                if (!c || c == w)
+                    break;
+                MapWindowPoints(w, c, &pt, 1);
+                w = c;
+            }
+            HDC dc = GetDC(w);
+            if (!dc)
+                continue;
+            COLORREF px = GetPixel(dc, pt.x, pt.y);
+            ReleaseDC(w, dc);
+            if (px == CLR_INVALID)
+                continue;
+            n++;
+            if ((GetRValue(px) * 299 + GetGValue(px) * 587 + GetBValue(px) * 114) / 1000 < 96)
+                dark++;
+        }
+    return n >= 8 && dark * 10 >= n * 6;
+}
+// BUG-008: los dialogos de archivo (IFileDialog: #32770 con la vista del Explorador incrustada) pintan en modo oscuro y
+// se promovian a cristal: su listado DirectUI quedaba translucido. Esa familia queda siempre opaca (solo marco).
+static BOOL CALLBACK ZkFindShellView(HWND hWnd, LPARAM lParam)
+{
+    WCHAR cls[32] = {0};
+    if (GetClassNameW(hWnd, cls, 32) && (wcscmp(cls, L"DUIViewWndClassName") == 0 || wcscmp(cls, L"SHELLDLL_DefView") == 0)) {
+        *(BOOL*)lParam = TRUE;
+        return FALSE;
+    }
+    return TRUE;
+}
+static BOOL ZkHasShellView(HWND root)
+{
+    BOOL found = FALSE;
+    EnumChildWindows(root, ZkFindShellView, (LPARAM)&found);
+    return found;
+}
+static VOID ZkPromoteFamily(HWND root)
+{
+    SetPropW(root, MAKEINTATOM(g_zkFamilyAtom), (HANDLE)2);
+    UINT none = 1;   // DWMSBT_NONE: el fondo del sistema del modo solo marco deja paso al cristal con tinte
+    auto setAttr = DwmSetWindowAttribute_orig ? DwmSetWindowAttribute_orig : &DwmSetWindowAttribute;
+    setAttr(root, DWMWA_SYSTEMBACKDROP_TYPE, &none, sizeof(UINT));
+    HandleEffects(root);
+    RedrawWindow(root, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
+}
+static LRESULT CALLBACK ZkFamilySubclass(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam, DWORD_PTR)
+{
+    if (msg == WM_NCDESTROY) {
+        KillTimer(hWnd, ZK_FAMILY_TIMER);
+        RemovePropW(hWnd, MAKEINTATOM(g_zkFamilyTickAtom));
+        RemovePropW(hWnd, MAKEINTATOM(g_zkFamilyAtom));
+    } else if (ZkFamilyState(hWnd) == 0) {
+        // Primer mensaje en el hilo de la ventana: queda clara (opaca) y empieza la vigilancia
+        SetPropW(hWnd, MAKEINTATOM(g_zkFamilyAtom), (HANDLE)1);
+        SetTimer(hWnd, ZK_FAMILY_TIMER, 250, nullptr);
+    } else if (msg == WM_TIMER && wParam == ZK_FAMILY_TIMER) {
+        INT t = (INT)(INT_PTR)GetPropW(hWnd, MAKEINTATOM(g_zkFamilyTickAtom)) + 1;
+        SetPropW(hWnd, MAKEINTATOM(g_zkFamilyTickAtom), (HANDLE)(INT_PTR)t);
+        BOOL shellView = ZkHasShellView(hWnd);
+        if (ZkFamilyState(hWnd) == 1 && !shellView && ZkFamilyPaintedDark(hWnd))
+            ZkPromoteFamily(hWnd);
+        if (ZkFamilyState(hWnd) == 2 || shellView || t >= ZK_FAMILY_TICKS)
+            KillTimer(hWnd, ZK_FAMILY_TIMER);
+        return 0;
+    }
+    return DefSubclassProc(hWnd, msg, wParam, lParam);
+}
+static VOID ZkFamilyWatch(HWND root)
+{
+    if (!root || !ZkIsFamilyClass(root) || !ZkFamilyAtoms() || ZkFamilyState(root) != 0)
+        return;   // ya vigilada o decidida
+    WindhawkUtils::SetWindowSubclassFromAnyThread(root, ZkFamilySubclass, 0);
+    PostMessageW(root, WM_NULL, 0, 0);   // asegura un primer mensaje en su hilo
+}
 static BOOL ZkTintedGlassFamily(HWND hWnd)
 {
-    if (!hWnd || g_settings.BgType <= g_settings.AccentBlurBehind || isWindowFlyout(hWnd))
+    if (!hWnd || g_settings.BgType == g_settings.Default || isWindowFlyout(hWnd))
         return FALSE;
-    return IsWindowClass(hWnd, L"#32770") || IsWindowClass(hWnd, L"TkTopLevel");
+    if (g_settings.BgType == g_settings.AccentBlurBehind && !ZkIsCaptionApp())
+        return FALSE;
+    return ZkIsGlassFamily(hWnd);
 }
 static VOID ZkEnableTintedBlur(HWND hWnd)
 {
@@ -1176,8 +1318,8 @@ HRESULT WINAPI ZkHookedEndBufferedPaint(HPAINTBUFFER hBufferedPaint, BOOL fUpdat
 
 static VOID ZkGdiImageHooks()
 {
-    if (!g_settings.FillBg || g_settings.BgType == g_settings.Default || ZkIsUntouchedApp() || ZkIsCaptionApp())
-        return;   // sin cristal interior en este proceso: nada que corregir
+    if (g_settings.BgType == g_settings.Default || ZkIsUntouchedApp())
+        return;   // sin cristal en este proceso: nada que corregir (zk19: el atomo ZK.GlassClient acota las ventanas)
     g_zkGlassAtom = GlobalAddAtomW(L"ZK.GlassClient");
     g_zkImgFls = FlsAlloc(ZkFreeImageBuffer);
     if (!g_zkGlassAtom || g_zkImgFls == FLS_OUT_OF_INDEXES)
@@ -1215,31 +1357,34 @@ static CThemeCache& ZkThemeCacheCur() { UINT d = g_Dpi; INT i = (INT)((d < 96 ? 
 '@
 
 function ConvertTo-ZKUnpatchedSafeSettings($Settings) {
-    <# Ajustes de Translucent Windows para el mod ORIGINAL: los programas de "cristal en el marco" (Notepad++) quedan
-       sin intervencion (ThemeBackground=0, AccentColorControls=0, fondo none). Sin el parche, el original extenderia
-       el cristal a su interior y su texto GDI quedaria con alfa 0 (invisible). #>
+    <# Ajustes de Translucent Windows para el mod ORIGINAL (sin parche no hay lista blanca, solo marco ni arreglo de
+       texto). Sin el parche, el original extenderia el cristal al interior y el texto GDI quedaria con alfa 0 (invisible):
+       - global con interior nativo (ThemeBackground=0, BUG-006/007): sin efecto (el resto de Windows queda nativo);
+       - lista blanca (reglas con ThemeBackground=1) y navegadores: conservan su cristal;
+       - nivel 2 a mano (ZkFrameOnlyApps, reglas de versiones anteriores): sin cristal, con colores;
+       - nivel 3 (instaladores) y cualquier otro cristal sin renderizado: sin intervencion (texto nativo legible). #>
     $h = ConvertTo-Hashtable $Settings
     $browsers = @('opera.exe', 'chrome.exe', 'msedge.exe', 'brave.exe', 'vivaldi.exe', 'firefox.exe')
+    $literal = if (Get-Command Get-ZKTextFixLiteral -ErrorAction SilentlyContinue) { @(Get-ZKTextFixLiteral) } else { @('msiexec.exe', 'setup.exe', 'setupprep.exe', 'setuphost.exe') }
+    $frame = @(([string]$h['ZkFrameOnlyApps']) -split ';' | Where-Object { $_ })
+    if ([int]$h['RenderingMod.ThemeBackground'] -eq 0) { $h['BackgroundEffects.type'] = 'none' }
     $targets = @{}
     foreach ($k in @($h.Keys | Where-Object { $_ -match '^RuledPrograms\[(\d+)\]\.target$' })) {
         $p = $k -replace '\.target$', ''
-        $targets[[string]$h[$k]] = $true
-        # Nivel 2 (solo marco): sin el parche el original extenderia el cristal -> sin cristal, con colores
-        if ([int]$h["$p.RenderingMod.ThemeBackground"] -eq 1 -and [string]$h["$p.BackgroundEffects.type"] -ne 'none') { $h["$p.BackgroundEffects.type"] = 'none' }
-        # Cualquier otra regla con cristal sin renderizado que no sea un navegador (p. ej. "cristal en el marco") -> sin intervencion
-        elseif ([int]$h["$p.RenderingMod.ThemeBackground"] -eq 0 -and [string]$h["$p.BackgroundEffects.type"] -ne 'none' -and [string]$h[$k] -notin $browsers) {
-            $h["$p.RenderingMod.AccentColorControls"] = 0; $h["$p.BackgroundEffects.type"] = 'none'
+        $app = [string]$h[$k]
+        $targets[$app] = $true
+        if ($app -in $frame) { $h["$p.BackgroundEffects.type"] = 'none' }
+        elseif ($app -in $literal -or ([int]$h["$p.RenderingMod.ThemeBackground"] -eq 0 -and [string]$h["$p.BackgroundEffects.type"] -ne 'none' -and $app -notin $browsers)) {
+            $h["$p.RenderingMod.ThemeBackground"] = 0; $h["$p.RenderingMod.AccentColorControls"] = 0; $h["$p.BackgroundEffects.type"] = 'none'
         }
     }
-    # Nivel 3 (arreglo de texto): sin el parche su texto se emborrona -> sin intervencion (texto nativo legible)
-    $literal = if (Get-Command Get-ZKTextFixLiteral -ErrorAction SilentlyContinue) { @(Get-ZKTextFixLiteral) } else { @('msiexec.exe', 'setup.exe', 'setupprep.exe', 'setuphost.exe') }
     $i = @($h.Keys | Where-Object { $_ -match '^RuledPrograms\[(\d+)\]\.target$' }).Count
     foreach ($app in @($literal | Where-Object { -not $targets.ContainsKey($_) })) {
         $h["RuledPrograms[$i].target"] = $app; $h["RuledPrograms[$i].RenderingMod.ThemeBackground"] = 0
         $h["RuledPrograms[$i].RenderingMod.AccentColorControls"] = 0; $h["RuledPrograms[$i].BackgroundEffects.type"] = 'none'
         $h["RuledPrograms[$i].BackgroundEffects.AccentBlurBehind"] = [string]$h['BackgroundEffects.AccentBlurBehind']; $i++
     }
-    foreach ($k in 'ZkUntouchedApps', 'ZkFrameOnlyApps', 'ZkTextFixApps') { if ($h.Contains($k)) { $h.Remove($k) } }   # el original no los declara
+    foreach ($k in 'ZkUntouchedApps', 'ZkFrameOnlyApps', 'ZkTextFixApps', 'ZkGlassApps') { if ($h.Contains($k)) { $h.Remove($k) } }   # el original no los declara
     $h
 }
 
@@ -1293,7 +1438,7 @@ function ConvertTo-ZKPatchedTranslucentSource {
     $out = [regex]::Replace($out, $rxExtend, { param($m)
         "static BOOL ZkIsUntouchedApp();   // ZK-PATCH$nl" + "static BOOL ZkIsCaptionApp();   // ZK-PATCH$nl" + "static BOOL ZkCaptionOnlyEffects(HWND hWnd);   // ZK-PATCH$nl" +
         (& $norm $script:ZKTintedGlassFamily.TrimEnd()) + $nl + $m.Value +
-        "$nl    if (ZkIsUntouchedApp() || ZkIsCaptionApp())   // ZK-PATCH: sin cristal interior$nl        return DwmExtendFrameIntoClientArea_orig(hWnd, pMarInset);" })
+        "$nl    if (ZkIsUntouchedApp() || (ZkIsCaptionApp() && !ZkIsGlassFamily(hWnd)))   // ZK-PATCH: sin cristal interior$nl        return DwmExtendFrameIntoClientArea_orig(hWnd, pMarInset);" })
     $out = [regex]::Replace($out, $rxHandle, { param($m) "$($m.Value)$nl    if (ZkCaptionOnlyEffects(hWnd))   // ZK-PATCH$nl        return;$nl" + (& $norm $script:ZKTintedGlassHandle.TrimEnd()) })
     # zk18 (BUG-004, opcional, todo o nada): imagenes GDI opacas sobre el cristal. El bloque va justo antes de ApplyHooks
     # (ya estan definidos IsWindowEligible, IsWindowClass y los niveles por proceso), se engancha tras los ganchos propios,
@@ -1335,13 +1480,14 @@ function ConvertTo-ZKPatchedTranslucentSource {
     $out = [regex]::Replace($out, $rxSchema, { param($m)
         "- ZkUntouchedApps: `"`"$nl  `$name: ZK-Custom - Sin intervencion$nl  `$description: Procesos (separados por ;, admite * y ?) donde Translucent Windows no interviene.$nl" +
         "- ZkFrameOnlyApps: `"`"$nl  `$name: ZK-Custom - Solo marco Glass$nl  `$description: Procesos (separados por ;) con el efecto solo en el marco y el interior solido.$nl" +
+        "- ZkGlassApps: `"`"$nl  `$name: ZK-Custom - Cristal interior (lista blanca)$nl  `$description: Procesos (separados por ;, admite * y ?) con cristal en el interior. El resto, solo marco.$nl" +
         "- ZkTextFixApps: `"`"$nl  `$name: ZK-Custom - Arreglo de texto en instaladores$nl  `$description: Procesos (separados por ;, admite * y rutas) cuyo texto RichEdit/Static se recompone sobre el cristal. NSIS se detecta solo.$nl" +
         $m.Value })
     # Panel de control (builds nuevas, p. ej. 26300): el lateral, el titulo y "Organizar" usan el estilo de pagina nuevo
     # (fondo DirectUI de tipo 1, "cp_hub_frame") y el mod solo oscurecia el tipo 4 -> lateral blanco y, tras recargas,
     # elementos sin pintar. Medido el 02/12/2026: con 1 y 4 la pagina completa queda sobre cristal y legible. Opcional.
     $out = $out.Replace('        if (v45 == 4)', '        if (v45 == 4 || v45 == 1)   // ZK-PATCH: Panel de control con el estilo de pagina nuevo')    # Version propia para que se vea en Windhawk que es la version con el parche (sube con cada version del parche)
-    [regex]::Replace($out, '(?m)^(//\s*@version\s+)(\S+)\s*$', { param($m) "$($m.Groups[1].Value)$($m.Groups[2].Value)-zk18" }, 1)
+    [regex]::Replace($out, '(?m)^(//\s*@version\s+)(\S+)\s*$', { param($m) "$($m.Groups[1].Value)$($m.Groups[2].Value)-zk21" }, 1)
 }
 
 $script:ZKPatchedTwId = 'local@translucent-windows'

@@ -30,6 +30,9 @@ param(
     # Imagen GDI (BUG-004): fraccion minima de pixeles con su color y diferencia maxima por canal
     [ValidateRange(0.0, 1.0)][double]$MinImageMatch = 0.9,
     [ValidateRange(0, 255)][int]$MaxImageColorDelta = 24,
+    # Interior (BUG-006/007): diferencia media por canal de la misma zona sobre fondo negro y blanco. Por debajo es opaco
+    # (fuera de la lista blanca, solo marco); por encima, cristal (lista blanca, #32770, TkTopLevel).
+    [ValidateRange(1, 255)][int]$GlassDelta = 8,
     [ValidateRange(0.0, 1.0)][double]$HaloLum = 0.02
 )
 
@@ -83,6 +86,7 @@ foreach ($t in $ThirdTargets) {
         $inside = $wi.WindowRect.Contains($wi.FrameBounds)
         Add-Result $t '-' 'marco DWM dentro de la ventana' $(if ($inside) { 'PASS' } else { 'FAIL' }) "ventana=$($wi.WindowRect) marco=$($wi.FrameBounds)"
 
+        $probe = @{}
         foreach ($bd in $backdrops) {
             $form = New-Object ZKThird.Backdrop($bd.Color, [System.Drawing.Rectangle]::Inflate($wi.WindowRect, 60, 60))
             $bmp = $null; $big = $null
@@ -100,6 +104,10 @@ foreach ($t in $ThirdTargets) {
                     continue
                 }
                 $png = Join-Path $Work "$($t.Id)-$($bd.Name).png"; $bmp.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+                if ($t.Probe) {   # zona vacia del interior, en fracciones de la ventana
+                    $pr = $t.Probe; $wr = $wi.WindowRect
+                    $probe[$bd.Name] = [ZKThird.Metrics]::MeanColor($bmp, (New-Object System.Drawing.Rectangle ([int]($wr.Left + $wr.Width * $pr[0]) - $cap.Left), ([int]($wr.Top + $wr.Height * $pr[1]) - $cap.Top), ([int]($wr.Width * ($pr[2] - $pr[0]))), ([int]($wr.Height * ($pr[3] - $pr[1])))))
+                }
                 $frameLocal = New-Object System.Drawing.Rectangle ($wi.FrameBounds.X - $cap.Left), ($wi.FrameBounds.Y - $cap.Top), $wi.FrameBounds.Width, $wi.FrameBounds.Height
 
                 # 1. OCR: el texto tiene que poder leerse
@@ -107,6 +115,24 @@ foreach ($t in $ThirdTargets) {
                     $big = [ZKThird.Native]::Upscale($bmp, 2)
                     $ocrPng = Join-Path $Work "$($t.Id)-$($bd.Name).ocr.png"; $big.Save($ocrPng, [System.Drawing.Imaging.ImageFormat]::Png)
                     $text = Read-ZKOcrText -Path $ocrPng
+                    if (@(Test-ZKOcrExpected -OcrText $text -Expected $t.Expected).Count) {
+                        # BUG-005: segunda lectura en negativo (el OCR se salta texto claro en botones sobre fondo oscuro)
+                        $neg = [ZKThird.Native]::Invert($big)
+                        try { $negPng = Join-Path $Work "$($t.Id)-$($bd.Name).ocr-neg.png"; $neg.Save($negPng, [System.Drawing.Imaging.ImageFormat]::Png) } finally { $neg.Dispose() }
+                        $text = $text + "`n" + (Read-ZKOcrText -Path $negPng)
+                    }
+                    if (@(Test-ZKOcrExpected -OcrText $text -Expected $t.Expected).Count -and $t.Controls) {
+                        # Tercera lectura: control a control (el OCR descarta palabras sueltas dentro de un recuadro)
+                        $cc = . $t.Controls; $k = 0
+                        foreach ($cn in @($cc.Keys)) {
+                            $c0 = $cc[$cn].Rect
+                            $cr = [System.Drawing.Rectangle]::Intersect((New-Object System.Drawing.Rectangle ($c0.X - $cap.Left - 6), ($c0.Y - $cap.Top - 6), ($c0.Width + 12), ($c0.Height + 12)), (New-Object System.Drawing.Rectangle 0, 0, $bmp.Width, $bmp.Height))
+                            if ($cr.Width -lt 8 -or $cr.Height -lt 8) { continue }
+                            $crop = $bmp.Clone($cr, $bmp.PixelFormat); $up = [ZKThird.Native]::Upscale($crop, 3)
+                            try { $cp = Join-Path $Work "$($t.Id)-$($bd.Name).ocr-c$k.png"; $up.Save($cp, [System.Drawing.Imaging.ImageFormat]::Png); $k++ } finally { $crop.Dispose(); $up.Dispose() }
+                            $text = $text + "`n" + (Read-ZKOcrText -Path $cp)
+                        }
+                    }
                     [IO.File]::WriteAllText((Join-Path $Work "$($t.Id)-$($bd.Name).ocr.txt"), $text, (New-Object Text.UTF8Encoding($false)))
                     $missing = @(Test-ZKOcrExpected -OcrText $text -Expected $t.Expected)
                     Add-Result $t $bd.Name 'texto legible (OCR)' $(if ($missing.Count) { 'FAIL' } else { 'PASS' }) $(if ($missing.Count) { "no se lee: $($missing -join ' ; ')" } else { "$($t.Expected.Count)/$($t.Expected.Count) textos leidos" })
@@ -144,6 +170,13 @@ foreach ($t in $ThirdTargets) {
                 foreach ($o in $big, $bmp) { if ($o) { $o.Dispose() } }
                 $form.Close(); $form.Dispose()
             }
+        }
+        # 4. Interior: opaco fuera de la lista blanca (solo marco nativo) o cristal en la lista blanca y en las familias
+        if ($t.Interior -and $probe.Count -eq 2) {
+            $a = $probe['negro']; $b = $probe['blanco']
+            $d = [Math]::Round(([Math]::Abs($a.R - $b.R) + [Math]::Abs($a.G - $b.G) + [Math]::Abs($a.B - $b.B)) / 3.0, 1)
+            $ok = if ($t.Interior -eq 'opaco') { $d -lt $GlassDelta } else { $d -ge $GlassDelta }
+            Add-Result $t '-' "interior $($t.Interior)" $(if ($ok) { 'PASS' } else { 'FAIL' }) "diferencia negro/blanco $d por canal (umbral $GlassDelta; negro=$($a.R),$($a.G),$($a.B) blanco=$($b.R),$($b.G),$($b.B))"
         }
     } catch {
         Add-Result $t '-' 'ejecucion' 'FAIL' "$($_.Exception.Message) [linea $($_.InvocationInfo.ScriptLineNumber)]"
