@@ -1031,8 +1031,15 @@ function Ensure-ZKVSThemeItemReady {
         [Parameter(Mandatory)]$Item,
         [Parameter(Mandatory)][string]$Root,
         [string]$LocalArchivePath = '',
-        [switch]$OfflineOnly
+        [switch]$OfflineOnly,
+        # V2-009: raiz de los destinos (por defecto <Root>\assets): imported\icons|cursors|wallpapers, sounds\imported,
+        # animated y orbs\library. -SelfTest la apunta a $env:TEMP. Vacia = error, nunca cae a la real
+        [string]$AssetsDir
     )
+    if ($PSBoundParameters.ContainsKey('AssetsDir') -and [string]::IsNullOrWhiteSpace($AssetsDir)) {
+        throw 'Ensure-ZKVSThemeItemReady: -AssetsDir se paso vacio; no se usa la carpeta assets real del repositorio en su lugar.'
+    }
+    $assetsRoot = if ($PSBoundParameters.ContainsKey('AssetsDir')) { $AssetsDir } else { Join-Path $Root 'assets' }
     $sec = if ($Item.apply -and $Item.apply.section) { [string]$Item.apply.section } elseif ($Item.section) { [string]$Item.section } else { 'wallpaper' }
     $title = if ($Item.name) { [string]$Item.name } else { 'vst-item' }
     $slug = ($title -replace '[^\w\-]+', '-').Trim('-').ToLowerInvariant()
@@ -1077,12 +1084,12 @@ function Ensure-ZKVSThemeItemReady {
             'icons' {
                 . (Join-Path $Root 'modules\IconTools.ps1')
                 if (Get-ChildItem -LiteralPath $workDir -Recurse -Filter '*.ico' -File -ErrorAction SilentlyContinue | Select-Object -First 1) {
-                    $dllRes = Build-ZKIconPackDll -IcoDir $workDir -PackName $slug -Root $Root
+                    $dllRes = Build-ZKIconPackDll -IcoDir $workDir -PackName $slug -Root $Root -IconsDir (Join-Path $assetsRoot 'imported\icons')
                     $readyPayload = [ordered]@{ type = 'icon-dll'; dll = $dllRes.DllPath; pack = $dllRes.PackName; preview = $dllRes.PreviewPath }
                     $extraMeta = @{ DllPath = $dllRes.DllPath; IconCount = $dllRes.IconCount }
                 } elseif (Get-ChildItem -LiteralPath $workDir -Recurse -Filter '*.res' -File -ErrorAction SilentlyContinue | Select-Object -First 1) {
                     # Pack 7tsp: una DLL limpia por archivo de Windows, redirigidas por icon-resource-redirect
-                    $t7 = Build-ZKIconDllsFrom7tsp -ResDir $workDir -PackName $slug -Root $Root
+                    $t7 = Build-ZKIconDllsFrom7tsp -ResDir $workDir -PackName $slug -Root $Root -IconsDir (Join-Path $assetsRoot 'imported\icons')
                     if ($t7.Redirects.Count) {
                         $readyPayload = [ordered]@{ type = 'icon-dll'; dll = $t7.DllPath; pack = $t7.PackName; preview = $t7.PreviewPath
                             redirects = @($t7.Redirects | ForEach-Object { [ordered]@{ original = $_.Original; redirect = $_.Redirect } }) }
@@ -1093,14 +1100,14 @@ function Ensure-ZKVSThemeItemReady {
             'startbtn' {
                 . (Join-Path $Root 'modules\OrbArt.ps1')
                 . (Join-Path $Root 'modules\OrbPremium.ps1')
-                $orbRes = Import-ZKVSThemesOrbPack -SourceDir $workDir -PackName $title -Root $Root
+                $orbRes = Import-ZKVSThemesOrbPack -SourceDir $workDir -PackName $title -Root $Root -LibraryDir (Join-Path $assetsRoot 'orbs\library')
                 # Ningún orb válido: no se da por bueno (antes se mostraba «0 orbs añadidos» sin explicar por qué)
                 if ($orbRes.Count -gt 0) { $readyPayload = [ordered]@{ type = 'orb'; mode = $orbRes.Mode; count = $orbRes.Count; cards = $orbRes.Cards } }
                 else { $orbFailReason = "Ningún orb válido en el paquete ($($orbRes.Rejected) imagen(es) rechazadas). Ejemplo: $($orbRes.Reason)" }
                 $extraMeta = @{ OrbMode = $orbRes.Mode; OrbCount = $orbRes.Count }
             }
             'cursors' {
-                $curDest = Join-Path $Root "assets\imported\cursors\$slug"
+                $curDest = Join-Path $assetsRoot "imported\cursors\$slug"
                 New-Item -ItemType Directory -Force -Path $curDest | Out-Null
                 foreach ($cf in @(Get-ChildItem -LiteralPath $workDir -Recurse -File | Where-Object { $_.Extension -in '.cur','.ani','.inf' })) {
                     Copy-Item -LiteralPath $cf.FullName -Destination (Join-Path $curDest $cf.Name) -Force
@@ -1112,7 +1119,7 @@ function Ensure-ZKVSThemeItemReady {
                 $extraMeta = @{ InfPath = $infPath; LocalDir = $curDest }
             }
             'sounds' {
-                $sndDest = Join-Path $Root "assets\sounds\imported\$slug"
+                $sndDest = Join-Path $assetsRoot "sounds\imported\$slug"
                 New-Item -ItemType Directory -Force -Path $sndDest | Out-Null
                 . (Join-Path $Root 'modules\22-Sounds.ps1') -Config $null -Root $Root
                 $wCount = 0
@@ -1126,7 +1133,7 @@ function Ensure-ZKVSThemeItemReady {
             'animated' {
                 $vid = Get-ChildItem -LiteralPath $workDir -Recurse -File | Where-Object { $_.Extension -in '.mp4','.webm' } | Select-Object -First 1
                 if ($vid) {
-                    $dstDir = Join-Path $Root 'assets\animated'; New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
+                    $dstDir = Join-Path $assetsRoot 'animated'; New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
                     $dstVid = Join-Path $dstDir "$slug$($vid.Extension)"
                     Copy-Item -LiteralPath $vid.FullName -Destination $dstVid -Force
                     $readyPayload = [ordered]@{ type = 'animated'; style = 'video'; file = "assets/animated/$slug$($vid.Extension)" }
@@ -1135,7 +1142,7 @@ function Ensure-ZKVSThemeItemReady {
             default {
                 $img = Get-ChildItem -LiteralPath $workDir -Recurse -File | Where-Object { $_.Extension -in '.jpg','.jpeg','.png' } | Select-Object -First 1
                 if ($img) {
-                    $dstDir = Join-Path $Root 'assets\imported\wallpapers'; New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
+                    $dstDir = Join-Path $assetsRoot 'imported\wallpapers'; New-Item -ItemType Directory -Force -Path $dstDir | Out-Null
                     $dstImg = Join-Path $dstDir "$slug$($img.Extension)"
                     Copy-Item -LiteralPath $img.FullName -Destination $dstImg -Force
                     $readyPayload = [ordered]@{ type = 'wallpaper-local'; file = "assets/imported/wallpapers/$slug$($img.Extension)"; name = $title }
@@ -1246,11 +1253,17 @@ function Import-ZKVSThemesSoundPack {
     param(
         [Parameter(Mandatory)][string]$ArchivePath,
         [Parameter(Mandatory)][string]$PackName,
-        [Parameter(Mandatory)][string]$Root
+        [Parameter(Mandatory)][string]$Root,
+        # V2-009: carpeta padre de los packs (por defecto assets\sounds\imported). -SelfTest usa $env:TEMP; vacia = error
+        [string]$SoundsDir
     )
+    if ($PSBoundParameters.ContainsKey('SoundsDir') -and [string]::IsNullOrWhiteSpace($SoundsDir)) {
+        throw 'Import-ZKVSThemesSoundPack: -SoundsDir se paso vacio; no se usa la carpeta de sonidos real del repositorio en su lugar.'
+    }
+    $soundsRoot = if ($PSBoundParameters.ContainsKey('SoundsDir')) { $SoundsDir } else { Join-Path $Root 'assets\sounds\imported' }
     $safeName = ($PackName -replace '[^\w\-]+', '-').Trim('-')
     if (-not $safeName) { $safeName = 'soundpack-' + (Get-Date -Format 'HHmmss') }
-    $destDir = Join-Path $Root "assets\sounds\imported\$safeName"
+    $destDir = Join-Path $soundsRoot $safeName
     $stageDir = Join-Path $Root ("cache\vsthemes\snd_stage_" + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     New-Item -ItemType Directory -Force -Path $destDir, $stageDir | Out-Null
     $keptWavs = New-Object System.Collections.Generic.List[string]

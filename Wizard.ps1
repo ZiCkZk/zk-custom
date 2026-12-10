@@ -154,6 +154,11 @@ $OrbPacksRealDir = Join-Path $Root 'assets\orbs\packs'
 $OrbLibRealDir = Join-Path $Root 'assets\orbs\library'
 $OrbPacksAtStart = if ($SelfTest) { Get-ZKGeneratedFingerprint -Dir $OrbPacksRealDir } else { $null }
 $OrbLibAtStart = if ($SelfTest) { Get-ZKGeneratedFingerprint -Dir $OrbLibRealDir } else { $null }
+# V2-009: tampoco en assets\imported\ (iconos, cursores, fondos) ni en assets\sounds\imported\ (sonidos importados)
+$ImportedRealDir = Join-Path $Root 'assets\imported'
+$SoundsImpRealDir = Join-Path $Root 'assets\sounds\imported'
+$ImportedAtStart = if ($SelfTest) { Get-ZKGeneratedFingerprint -Dir $ImportedRealDir } else { $null }
+$SoundsImpAtStart = if ($SelfTest) { Get-ZKGeneratedFingerprint -Dir $SoundsImpRealDir } else { $null }
 $CacheDir = Join-Path $Root 'cache'
 # Miniaturas persistentes en assets\thumbs\ (no en cache\: la limpieza de caché y el reinicio de fábrica no las borran)
 $ThumbDir = Join-Path $Root 'assets\thumbs'
@@ -5734,9 +5739,16 @@ if ($SelfTest) {
             $sndZip = Join-Path $tmpSnd 'pack.zip'
             Add-Type -AssemblyName System.IO.Compression.FileSystem
             [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $tmpSnd 'src'), $sndZip)
-            $impSnd = Import-ZKVSThemesSoundPack -ArchivePath $sndZip -PackName 'selftest-pack' -Root $Root
-            if ((Test-Path $sndZip) -or $impSnd.WavCount -ne 1 -or $impSnd.PurgedUnsafe -lt 2) { throw 'FAIL TEST 8e2: Import-ZKVSThemesSoundPack no filtró .exe/.msstyles o no conservó .wav.' }
-            Remove-Item $impSnd.DestDir -Recurse -Force -ErrorAction SilentlyContinue
+            # V2-009: el pack de prueba va a una carpeta temporal propia; nunca a assets\sounds\imported\ real
+            $snd8e = Join-Path $env:TEMP ('zk-selftest-imp-8e-' + [guid]::NewGuid().ToString('N'))
+            try {
+                $impSnd = Import-ZKVSThemesSoundPack -ArchivePath $sndZip -PackName 'selftest-pack' -Root $Root -SoundsDir $snd8e
+                if ((Test-Path $sndZip) -or $impSnd.WavCount -ne 1 -or $impSnd.PurgedUnsafe -lt 2) { throw 'FAIL TEST 8e2: Import-ZKVSThemesSoundPack no filtró .exe/.msstyles o no conservó .wav.' }
+                if (-not $impSnd.DestDir.StartsWith($snd8e, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath (Join-Path $impSnd.DestDir 'notify.wav'))) { throw "FAIL TEST 8e3: el pack de sonidos no quedó en la carpeta temporal ($($impSnd.DestDir))." }
+                if (Test-Path -LiteralPath (Join-Path $Root 'assets\sounds\imported\selftest-pack')) { throw 'FAIL TEST 8e3: el pack de prueba se escribió en assets\sounds\imported\ real.' }
+            } finally {
+                if (Test-Path -LiteralPath $snd8e) { Remove-Item -LiteralPath $snd8e -Recurse -Force -ErrorAction SilentlyContinue }
+            }
         }
         Remove-Item $tmpSnd -Recurse -Force -ErrorAction SilentlyContinue
         "[PASS] 5 mejoras verificadas: $fPrevCount fuentes v2, $($lcRaw.Count) lockclock, colores dinámicos reloj, WAV 90% + vsthemes/sounds. Familias: $($famReport -join ' | ')"
@@ -5756,11 +5768,18 @@ if ($SelfTest) {
         Set-Content (Join-Path $tmpVst 'ico_src\patch.msstyles') 'MS' -Encoding Ascii
         $icoZip = Join-Path $tmpVst 'vst-ico-pack.zip'
         [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $tmpVst 'ico_src'), $icoZip)
-        $hyIco = Ensure-ZKVSThemeItemReady -Item ([pscustomobject]@{ name = 'Selftest Icon Pack'; apply = @{ section = 'icons' } }) -Root $Root -LocalArchivePath $icoZip -OfflineOnly
-        if (-not $hyIco.Ready -or -not (Test-Path $hyIco.Meta.DllPath) -or -not (Test-IconResource -File $hyIco.Meta.DllPath -Id 3) -or $hyIco.PurgedUnsafe -lt 2) {
-            throw 'FAIL TEST 9a: Ensure-ZKVSThemeItemReady (icons) no compiló DLL válida con csc.exe o no purgó .exe/.msstyles.'
+        # V2-009: carpeta temporal propia para 9a (independiente de 9b); nunca assets\imported\ real
+        $imp9a = Join-Path $env:TEMP ('zk-selftest-imp-9a-' + [guid]::NewGuid().ToString('N'))
+        try {
+            $hyIco = Ensure-ZKVSThemeItemReady -Item ([pscustomobject]@{ name = 'Selftest Icon Pack'; apply = @{ section = 'icons' } }) -Root $Root -LocalArchivePath $icoZip -OfflineOnly -AssetsDir $imp9a
+            if (-not $hyIco.Ready -or -not (Test-Path $hyIco.Meta.DllPath) -or -not (Test-IconResource -File $hyIco.Meta.DllPath -Id 3) -or $hyIco.PurgedUnsafe -lt 2) {
+                throw 'FAIL TEST 9a: Ensure-ZKVSThemeItemReady (icons) no compiló DLL válida con csc.exe o no purgó .exe/.msstyles.'
+            }
+            if (-not $hyIco.Meta.DllPath.StartsWith($imp9a, [StringComparison]::OrdinalIgnoreCase)) { throw "FAIL TEST 9a2: la DLL no se generó en la carpeta temporal ($($hyIco.Meta.DllPath))." }
+            if (Test-Path -LiteralPath (Join-Path $Root 'assets\imported\icons\selftest-icon-pack')) { throw 'FAIL TEST 9a2: el pack de iconos de prueba se escribió en assets\imported\ real.' }
+        } finally {
+            if (Test-Path -LiteralPath $imp9a) { Remove-Item -LiteralPath $imp9a -Recurse -Force -ErrorAction SilentlyContinue }
         }
-        Remove-Item (Split-Path $hyIco.Meta.DllPath) -Recurse -Force -ErrorAction SilentlyContinue
 
         # 9b. Auto-generación de zk-auto.inf para cursores sin .inf + lectura con Read-CursorInf
         Set-Content (Join-Path $tmpVst 'cur_src\normal.cur') 'CURDATA' -Encoding Ascii
@@ -5768,11 +5787,18 @@ if ($SelfTest) {
         Set-Content (Join-Path $tmpVst 'cur_src\dropper.exe') 'MZ' -Encoding Ascii
         $curZip = Join-Path $tmpVst 'vst-cur-pack.zip'
         [IO.Compression.ZipFile]::CreateFromDirectory((Join-Path $tmpVst 'cur_src'), $curZip)
-        $hyCur = Ensure-ZKVSThemeItemReady -Item ([pscustomobject]@{ name = 'Selftest Cursors'; apply = @{ section = 'cursors' } }) -Root $Root -LocalArchivePath $curZip -OfflineOnly
-        if (-not $hyCur.Ready -or -not (Test-Path $hyCur.Meta.InfPath)) { throw 'FAIL TEST 9b1: No se autogeneró zk-auto.inf para cursores.' }
-        $parsedInf = Read-CursorInf -Path $hyCur.Meta.InfPath
-        if (-not $parsedInf -or $parsedInf.Values.Count -lt 10) { throw 'FAIL TEST 9b2: Read-CursorInf no reconoció las entradas de zk-auto.inf.' }
-        Remove-Item $hyCur.Meta.LocalDir -Recurse -Force -ErrorAction SilentlyContinue
+        # V2-009: carpeta temporal propia para 9b (independiente de 9a); nunca assets\imported\ real
+        $imp9b = Join-Path $env:TEMP ('zk-selftest-imp-9b-' + [guid]::NewGuid().ToString('N'))
+        try {
+            $hyCur = Ensure-ZKVSThemeItemReady -Item ([pscustomobject]@{ name = 'Selftest Cursors'; apply = @{ section = 'cursors' } }) -Root $Root -LocalArchivePath $curZip -OfflineOnly -AssetsDir $imp9b
+            if (-not $hyCur.Ready -or -not (Test-Path $hyCur.Meta.InfPath)) { throw 'FAIL TEST 9b1: No se autogeneró zk-auto.inf para cursores.' }
+            $parsedInf = Read-CursorInf -Path $hyCur.Meta.InfPath
+            if (-not $parsedInf -or $parsedInf.Values.Count -lt 10) { throw 'FAIL TEST 9b2: Read-CursorInf no reconoció las entradas de zk-auto.inf.' }
+            if (-not $hyCur.Meta.LocalDir.StartsWith($imp9b, [StringComparison]::OrdinalIgnoreCase)) { throw "FAIL TEST 9b3: los cursores no se copiaron a la carpeta temporal ($($hyCur.Meta.LocalDir))." }
+            if (Test-Path -LiteralPath (Join-Path $Root 'assets\imported\cursors\selftest-cursors')) { throw 'FAIL TEST 9b3: el pack de cursores de prueba se escribió en assets\imported\ real.' }
+        } finally {
+            if (Test-Path -LiteralPath $imp9b) { Remove-Item -LiteralPath $imp9b -Recurse -Force -ErrorAction SilentlyContinue }
+        }
 
         # 9c. Orbs: MulticolorFamily (1 familia) vs MegaPack (tarjetas individuales) + conversión BMP magenta -> PNG alfa
         foreach ($colN in 'Alienware-Red','Alienware-Blue','Alienware-Green') {
@@ -6054,10 +6080,13 @@ if ($SelfTest) {
         Write-ZKResFile -Path (Join-Path $resDir 'imageres.dll.mun.res') -Entries @([pscustomobject]@{ Type = 3; Name = 1; Language = 1033; Data = $iconData }, [pscustomobject]@{ Type = 14; Name = 3; Language = 1033; Data = $grp })
         $rb = @(Read-ZKResFile -Path (Join-Path $resDir 'imageres.dll.mun.res'))
         if ($rb.Count -ne 2) { throw "FAIL TEST 12c1: Read-ZKResFile no relee el .res escrito ($($rb.Count) entradas)." }
-        $t7 = Build-ZKIconDllsFrom7tsp -ResDir $resDir -PackName 'zz selftest 7tsp' -Root $Root
+        # V2-009: carpeta temporal propia; nunca assets\imported\icons\ real
+        $imp12c = Join-Path $env:TEMP ('zk-selftest-imp-12c-' + [guid]::NewGuid().ToString('N'))
         try {
+            $t7 = Build-ZKIconDllsFrom7tsp -ResDir $resDir -PackName 'zz selftest 7tsp' -Root $Root -IconsDir $imp12c
+            if (-not (Test-Path -LiteralPath (Join-Path $imp12c 'zz-selftest-7tsp')) -or (Test-Path -LiteralPath (Join-Path $Root 'assets\imported\icons\zz-selftest-7tsp'))) { throw 'FAIL TEST 12c3: el pack 7tsp no quedó en la carpeta temporal o se escribió en assets\imported\ real.' }
             if ($t7.Redirects.Count -ne 1 -or $t7.Redirects[0].Original -notlike '*\System32\imageres.dll' -or -not (Test-IconResource -File $t7.Redirects[0].Redirect -Id 3)) { throw 'FAIL TEST 12c2: el pack 7tsp no generó una DLL con el icono 3 redirigida a imageres.dll.' }
-        } finally { Remove-Item (Join-Path $Root 'assets\imported\icons\zz-selftest-7tsp') -Recurse -Force -ErrorAction SilentlyContinue }
+        } finally { if (Test-Path -LiteralPath $imp12c) { Remove-Item -LiteralPath $imp12c -Recurse -Force -ErrorAction SilentlyContinue } }
         # 12d. Sitemap de VSThemes: clasifica por sección, usa /en/ y la imagen estable de /uploads/; ignora el resto
         $smXml = '<url><loc>https://vsthemes.org/cursors/games/76335-minecraft-dungeons.html</loc><image:image><image:loc>https://vsthemes.org/uploads/posts/2026-11/a.webp</image:loc></image:image></url>' +
                  '<url><loc>https://vsthemes.org/steam/artwork/1-x.html</loc></url><url><loc>https://vsthemes.org/icon/ipack/2-y.html</loc></url><url><loc>https://vsthemes.org/icon/startorb/3-z-orb.html</loc></url>'
@@ -6277,17 +6306,20 @@ if ($SelfTest) {
     if ($genDiff.Count) { throw "FAIL TEST 18 (aislamiento): -SelfTest modifico catalog\generated\ -> $(($genDiff | Select-Object -First 5) -join ', ')" }
     "[PASS] Aislamiento: catalog\generated\ intacto tras -SelfTest ($($genEnd.Count - 1) archivos con el mismo SHA-256 que al arrancar)"
 
-    # TEST 20 (V2-005/V2-008): assets\orbs\packs\ y assets\orbs\library\ conservan exactamente su estado inicial
+    # TEST 20 (V2-005/V2-008/V2-009): assets\orbs\packs\, assets\orbs\library\, assets\imported\ y assets\sounds\imported\
+    # conservan exactamente su estado inicial
     # (NO_EXISTE / VACIA / mismas rutas relativas, subcarpetas y SHA-256). El mensaje dice cual de las dos cambio
     $orbGuards = @(
         [pscustomobject]@{ Name = 'assets\orbs\packs\';   Start = $OrbPacksAtStart; End = (Get-ZKGeneratedFingerprint -Dir $OrbPacksRealDir) }
         [pscustomobject]@{ Name = 'assets\orbs\library\'; Start = $OrbLibAtStart;   End = (Get-ZKGeneratedFingerprint -Dir $OrbLibRealDir) }
+        [pscustomobject]@{ Name = 'assets\imported\';       Start = $ImportedAtStart; End = (Get-ZKGeneratedFingerprint -Dir $ImportedRealDir) }
+        [pscustomobject]@{ Name = 'assets\sounds\imported\'; Start = $SoundsImpAtStart; End = (Get-ZKGeneratedFingerprint -Dir $SoundsImpRealDir) }
     )
     foreach ($og in $orbGuards) {
         $ogDiff = @(@($og.Start.Keys) + @($og.End.Keys) | Sort-Object -Unique | Where-Object { $og.Start[$_] -ne $og.End[$_] })
         if ($ogDiff.Count) { throw "FAIL TEST 20 (aislamiento): -SelfTest modifico $($og.Name) (estado $($og.Start['<estado>']) -> $($og.End['<estado>'])) -> $(($ogDiff | Select-Object -First 5) -join ', ')" }
     }
-    "[PASS] Aislamiento: assets\orbs\packs\ ($($orbGuards[0].End['<estado>']), $($orbGuards[0].End.Count - 1) entradas) y assets\orbs\library\ ($($orbGuards[1].End['<estado>']), $($orbGuards[1].End.Count - 1) entradas) intactos tras -SelfTest"
+    "[PASS] Aislamiento: $(($orbGuards | ForEach-Object { "$($_.Name) ($($_.End['<estado>']), $($_.End.Count - 1) entradas)" }) -join ', ') intactos tras -SelfTest"
 
     $State.Pending.Clear(); $State.Dirty = $false
     return

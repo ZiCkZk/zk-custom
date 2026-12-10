@@ -54,11 +54,17 @@ function Build-ZKIconPackDll {
     param(
         [Parameter(Mandatory)][string]$IcoDir,
         [Parameter(Mandatory)][string]$PackName,
-        [Parameter(Mandatory)][string]$Root
+        [Parameter(Mandatory)][string]$Root,
+        # V2-009: carpeta padre de los packs (por defecto assets\imported\icons). -SelfTest usa $env:TEMP; vacia = error
+        [string]$IconsDir
     )
+    if ($PSBoundParameters.ContainsKey('IconsDir') -and [string]::IsNullOrWhiteSpace($IconsDir)) {
+        throw 'Build-ZKIconPackDll: -IconsDir se paso vacio; no se usa la carpeta de iconos real del repositorio en su lugar.'
+    }
+    $iconsRoot = if ($PSBoundParameters.ContainsKey('IconsDir')) { $IconsDir } else { Join-Path $Root 'assets\imported\icons' }
     $safePack = ($PackName -replace '[^\w\-]+', '-').Trim('-').ToLowerInvariant()
     if (-not $safePack) { $safePack = 'vst-icons-' + (Get-Date -Format 'HHmmss') }
-    $outDir = Join-Path $Root "assets\imported\icons\$safePack"
+    $outDir = Join-Path $iconsRoot $safePack
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
     $dllPath = Join-Path $outDir "zk-icons-$safePack.dll"
 
@@ -233,10 +239,15 @@ function Build-ZKIconDllsFrom7tsp {
     <# Convierte un pack 7tsp (Resources\<archivo de Windows>.res) en DLL de recursos limpias, una por archivo de
        destino, con SOLO los iconos (RT_ICON 3 / RT_GROUP_ICON 14) y sus mismos IDs. El mod icon-resource-redirect de
        Windhawk redirige cada archivo de Windows a su DLL: no se toca System32. Devuelve las redirecciones. #>
-    param([Parameter(Mandatory)][string]$ResDir, [Parameter(Mandatory)][string]$PackName, [Parameter(Mandatory)][string]$Root)
+    # -IconsDir (V2-009): carpeta padre de los packs (por defecto assets\imported\icons). -SelfTest usa $env:TEMP; vacia = error
+    param([Parameter(Mandatory)][string]$ResDir, [Parameter(Mandatory)][string]$PackName, [Parameter(Mandatory)][string]$Root, [string]$IconsDir)
+    if ($PSBoundParameters.ContainsKey('IconsDir') -and [string]::IsNullOrWhiteSpace($IconsDir)) {
+        throw 'Build-ZKIconDllsFrom7tsp: -IconsDir se paso vacio; no se usa la carpeta de iconos real del repositorio en su lugar.'
+    }
+    $iconsRoot = if ($PSBoundParameters.ContainsKey('IconsDir')) { $IconsDir } else { Join-Path $Root 'assets\imported\icons' }
     $safePack = ($PackName -replace '[^\w\-]+', '-').Trim('-').ToLowerInvariant()
     if (-not $safePack) { $safePack = 'vst-7tsp-' + (Get-Date -Format 'HHmmss') }
-    $outDir = Join-Path $Root "assets\imported\icons\$safePack"
+    $outDir = Join-Path $iconsRoot $safePack
     New-Item -ItemType Directory -Force -Path $outDir | Out-Null
     $csc = @("$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe", "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $csc) { throw 'No se encontró csc.exe de .NET Framework 4.' }
