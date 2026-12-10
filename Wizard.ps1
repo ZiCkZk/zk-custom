@@ -110,6 +110,15 @@ function Read-Json($path) { ConvertTo-Plain (Get-Content $path -Raw -Encoding UT
 function Write-Json($obj, $path) { [IO.File]::WriteAllText($path, (ConvertTo-Json $obj -Depth 12), (New-Object Text.UTF8Encoding($false))) }
 
 $CatalogDir = Join-Path $Root 'catalog'
+# -SelfTest no escribe en catalog\generated\ (catalogos e indices reales del usuario): huella de la carpeta al arrancar,
+# comprobada al terminar las pruebas
+function Get-ZKGeneratedFingerprint {
+    $gd = Join-Path $CatalogDir 'generated'
+    $m = [ordered]@{}
+    foreach ($f in @(Get-ChildItem -LiteralPath $gd -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName)) { $m[$f.FullName.Substring($gd.Length)] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash }
+    $m
+}
+$GeneratedAtStart = if ($SelfTest) { Get-ZKGeneratedFingerprint } else { $null }
 $CacheDir = Join-Path $Root 'cache'
 # Miniaturas persistentes en assets\thumbs\ (no en cache\: la limpieza de caché y el reinicio de fábrica no las borran)
 $ThumbDir = Join-Path $Root 'assets\thumbs'
@@ -5514,14 +5523,24 @@ if ($SelfTest) {
 
         # TEST 6: Verificación integral de Tareas 1-5 (Sync async + whitelist, Orbs 1:1/1:3 + BMP packs, Reloj 3 líneas + Compat 48px, Menú Inicio 2 pestañas, Familias Iconos/Cursores)
         # 6a. Sync async + Expand-ZKSafeArchive whitelist (0 .exe/.dll/.msstyles)
-        $syncJob = Start-ZKCatalogSyncJob -Root $Root -OfflineOnly
-        $dlSync = (Get-Date).AddSeconds(20)
-        while (-not (Test-ZKCatalogSyncCompleted $syncJob) -and (Get-Date) -lt $dlSync) {
-            $Window.Dispatcher.Invoke([Action]{}, 'Background')
-            Start-Sleep -Milliseconds 25
+        # El indice se genera y se valida en una carpeta temporal aislada: -SelfTest nunca escribe en catalog\generated\
+        $syncIdxDir = Join-Path $env:TEMP ('zk-selftest-index-' + [guid]::NewGuid().ToString('N'))
+        try {
+            $syncJob = Start-ZKCatalogSyncJob -Root $Root -OfflineOnly -IndexOutDir $syncIdxDir
+            $dlSync = (Get-Date).AddSeconds(20)
+            while (-not (Test-ZKCatalogSyncCompleted $syncJob) -and (Get-Date) -lt $dlSync) {
+                $Window.Dispatcher.Invoke([Action]{}, 'Background')
+                Start-Sleep -Milliseconds 25
+            }
+            $syncRes = Get-ZKCatalogSyncResult $syncJob
+            if (-not $syncRes -or -not $syncRes.Summary) { throw 'FAIL TEST 6a: Start-ZKCatalogSyncJob no devolvió resumen.' }
+            $syncIdx = Join-Path $syncIdxDir 'search-index.json'
+            if (-not $syncRes.IndexOk -or -not (Test-Path $syncIdx)) { throw 'FAIL TEST 6a: el índice no se generó en la carpeta temporal.' }
+            $syncIdxObj = Get-Content $syncIdx -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ([int]$syncIdxObj.count -le 0 -or @($syncIdxObj.items).Count -ne [int]$syncIdxObj.count) { throw "FAIL TEST 6a: índice temporal incoherente (count=$($syncIdxObj.count), items=$(@($syncIdxObj.items).Count))." }
+        } finally {
+            if (Test-Path $syncIdxDir) { Remove-Item -LiteralPath $syncIdxDir -Recurse -Force -ErrorAction SilentlyContinue }
         }
-        $syncRes = Get-ZKCatalogSyncResult $syncJob
-        if (-not $syncRes -or -not $syncRes.Summary) { throw 'FAIL TEST 6a: Start-ZKCatalogSyncJob no devolvió resumen.' }
 
         $tmpArchRoot = Join-Path $SelfTestDir 'safearchive'
         if (Test-Path $tmpArchRoot) { Remove-Item $tmpArchRoot -Recurse -Force }
@@ -6160,6 +6179,12 @@ if ($SelfTest) {
     } finally {
         Remove-Item $testDir -Recurse -Force -ErrorAction SilentlyContinue
     }
+
+    # Guarda final: ninguna prueba ha creado, cambiado ni borrado nada en catalog\generated\
+    $genEnd = Get-ZKGeneratedFingerprint
+    $genDiff = @(@($GeneratedAtStart.Keys) + @($genEnd.Keys) | Sort-Object -Unique | Where-Object { $GeneratedAtStart[$_] -ne $genEnd[$_] })
+    if ($genDiff.Count) { throw "FAIL TEST 18 (aislamiento): -SelfTest modifico catalog\generated\ -> $(($genDiff | Select-Object -First 5) -join ', ')" }
+    "[PASS] Aislamiento: catalog\generated\ intacto tras -SelfTest ($($genEnd.Count) archivos con el mismo SHA-256 que al arrancar)"
 
     $State.Pending.Clear(); $State.Dirty = $false
     return

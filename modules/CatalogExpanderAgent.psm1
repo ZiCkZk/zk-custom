@@ -1161,11 +1161,13 @@ function Start-ZKCatalogSyncJob {
     param(
         [Parameter(Mandatory)][string]$Root,
         [switch]$LowResources,
-        [switch]$OfflineOnly
+        [switch]$OfflineOnly,
+        # Carpeta donde escribir search-index.json (por defecto catalog\generated\). -SelfTest pasa una temporal
+        [string]$IndexOutDir
     )
     $ps = [powershell]::Create()
     [void]$ps.AddScript({
-        param($RootArg, $LowArg, $OffArg)
+        param($RootArg, $LowArg, $OffArg, $IdxDirArg)
         Import-Module (Join-Path $RootArg 'modules\Core.psm1') -Force -DisableNameChecking
         Import-Module (Join-Path $RootArg 'modules\CatalogExpanderAgent.psm1') -Force -DisableNameChecking
         . (Join-Path $RootArg 'modules\OrbArt.ps1')
@@ -1184,7 +1186,8 @@ function Start-ZKCatalogSyncJob {
 
         $idxOk = $false
         try {
-            & (Join-Path $RootArg 'catalog\Build-Catalog.ps1') -IndexOnly | Out-Null
+            if ($IdxDirArg) { & (Join-Path $RootArg 'catalog\Build-Catalog.ps1') -IndexOnly -IndexOutDir $IdxDirArg | Out-Null }
+            else { & (Join-Path $RootArg 'catalog\Build-Catalog.ps1') -IndexOnly | Out-Null }
             $idxOk = $true
         } catch { }
 
@@ -1209,7 +1212,7 @@ function Start-ZKCatalogSyncJob {
             Summary    = $summaryText
             FinishedAt = (Get-Date -Format 'HH:mm:ss')
         }
-    }).AddArgument($Root).AddArgument([bool]$LowResources).AddArgument([bool]$OfflineOnly)
+    }).AddArgument($Root).AddArgument([bool]$LowResources).AddArgument([bool]$OfflineOnly).AddArgument($IndexOutDir)
     [pscustomobject]@{ Shell = $ps; Handle = $ps.BeginInvoke(); Mode = 'sync'; StartedAt = (Get-Date) }
 }
 

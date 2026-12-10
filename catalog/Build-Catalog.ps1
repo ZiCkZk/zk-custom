@@ -10,7 +10,10 @@
 #>
 param(
     [string]$OutDir = (Join-Path $PSScriptRoot 'generated'),
-    [switch]$IndexOnly
+    [switch]$IndexOnly,
+    # Donde se escribe search-index.json (por defecto, $OutDir). Los catalogos de origen se siguen leyendo de $OutDir:
+    # asi -SelfTest genera y valida el indice en una carpeta temporal sin tocar catalog\generated\
+    [string]$IndexOutDir
 )
 
 $ErrorActionPreference = 'Stop'
@@ -294,7 +297,7 @@ function Get-ImageTopColors([string]$Path, [int]$Count = 3) {
 
 function Build-SearchIndex {
     <# Genera catalog\generated\search-index.json con 3 colores dominantes (Hex/HSL) de assets\thumbs (miniaturas persistentes) y metadatos de estilos. #>
-    param([string]$OutDir)
+    param([string]$OutDir, [string]$IndexDir = $OutDir)
     Write-Host 'Construyendo indice cromatico local (search-index.json)...' -ForegroundColor Cyan
     Add-Type -AssemblyName System.Drawing
 
@@ -419,7 +422,7 @@ function Build-SearchIndex {
         withColors = $withColors
         items     = $entries.ToArray()
     }
-    $idxPath = Join-Path $OutDir 'search-index.json'
+    $idxPath = Join-Path $IndexDir 'search-index.json'
     [IO.File]::WriteAllText($idxPath, (ConvertTo-Json $indexObj -Depth 8 -Compress), (New-Object Text.UTF8Encoding($false)))
     Write-Host "  Indice guardado: $($entries.Count) elementos ($withColors con colores dominantes) -> $idxPath" -ForegroundColor Green
     $sha1.Dispose()
@@ -444,4 +447,6 @@ if (-not $IndexOnly) {
     [IO.File]::WriteAllText((Join-Path $OutDir '_built.txt'), (Get-Date -Format 'yyyy-MM-dd HH:mm'), $utf8)
     Write-Host "Catalogos guardados en $OutDir" -ForegroundColor Green
 }
-Build-SearchIndex -OutDir $OutDir
+if (-not $IndexOutDir) { $IndexOutDir = $OutDir }
+New-Item -ItemType Directory -Force -Path $IndexOutDir | Out-Null
+Build-SearchIndex -OutDir $OutDir -IndexDir $IndexOutDir
