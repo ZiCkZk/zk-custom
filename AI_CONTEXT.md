@@ -415,7 +415,7 @@ Una carpeta es **restaurable** si contiene alguno de esos marcadores (`Test-ZKRe
 | `Expand-ZKSafeArchive` | `tar.exe`. Abre **hasta 2 niveles** de comprimidos anidados (`.zip .7z .rar .7tsp`). Lista blanca `.png .bmp .cur .ani .inf .ico .jpg .jpeg .mp4 .webm .wav .res`; el resto se borra, incluido el comprimido. Aplana nombres (añade sufijo `_xxxx` si se repiten). |
 | `Ensure-ZKVSThemeItemReady` | Convierte un comprimido según la sección (§6.4). Devuelve `{Ready, Reason, Section, Payload, PurgedUnsafe, Meta}`. |
 | `Get-ZKUserDownloadsFolder` / `Find-ZKNewVSThemesDownload` | Carpeta real de Descargas (registro *User Shell Folders*). Comprimido nuevo terminado: ignora `.crdownload`, `.part` y `.tmp`; exige archivo no bloqueado y firma válida. |
-| `Start-ZKCatalogSyncJob` | Runspace: packs de orbs locales → `Invoke-ZKVSThemesCrawl` → `Build-Catalog.ps1 -IndexOnly` → resumen (`OrbError` si falla la importación). `-IndexOutDir` lleva el índice a otra carpeta. `-OrbPacksDir` + `-OrbLibraryDir` (van juntas; vacías = error) llevan la importación de orbs a otras carpetas y pasan `-SkipOrbAssets` a `Build-Catalog.ps1` (sin orbs HD, sin purga, sin importar): así `-SelfTest` no toca `assets\orbs\` (V2-005). `Import-ZKOrbPacksFromFolder` acepta `-PacksDir`/`-LibraryDir` con la misma regla. |
+| `Start-ZKCatalogSyncJob` | Runspace: packs de orbs locales → `Invoke-ZKVSThemesCrawl` → `Build-Catalog.ps1 -IndexOnly` → resumen (`OrbError` si falla la importación). `-IndexOutDir` lleva el índice a otra carpeta. `-OrbPacksDir` + `-OrbLibraryDir` (van juntas; vacías = error) llevan la importación de orbs a otras carpetas y pasan `-SkipOrbAssets` a `Build-Catalog.ps1` (sin orbs HD, sin purga, sin importar): así `-SelfTest` no toca `assets\orbs\` (V2-005). `Import-ZKOrbPacksFromFolder` acepta `-PacksDir`/`-LibraryDir` con la misma regla; `Import-ZKVSThemesOrbPack` y `Get-LibraryOrbItems` (solo lectura), `-LibraryDir` (V2-008). |
 
 ### 6.3 Flujo del usuario
 
@@ -508,16 +508,16 @@ Una carpeta es **restaurable** si contiene alguno de esos marcadores (`Test-ZKRe
 | 6 | Sincronización asíncrona aislada en `$env:TEMP` (índice y orbs: `.zip` con `zk-selftest-probe-orb.png` + `.bat` descartado; 6a2 comprueba que `assets\orbs\library\` real no cambia) + lista blanca, orbs 1:1/1:3 + BMP, reloj de 3 líneas + 48 px, Menú Inicio en 2 pestañas, familias. |
 | 7 | 0 DeviantArt, 16 orbs HD, `ConvertTo-ZKSafeBrush`, DeepClean `-DryRun` + fábrica `-DryRun`. |
 | 8 | Vistas previas de fuentes, familias por sección, 14 relojes de bloqueo, colores del reloj, WAV al 90 % + packs de sonido. |
-| 9 | VSThemes: `.ico` → DLL, auto-`.inf`, orbs multicolor/MegaPack, traductor de temas. |
+| 9 | VSThemes: `.ico` → DLL, auto-`.inf`, orbs multicolor/MegaPack (9c, en una biblioteca temporal `zk-selftest-orblib-9c-*`: `_pack.json` y 3 estados por orb), traductor de temas. |
 | 10 | Casos límite: Restore `-All/-Force`, sin conexión, rutas inexistentes, colores inválidos, Compat con hashtable, limpieza segura, 0 binarios, BOM y sintaxis, 0 tarjetas muertas. |
 | 11 | Autoguardado y backups reales intactos (hash), 0 comandos o botones muertos, robots + listado + semilla, orbs ±5 %, Asistente IA, 6 sugerencias de 8 arquetipos, batería. |
-| 12 | Tiras StartIsBack/Win7/Win10, packs en «Mis orbs», 7tsp `.res` → DLL, sitemap, miniaturas persistentes, previa de fondos animados, Asistente IA, `ConvertTo-Hashtable` (12g), protección de datos (12h: purga, sincronización sin red, DeepClean), detección de descargas. |
+| 12 | Tiras StartIsBack/Win7/Win10, packs en «Mis orbs» (12b, `Get-LibraryOrbItems -LibraryDir` sobre `zk-selftest-orblib-12b-*`), 7tsp `.res` → DLL, sitemap, miniaturas persistentes, previa de fondos animados, Asistente IA, `ConvertTo-Hashtable` (12g), protección de datos (12h: purga, sincronización sin red, DeepClean), detección de descargas. |
 | 13 | Presupuesto y pausa de VSThemes, aviso, sincronización diaria. |
 | 14 | Mods con el Explorador cerrado, ajustes no declarados, lockclock 0.6, Lively 2.x, recursos propios en temas generados. |
 | 15 | Accesos directos: icono y destino de una ruta antigua reparados, AppUserModelID, idempotencia, `.lnk` ajenos intactos, botón y reparación al abrir. |
 | 18 | Guarda final: `catalog\generated\` con los mismos SHA-256 que al arrancar. |
 | 19 | `config.example.json` válido y con las mismas claves que `New-ZKDefaultConfig` (V2-002). |
-| 20 | Guarda final: `assets\orbs\packs\` conserva su estado inicial (`NO_EXISTE` / `VACIA` / mismos archivos y SHA-256, `Get-ZKGeneratedFingerprint -Dir`) (V2-005). |
+| 20 | Guarda final: `assets\orbs\packs\` (V2-005) y `assets\orbs\library\` (V2-008) conservan su estado inicial (`NO_EXISTE` / `VACIA` / mismas rutas relativas, subcarpetas y SHA-256, `Get-ZKGeneratedFingerprint -Dir`). El fallo dice cuál de las dos cambió. |
 
 ### 9.2 Contrato de verificación (antes de cada commit)
 

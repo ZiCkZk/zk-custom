@@ -131,21 +131,29 @@ $CatalogDir = Join-Path $Root 'catalog'
 # -SelfTest no escribe en catalog\generated\ (catalogos e indices reales del usuario): huella de la carpeta al arrancar,
 # comprobada al terminar las pruebas
 function Get-ZKGeneratedFingerprint {
-    <# Huella de una carpeta (por defecto catalog\generated\): ruta relativa -> SHA-256 de cada archivo. Estado explicito
-       en la clave '<estado>': NO_EXISTE (sin carpeta), VACIA (carpeta sin archivos) o CON_ARCHIVOS. Asi crear o borrar
-       la carpeta tambien cuenta como cambio (TEST 18 y TEST 20). #>
+    <# Huella de una carpeta (por defecto catalog\generated\). Clave = ruta RELATIVA completa desde -Dir (los packs de
+       library\<pack>\ repiten nombres como _pack.json: el nombre solo colisionaria). Archivo -> SHA-256; subcarpeta -> 'DIR'
+       (asi tambien cuenta una subcarpeta vacia creada o borrada). Estado explicito en '<estado>': NO_EXISTE (sin carpeta),
+       VACIA (sin archivos ni subcarpetas) o CON_ARCHIVOS. Lo usan TEST 18 y TEST 20. #>
     param([string]$Dir = (Join-Path $CatalogDir 'generated'))
     $m = [ordered]@{}
     if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { $m['<estado>'] = 'NO_EXISTE'; return $m }
-    $files = @(Get-ChildItem -LiteralPath $Dir -File -Recurse -Force -ErrorAction SilentlyContinue | Sort-Object FullName)
-    $m['<estado>'] = if ($files.Count) { 'CON_ARCHIVOS' } else { 'VACIA' }
-    foreach ($f in $files) { $m[$f.FullName.Substring($Dir.Length)] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash }
+    $base = (Get-Item -LiteralPath $Dir).FullName.TrimEnd('\')
+    $entries = @(Get-ChildItem -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Substring($base.Length) })
+    $m['<estado>'] = if ($entries.Count) { 'CON_ARCHIVOS' } else { 'VACIA' }
+    foreach ($e in $entries) {
+        $rel = $e.FullName.Substring($base.Length)
+        $m[$rel] = if ($e.PSIsContainer) { 'DIR' } else { (Get-FileHash -LiteralPath $e.FullName -Algorithm SHA256).Hash }
+    }
     $m
 }
 $GeneratedAtStart = if ($SelfTest) { Get-ZKGeneratedFingerprint } else { $null }
-# V2-005: -SelfTest tampoco escribe en assets\orbs\packs\ (packs de orbs del usuario): TEST 20 compara al terminar
+# V2-005/V2-008: -SelfTest tampoco escribe en assets\orbs\packs\ ni en assets\orbs\library\ («Mis orbs»): TEST 20 compara
+# las dos al terminar
 $OrbPacksRealDir = Join-Path $Root 'assets\orbs\packs'
+$OrbLibRealDir = Join-Path $Root 'assets\orbs\library'
 $OrbPacksAtStart = if ($SelfTest) { Get-ZKGeneratedFingerprint -Dir $OrbPacksRealDir } else { $null }
+$OrbLibAtStart = if ($SelfTest) { Get-ZKGeneratedFingerprint -Dir $OrbLibRealDir } else { $null }
 $CacheDir = Join-Path $Root 'cache'
 # Miniaturas persistentes en assets\thumbs\ (no en cache\: la limpieza de caché y el reinicio de fábrica no las borran)
 $ThumbDir = Join-Path $Root 'assets\thumbs'
@@ -1596,10 +1604,16 @@ $OrbLibrary = Join-Path $Root 'assets\orbs\library'
 function Get-LibraryOrbItems {
     # Cada imagen de assets\orbs\library es un orb de «Mis orbs» (hasta 3 archivos: nombre, nombre-hover, nombre-pressed).
     # Los packs importados viven en subcarpetas (library\<pack>\ + _pack.json): multicolor = 1 familia con variantes.
-    if (-not (Test-Path $OrbLibrary)) { return @() }
-    $dirs = @(@(Get-Item -LiteralPath $OrbLibrary) + @(Get-ChildItem -LiteralPath $OrbLibrary -Directory -ErrorAction SilentlyContinue))
+    # Solo lectura. -LibraryDir (V2-008): otra biblioteca (-SelfTest usa $env:TEMP); vacia = error, nunca la real.
+    param([string]$LibraryDir = $OrbLibrary)
+    if ($PSBoundParameters.ContainsKey('LibraryDir') -and [string]::IsNullOrWhiteSpace($LibraryDir)) {
+        throw 'Get-LibraryOrbItems: -LibraryDir se paso vacio; no se usa la biblioteca real en su lugar.'
+    }
+    if (-not (Test-Path -LiteralPath $LibraryDir)) { return @() }
+    $libFull = (Get-Item -LiteralPath $LibraryDir).FullName
+    $dirs = @(@(Get-Item -LiteralPath $LibraryDir) + @(Get-ChildItem -LiteralPath $LibraryDir -Directory -ErrorAction SilentlyContinue))
     foreach ($d in $dirs) {
-        $isPack = $d.FullName -ne (Get-Item -LiteralPath $OrbLibrary).FullName
+        $isPack = $d.FullName -ne $libFull
         $rel = if ($isPack) { "$($d.Name)/" } else { '' }
         $packName = $d.Name; $packMode = 'MegaPack'
         if ($isPack -and (Test-Path (Join-Path $d.FullName '_pack.json'))) { try { $pj = Get-Content (Join-Path $d.FullName '_pack.json') -Raw -Encoding UTF8 | ConvertFrom-Json; if ($pj.name) { $packName = [string]$pj.name }; if ($pj.mode) { $packMode = [string]$pj.mode } } catch { } }
@@ -5766,16 +5780,27 @@ if ($SelfTest) {
             for ($yy = 0; $yy -lt 192; $yy++) { for ($xx = 0; $xx -lt 64; $xx++) { $ob.SetPixel($xx, $yy, $(if ($xx -lt 18) { [System.Drawing.Color]::FromArgb(255,255,0,255) } else { [System.Drawing.Color]::FromArgb(255,0,200,255) })) } }
             $ob.Save((Join-Path $tmpVst "orb_multi\$colN.bmp"), [System.Drawing.Imaging.ImageFormat]::Bmp); $ob.Dispose()
         }
-        $orbMultiRes = Import-ZKVSThemesOrbPack -SourceDir (Join-Path $tmpVst 'orb_multi') -PackName 'Alienware 3 Colors' -Root $Root
-        if ($orbMultiRes.Mode -ne 'MulticolorFamily' -or $orbMultiRes.Count -ne 3) { throw "FAIL TEST 9c1: Pack multicolor esperaba MulticolorFamily/3, obtenido $($orbMultiRes.Mode)/$($orbMultiRes.Count)." }
-        foreach ($mName in 'Zelda','Halo','Mario') {
-            $ob2 = New-Object System.Drawing.Bitmap(64, 192)
-            $ob2.Save((Join-Path $tmpVst "orb_mega\$mName.png"), [System.Drawing.Imaging.ImageFormat]::Png); $ob2.Dispose()
+        # V2-008: los packs de prueba se importan en una biblioteca temporal propia; nunca en assets\orbs\library\ real
+        $lib9c = Join-Path $env:TEMP ('zk-selftest-orblib-9c-' + [guid]::NewGuid().ToString('N'))
+        try {
+            $orbMultiRes = Import-ZKVSThemesOrbPack -SourceDir (Join-Path $tmpVst 'orb_multi') -PackName 'Alienware 3 Colors' -Root $Root -LibraryDir $lib9c
+            if ($orbMultiRes.Mode -ne 'MulticolorFamily' -or $orbMultiRes.Count -ne 3) { throw "FAIL TEST 9c1: Pack multicolor esperaba MulticolorFamily/3, obtenido $($orbMultiRes.Mode)/$($orbMultiRes.Count)." }
+            foreach ($mName in 'Zelda','Halo','Mario') {
+                $ob2 = New-Object System.Drawing.Bitmap(64, 192)
+                $ob2.Save((Join-Path $tmpVst "orb_mega\$mName.png"), [System.Drawing.Imaging.ImageFormat]::Png); $ob2.Dispose()
+            }
+            $orbMegaRes = Import-ZKVSThemesOrbPack -SourceDir (Join-Path $tmpVst 'orb_mega') -PackName 'Mega Mix' -Root $Root -LibraryDir $lib9c
+            if ($orbMegaRes.Mode -ne 'MegaPack' -or $orbMegaRes.Count -ne 3) { throw "FAIL TEST 9c2: MegaPack esperaba MegaPack/3, obtenido $($orbMegaRes.Mode)/$($orbMegaRes.Count)." }
+            foreach ($pk9 in @(@{ Dir = 'Alienware-3-Colors'; Mode = 'MulticolorFamily'; Orbs = @('Alienware-Red', 'Alienware-Blue', 'Alienware-Green') }, @{ Dir = 'Mega-Mix'; Mode = 'MegaPack'; Orbs = @('Zelda', 'Halo', 'Mario') })) {
+                $pkPath = Join-Path $lib9c $pk9.Dir
+                $pj9 = Join-Path $pkPath '_pack.json'
+                if (-not (Test-Path -LiteralPath $pj9) -or (Get-Content -LiteralPath $pj9 -Raw -Encoding UTF8 | ConvertFrom-Json).mode -ne $pk9.Mode) { throw "FAIL TEST 9c3: falta _pack.json ($($pk9.Mode)) en la biblioteca temporal $($pk9.Dir)." }
+                foreach ($on in $pk9.Orbs) { foreach ($sfx in '', '-hover', '-pressed') { if (-not (Test-Path -LiteralPath (Join-Path $pkPath "$on$sfx.png"))) { throw "FAIL TEST 9c3: falta $($pk9.Dir)\$on$sfx.png en la biblioteca temporal." } } }
+                if (Test-Path -LiteralPath (Join-Path $OrbLibRealDir $pk9.Dir)) { throw "FAIL TEST 9c3: el pack de prueba $($pk9.Dir) se escribio en assets\orbs\library\ real." }
+            }
+        } finally {
+            if (Test-Path -LiteralPath $lib9c) { Remove-Item -LiteralPath $lib9c -Recurse -Force -ErrorAction SilentlyContinue }
         }
-        $orbMegaRes = Import-ZKVSThemesOrbPack -SourceDir (Join-Path $tmpVst 'orb_mega') -PackName 'Mega Mix' -Root $Root
-        if ($orbMegaRes.Mode -ne 'MegaPack' -or $orbMegaRes.Count -ne 3) { throw "FAIL TEST 9c2: MegaPack esperaba MegaPack/3, obtenido $($orbMegaRes.Mode)/$($orbMegaRes.Count)." }
-        Remove-Item (Join-Path $Root 'assets\orbs\library\Alienware-3-Colors') -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item (Join-Path $Root 'assets\orbs\library\Mega-Mix') -Recurse -Force -ErrorAction SilentlyContinue
 
         # 9d. Traductor VSThemes -> Windhawk nativo en ThemeComposerAgent.psm1
         $vstThemeSample = [pscustomobject]@{ name = 'Cyber Glass Dark'; description = 'Dark neon glass theme for Windows 11'; preview = $null }
@@ -6010,13 +6035,15 @@ if ($SelfTest) {
             if (-not (Test-ZKOrbImageValid -Path $sbp)) { throw "FAIL TEST 12a: se rechazó una tira de 3 estados $($wh[0])x$($wh[1])." }
         }
         # 12b. Pack importado en subcarpeta de la biblioteca: aparece en «Mis orbs» como familia y con sus 3 estados
-        $pkDir = Join-Path $OrbLibrary 'zz-selftest-pack'; New-Item -ItemType Directory -Force -Path $pkDir | Out-Null
-        foreach ($cn in 'Red', 'Blue') { foreach ($sfx in '', '-hover', '-pressed') { $ob = New-Object System.Drawing.Bitmap(64, 64); $ob.Save((Join-Path $pkDir "ROG_$cn$sfx.png"), [System.Drawing.Imaging.ImageFormat]::Png); $ob.Dispose() } }
-        [IO.File]::WriteAllText((Join-Path $pkDir '_pack.json'), '{"name":"Selftest Pack","mode":"MulticolorFamily"}')
+        # V2-008: biblioteca temporal propia (independiente de la de 9c); nunca assets\orbs\library\ real
+        $lib12b = Join-Path $env:TEMP ('zk-selftest-orblib-12b-' + [guid]::NewGuid().ToString('N'))
         try {
-            $libIt = @(Get-LibraryOrbItems | Where-Object { $_.id -like 'lib-zz-selftest-pack/*' })
+            $pkDir = Join-Path $lib12b 'zz-selftest-pack'; New-Item -ItemType Directory -Force -Path $pkDir | Out-Null
+            foreach ($cn in 'Red', 'Blue') { foreach ($sfx in '', '-hover', '-pressed') { $ob = New-Object System.Drawing.Bitmap(64, 64); $ob.Save((Join-Path $pkDir "ROG_$cn$sfx.png"), [System.Drawing.Imaging.ImageFormat]::Png); $ob.Dispose() } }
+            [IO.File]::WriteAllText((Join-Path $pkDir '_pack.json'), '{"name":"Selftest Pack","mode":"MulticolorFamily"}')
+            $libIt = @(Get-LibraryOrbItems -LibraryDir $lib12b | Where-Object { $_.id -like 'lib-zz-selftest-pack/*' })
             if ($libIt.Count -ne 2 -or $libIt[0].family -ne 'Selftest Pack' -or -not $libIt[0].apply.files.pressed) { throw "FAIL TEST 12b: «Mis orbs» no muestra el pack de la subcarpeta como familia con estados ($($libIt.Count))." }
-        } finally { Remove-Item $pkDir -Recurse -Force -ErrorAction SilentlyContinue }
+        } finally { if (Test-Path -LiteralPath $lib12b) { Remove-Item -LiteralPath $lib12b -Recurse -Force -ErrorAction SilentlyContinue } }
         # 12c. 7tsp: un .res con un grupo de iconos se convierte en DLL limpia con el MISMO id y se puede leer
         $icoB = New-Object System.Drawing.Bitmap(32, 32); $gI = [System.Drawing.Graphics]::FromImage($icoB); $gI.Clear([System.Drawing.Color]::Orange); $gI.Dispose()
         $hI = $icoB.GetHicon(); $icoObj = [System.Drawing.Icon]::FromHandle($hI); $icoMs = New-Object IO.MemoryStream; $icoObj.Save($icoMs); $icoRaw = $icoMs.ToArray(); $icoMs.Dispose(); $icoObj.Dispose(); $icoB.Dispose()
@@ -6250,11 +6277,17 @@ if ($SelfTest) {
     if ($genDiff.Count) { throw "FAIL TEST 18 (aislamiento): -SelfTest modifico catalog\generated\ -> $(($genDiff | Select-Object -First 5) -join ', ')" }
     "[PASS] Aislamiento: catalog\generated\ intacto tras -SelfTest ($($genEnd.Count - 1) archivos con el mismo SHA-256 que al arrancar)"
 
-    # TEST 20 (V2-005): assets\orbs\packs\ conserva exactamente su estado inicial (NO_EXISTE / VACIA / mismos archivos y SHA-256)
-    $packsEnd = Get-ZKGeneratedFingerprint -Dir $OrbPacksRealDir
-    $packsDiff = @(@($OrbPacksAtStart.Keys) + @($packsEnd.Keys) | Sort-Object -Unique | Where-Object { $OrbPacksAtStart[$_] -ne $packsEnd[$_] })
-    if ($packsDiff.Count) { throw "FAIL TEST 20 (aislamiento): -SelfTest modifico assets\orbs\packs\ (estado $($OrbPacksAtStart['<estado>']) -> $($packsEnd['<estado>'])) -> $(($packsDiff | Select-Object -First 5) -join ', ')" }
-    "[PASS] Aislamiento: assets\orbs\packs\ intacto tras -SelfTest (estado $($packsEnd['<estado>']), $($packsEnd.Count - 1) archivos)"
+    # TEST 20 (V2-005/V2-008): assets\orbs\packs\ y assets\orbs\library\ conservan exactamente su estado inicial
+    # (NO_EXISTE / VACIA / mismas rutas relativas, subcarpetas y SHA-256). El mensaje dice cual de las dos cambio
+    $orbGuards = @(
+        [pscustomobject]@{ Name = 'assets\orbs\packs\';   Start = $OrbPacksAtStart; End = (Get-ZKGeneratedFingerprint -Dir $OrbPacksRealDir) }
+        [pscustomobject]@{ Name = 'assets\orbs\library\'; Start = $OrbLibAtStart;   End = (Get-ZKGeneratedFingerprint -Dir $OrbLibRealDir) }
+    )
+    foreach ($og in $orbGuards) {
+        $ogDiff = @(@($og.Start.Keys) + @($og.End.Keys) | Sort-Object -Unique | Where-Object { $og.Start[$_] -ne $og.End[$_] })
+        if ($ogDiff.Count) { throw "FAIL TEST 20 (aislamiento): -SelfTest modifico $($og.Name) (estado $($og.Start['<estado>']) -> $($og.End['<estado>'])) -> $(($ogDiff | Select-Object -First 5) -join ', ')" }
+    }
+    "[PASS] Aislamiento: assets\orbs\packs\ ($($orbGuards[0].End['<estado>']), $($orbGuards[0].End.Count - 1) entradas) y assets\orbs\library\ ($($orbGuards[1].End['<estado>']), $($orbGuards[1].End.Count - 1) entradas) intactos tras -SelfTest"
 
     $State.Pending.Clear(); $State.Dirty = $false
     return

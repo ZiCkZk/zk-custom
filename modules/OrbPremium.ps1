@@ -439,11 +439,18 @@ function Import-ZKVSThemesOrbPack {
     param(
         [Parameter(Mandatory)][string]$SourceDir,
         [Parameter(Mandatory)][string]$PackName,
-        [Parameter(Mandatory)][string]$Root
+        [Parameter(Mandatory)][string]$Root,
+        # V2-008: biblioteca destino («Mis orbs»). -SelfTest la apunta a $env:TEMP. Vacia = error: nunca cae en silencio
+        # a assets\orbs\library\ real
+        [string]$LibraryDir
     )
+    if ($PSBoundParameters.ContainsKey('LibraryDir') -and [string]::IsNullOrWhiteSpace($LibraryDir)) {
+        throw 'Import-ZKVSThemesOrbPack: -LibraryDir se paso vacio; no se usa la biblioteca real del repositorio en su lugar.'
+    }
+    $libRoot = if ($PSBoundParameters.ContainsKey('LibraryDir')) { $LibraryDir } else { Join-Path $Root 'assets\orbs\library' }
     $safePack = ($PackName -replace '[^\w\-]+', '-').Trim('-')
     if (-not $safePack) { $safePack = 'vst-orbs-' + (Get-Date -Format 'HHmmss') }
-    $libDir = Join-Path $Root "assets\orbs\library\$safePack"
+    $libDir = Join-Path $libRoot $safePack
     New-Item -ItemType Directory -Force -Path $libDir | Out-Null
 
     $imgs = @(Get-ChildItem -LiteralPath $SourceDir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension.ToLowerInvariant() -in '.png', '.bmp' })
