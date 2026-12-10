@@ -3921,6 +3921,15 @@ if ($UI.BtnClearSmArt)  { $UI.BtnClearSmArt.Add_Click({ Clear-StartMenuHudArt; B
 
 # ---------------- Sección Limpieza profunda y Reinicio de fábrica ----------------
 
+function Update-DcCardWidth {
+    # C-6: ancho de celda de las tarjetas = min(350, ancho visible del panel). Se mide en el ScrollViewer: el WrapPanel
+    # informa de su ancho pedido (350) aunque su hueco sea menor, asi que no sirve para decidirlo
+    $sv = $UI.DeepCleanPanel; $host_ = $UI.DeepCleanHost
+    if (-not $sv -or -not $host_ -or $sv.ViewportWidth -le 0) { return }
+    $wp = [Windows.LogicalTreeHelper]::FindLogicalNode($host_, 'DcCards'); if (-not $wp) { return }
+    $iw = [Math]::Min(350, [Math]::Floor($sv.ViewportWidth - $host_.Margin.Left - $host_.Margin.Right))
+    if ($iw -gt 0 -and $wp.ItemWidth -ne $iw) { $wp.ItemWidth = $iw }
+}
 function Build-DeepCleanPanel {
     # $Report solo para pruebas (TEST 0d: cifras largas); sin el, el diagnostico real del disco
     param($Report)
@@ -3966,9 +3975,11 @@ function Build-DeepCleanPanel {
         @{ Title = 'Recursos importados no utilizados'; Desc = 'Archivos en assets\imported\ y entradas huérfanas de imported-catalog.json.';                     Stat = "$($rep.UnusedImports.MB) MB · $($rep.UnusedImports.FileCount) arch. / $($rep.UnusedImports.OrphanEntries) entradas"; Target = 'UnusedImports'; Btn = 'Limpiar imports huérfanos' }
         @{ Title = 'Copias de seguridad antiguas';     Desc = "Total en backups\: $($rep.Backups.TotalCount) copia(s) ($($rep.Backups.TotalMB) MB). Conserva la última activa."; Stat = "$($rep.Backups.OldMB) MB · $($rep.Backups.OldCount) copia(s) antigua(s)"; Target = 'OldBackups';    Btn = 'Borrar backups antiguos' }
     )
-    $wp = New-Object Windows.Controls.WrapPanel
+    # C-6: las tarjetas ocupan el ancho de celda del WrapPanel (350 = 340 + margen), reducido al ancho disponible; con
+    # ancho fijo de 340 px, a 820x540 (hueco de 336 px) WPF las recortaba 14 px por la derecha
+    $wp = New-Object Windows.Controls.WrapPanel -Property @{ Name = 'DcCards'; ItemWidth = 350 }
     foreach ($cd in $cards) {
-        $bd = New-Object Windows.Controls.Border -Property @{ Width = 340; Background = (UiB 'C_Panel'); BorderBrush = (UiB 'C_Border'); BorderThickness = 1; CornerRadius = 8; Padding = '12,10'; Margin = '0,0,10,10' }
+        $bd = New-Object Windows.Controls.Border -Property @{ Background = (UiB 'C_Panel'); BorderBrush = (UiB 'C_Border'); BorderThickness = 1; CornerRadius = 8; Padding = '12,10'; Margin = '0,0,10,10' }
         $sp = New-Object Windows.Controls.StackPanel
         [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $cd.Title; FontWeight = 'SemiBold'; FontSize = 13; Foreground = (UiB 'C_Text') }))
         [void]$sp.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = $cd.Stat; FontWeight = 'SemiBold'; FontSize = 12; Foreground = (UiB 'C_Accent'); Margin = '0,4,0,4' }))
@@ -4001,7 +4012,9 @@ function Build-DeepCleanPanel {
         [void]$wp.Children.Add($bd)
     }
     [void]$UI.DeepCleanHost.Children.Add($wp)
+    Update-DcCardWidth
 }
+if ($UI.DeepCleanPanel) { $UI.DeepCleanPanel.Add_SizeChanged({ Update-DcCardWidth }) }
 
 # ---------------- Mostrar un paso ----------------
 
@@ -5331,13 +5344,20 @@ if ($SelfTest) {
             # El texto entero a la vista: su alto medido cabe en el que tiene (no se corta la segunda linea)
             $el.DcTotal.Measure((New-Object Windows.Size $el.DcTotal.ActualWidth, ([double]::PositiveInfinity)))
             if ($el.DcTotal.DesiredSize.Height -gt $el.DcTotal.ActualHeight + 0.5) { $dcBad += "${tag}: el total no cabe en su alto" }
+            # C-6: las 4 tarjetas enteras en horizontal (sin recorte de WPF y dentro del panel)
+            $cardsWp = [Windows.LogicalTreeHelper]::FindLogicalNode($UI.DeepCleanHost, 'DcCards'); $rhost = & $lyRect $UI.DeepCleanHost
+            if (-not $cardsWp -or $cardsWp.Children.Count -ne 4) { $dcBad += "${tag}: no aparecen las 4 tarjetas" }
+            else { foreach ($card in $cardsWp.Children) {
+                $rcd = & $lyRect $card; $ccl = [Windows.Controls.Primitives.LayoutInformation]::GetLayoutClip($card)
+                if (($ccl -and -not $ccl.Bounds.IsEmpty -and $ccl.Bounds.Width + 0.5 -lt $card.ActualWidth) -or $rcd.Right -gt $rhost.Right + 0.5 -or $card.ActualWidth -lt 200) {
+                    $dcBad += "${tag}: la tarjeta «$($card.Child.Children[0].Text)» se recorta (mide $([int]$card.ActualWidth) px, se ve $(if ($ccl) { [int]$ccl.Bounds.Width } else { [int]$card.ActualWidth }), borde $([int]$rcd.Right) de $([int]$rhost.Right))" } } }
         }
     } finally {
         $Window.Width = $dcOld.W; $Window.Height = $dcOld.H
         Show-Step 0; if (-not $navWasVisible) { $Window.Hide() }
     }
     if ($dcBad.Count) { throw "FAIL TEST 0d (C-4): la cabecera de Limpieza profunda se solapa -> $($dcBad -join ' | ')" }
-    "[PASS] Limpieza profunda sin solapes a 820x540 y 1360x840 con 1234567890.12 MB: total y botones principales enteros y separados"
+    "[PASS] Limpieza profunda sin solapes a 820x540 y 1360x840 con 1234567890.12 MB: total y botones principales enteros y separados; las 4 tarjetas sin recorte"
     "[PASS] Sin solapes a 820x540 y 1360x840: el estado de la cabecera se recorta antes de «Bajos recursos» y la lista Categoria de Arte PNG queda libre; botones de Arte PNG y de la barra inferior enteros"
 
     $report = foreach ($i in 0..($Steps.Count - 1)) {
