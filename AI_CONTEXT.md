@@ -294,7 +294,7 @@ cursors     { source: github|url, repo, asset, variant } | { localDir, name }
 fonts       [ { family, source, repo|url, asset } ]
 daynight    { enabled, day, night, dayHour, nightHour }
 sounds      { scheme }
-compat?     { noGlassApps: [], untouchedApps: [] }
+compat?     { glassApps: [], noGlassApps: [], textFixApps: [], untouchedApps: [] }   # sin glassApps -> explorer, SystemSettings, ApplicationFrameHost
 ```
 
 Los ajustes de Windhawk son **planos** (`controlStyles[0].target`, `RuledPrograms[3].BackgroundEffects.type`…), en el mismo formato que `windhawk-cli mod settings`.
@@ -557,6 +557,7 @@ powershell -ExecutionPolicy Bypass -File .\tools\battery\Build-BatteryBar.ps1   
 - **UpdateGuard.** No actualiza `translucent-windows` (versión fijada) y guarda su huella.
 
 **Lecciones del 02/12/2026 (fallos visuales sin quitar el efecto):**
+> **Superado en v1.0.1 (zk20/zk21, BUG-005 a BUG-008):** este registro se conserva como historia. Hoy, fuera de la lista blanca `glassApps` todo va con solo marco nativo; un `#32770` o `TkTopLevel` solo lleva cristal si su fondo pintado es oscuro, y los diálogos de archivo (con la vista del Explorador incrustada) quedan siempre opacos. Los diálogos de los navegadores ya no dependen del tinte `B0`: son opacos. Ver §5 (`translucent-windows`).
 - **Regla del usuario: nunca se arregla la lectura quitando el cristal.** zk12 (sin instalar) degradaba todos los `#32770` a solo marco, MediaCreationTool y el instalador de Windows a N4 y Rufus a N2. **zk13** lo revierte: `#32770` con cristal completo, instalador/MCT en N3 y Rufus en N1. Conserva el soporte de comodines de `ZkUntouchedApps`. Prueba unitaria 7 de `tests\unit`.
 - **La causa real era el tinte (`3A`, 23 %)** sobre fondos claros: un vídeo de YouTube detrás, Lively, etc. Con `B0` y medido en real, Rufus inactivo sobre un vídeo claro da 5,5-7,1:1 y el «Guardar como» de Opera GX/Edge da 4,8:1 sobre página blanca.
 - **zk14:** el nivel 3 también recompone los botones (`BS_PUSHBUTTON/DEFPUSHBUTTON`, casillas, opciones, `BS_GROUPBOX`). Los botones de opción de MediaCreationTool/SetupHost salían emborronados y Atrás/Siguiente apagados; ahora miden 8,5-11,9:1 con cristal.
@@ -574,4 +575,5 @@ Todas escriben solo en `cache\selftest\` o `cache\testbench-sandbox\` y comprueb
 - **Reloj de bloqueo:** sin fuente ni color propios mientras el mod no los soporte.
 - **Monitor de batería:** si corre elevado, recompilarlo exige una consola de administrador (o el truco de renombrar, §2.4).
 - **Fondos animados de VSThemes:** `live-wallpaper/` no expone fichas en su página 1. Los fondos animados del usuario llegan por vídeo propio o importación.
+- **Cristal, promoción de familias (zk21, caso teórico):** un diálogo de archivo que pintara su fondo oscuro **antes** de montar la vista del Explorador (`DUIViewWndClassName`/`SHELLDLL_DefView`) se promovería a cristal, y la promoción no tiene vuelta atrás. La comprobación se hace en cada tick de 250 ms, antes de promover; no se ha reproducido (la batería `save-dialog` mide tras 1,5 s). Mejora opcional: V2-007.
 - **Interfaz real:** el SelfTest construye la interfaz pero no hace clics. Los cambios visuales (Asistente IA, panel de orbs, avisos) deben probarse a mano.
