@@ -926,6 +926,269 @@ static VOID ZkDpiHooks()
         WindhawkUtils::SetFunctionHook(BeginBufferedPaint, ZkHookedBeginBufferedPaint, &ZkBeginBufferedPaint_orig);
 }
 '@
+# zk18 (BUG-004): imagenes GDI sobre el cristal (selector de color de Photoshop). Lo que una app copia como imagen
+# (BitBlt/StretchBlt/StretchDIBits/SetDIBitsToDevice) llega a DWM con alfa 0; con el cristal en toda la zona de cliente
+# DWM lo trata como premultiplicado y lo SUMA al cristal: el campo de color se lavaba y se veia lo de detras. Medido el
+# 10/12/2026 con el fixture gdi-image: rojo (220,40,40) se veia (248,68,68) sobre negro y (255,129,129) sobre blanco.
+# Correccion por familia de dibujo (no por ejecutable), solo en ventanas a las que el mod extiende el cristal a todo el
+# cliente: la copia pasa por una DIB de trabajo por hilo (reutilizada, sin reservas por llamada) y se vuelve opaca ENTERA
+# si es una imagen (fuente DIB, o >= 25 % de pixeles con color), negro incluido: en un selector de color el negro es
+# contenido. Si es interfaz gris copiada desde un bitmap compatible (Tk), solo sus pixeles con color: un primer intento
+# con umbral de gris volvia opacos los fondos de los controles Tk. Opcional (todo o nada).
+$script:ZKGdiImageBlock = @'
+// ZK-PATCH gdi-image (ZK-Custom, zk18, BUG-004): imagenes copiadas con GDI sobre una ventana con cristal interior.
+// Sin esto llegan con alfa 0 y DWM las suma al cristal (colores lavados, se ve lo que hay detras de la ventana).
+static decltype(&BitBlt) ZkBitBlt_orig = nullptr;
+static decltype(&StretchBlt) ZkStretchBlt_orig = nullptr;
+static decltype(&StretchDIBits) ZkStretchDIBits_orig = nullptr;
+static decltype(&SetDIBitsToDevice) ZkSetDIBitsToDevice_orig = nullptr;
+static decltype(&EndBufferedPaint) ZkEndBufferedPaint_orig = nullptr;
+static thread_local INT g_zkImgDepth = 0;   // > 0: dentro de un volcado de bufer del sistema: no se toca
+
+// Ventanas a las que el mod extiende el cristal a TODO el cliente (margenes negativos): marca con un atomo fijo
+// (sin atomos nuevos por ventana). Solo esas ventanas pasan por la correccion.
+static ATOM g_zkGlassAtom = 0;
+static VOID ZkMarkGlassClient(HWND hWnd, const MARGINS* m)
+{
+    if (!hWnd || !g_zkGlassAtom)
+        return;   // sin los ganchos de imagen en este proceso
+    // El gancho original fuerza {-1,-1,-1,-1} en las ventanas elegibles (salvo Windows Terminal)
+    BOOL sheet = (IsWindowEligible(hWnd) && !IsWindowClass(hWnd, L"CASCADIA_HOSTING_WINDOW_CLASS")) ||
+                 (m && (m->cxLeftWidth < 0 || m->cxRightWidth < 0 || m->cyTopHeight < 0 || m->cyBottomHeight < 0));
+    if (sheet)
+        SetPropW(hWnd, MAKEINTATOM(g_zkGlassAtom), (HANDLE)1);
+    else
+        RemovePropW(hWnd, MAKEINTATOM(g_zkGlassAtom));
+}
+
+// Bufer de trabajo: una DIB de 32 bits por hilo (FLS), reutilizada; solo crece. Se libera al terminar el hilo y al
+// descargar el mod (FlsFree llama a la liberacion de cada hilo). Nada se reserva en cada llamada.
+struct ZkImgBuf { HDC dc; HBITMAP bmp; HGDIOBJ old; RGBQUAD* bits; INT w, h; };
+static DWORD g_zkImgFls = FLS_OUT_OF_INDEXES;
+static VOID WINAPI ZkFreeImageBuffer(PVOID p)
+{
+    ZkImgBuf* b = (ZkImgBuf*)p;
+    if (!b)
+        return;
+    if (b->dc) { if (b->old) SelectObject(b->dc, b->old); DeleteDC(b->dc); }
+    if (b->bmp) DeleteObject(b->bmp);
+    HeapFree(GetProcessHeap(), 0, b);
+}
+static ZkImgBuf* ZkGetImageBuffer(INT w, INT h)
+{
+    if (g_zkImgFls == FLS_OUT_OF_INDEXES || w > 8192 || h > 8192)
+        return nullptr;
+    ZkImgBuf* b = (ZkImgBuf*)FlsGetValue(g_zkImgFls);
+    if (!b) {
+        b = (ZkImgBuf*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(ZkImgBuf));
+        if (!b)
+            return nullptr;
+        b->dc = CreateCompatibleDC(nullptr);
+        if (!b->dc || !FlsSetValue(g_zkImgFls, b)) { ZkFreeImageBuffer(b); return nullptr; }
+    }
+    if (b->bmp && b->w >= w && b->h >= h)
+        return b;
+    INT nw = ((w > b->w ? w : b->w) + 255) & ~255, nh = ((h > b->h ? h : b->h) + 255) & ~255;
+    BITMAPINFO bi = {};
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = nw;
+    bi.bmiHeader.biHeight = -nh;   // de arriba abajo
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    VOID* bits = nullptr;
+    HBITMAP bmp = CreateDIBSection(nullptr, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (!bmp || !bits) { if (bmp) DeleteObject(bmp); return nullptr; }
+    HGDIOBJ prev = SelectObject(b->dc, bmp);
+    if (b->bmp) DeleteObject(b->bmp); else b->old = prev;
+    b->bmp = bmp; b->bits = (RGBQUAD*)bits; b->w = nw; b->h = nh;
+    return b;
+}
+static VOID ZkFreeImageBuffers()
+{
+    if (g_zkImgFls != FLS_OUT_OF_INDEXES) { FlsFree(g_zkImgFls); g_zkImgFls = FLS_OUT_OF_INDEXES; }
+    if (g_zkGlassAtom) { GlobalDeleteAtom(g_zkGlassAtom); g_zkGlassAtom = 0; }
+}
+
+// Copia directa a una ventana (no a memoria), sin transformaciones, cuya raiz tiene cristal en todo el cliente
+static BOOL ZkImageTarget(HDC hdc, INT x, INT y, INT w, INT h, RECT* rc)
+{
+    if (g_zkImgDepth > 0 || !hdc || !g_zkGlassAtom || !g_settings.FillBg || g_settings.BgType == g_settings.Default)
+        return FALSE;
+    if (w < 0) { x += w; w = -w; }
+    if (h < 0) { y += h; h = -h; }
+    if (w == 0 || h == 0 || w > 8192 || h > 8192)
+        return FALSE;
+    if (GetObjectType(hdc) != OBJ_DC || GetMapMode(hdc) != MM_TEXT)
+        return FALSE;
+    if (GetGraphicsMode(hdc) == GM_ADVANCED) {   // Photoshop (PSViewC) pinta asi: se admite traslacion y escala, no giros
+        XFORM xf;
+        if (!GetWorldTransform(hdc, &xf) || xf.eM12 != 0.0f || xf.eM21 != 0.0f)
+            return FALSE;
+    }
+    HWND hWnd = WindowFromDC(hdc);
+    HWND root = hWnd ? GetAncestor(hWnd, GA_ROOT) : nullptr;
+    if (!root || !GetPropW(root, MAKEINTATOM(g_zkGlassAtom)) || (GetWindowLongPtrW(root, GWL_EXSTYLE) & WS_EX_LAYERED))
+        return FALSE;
+    rc->left = x; rc->top = y; rc->right = x + w; rc->bottom = y + h;
+    return TRUE;
+}
+
+// Fuente DIB (StretchDIBits, SetDIBitsToDevice o una seccion DIB seleccionada en el DC de origen) = IMAGEN
+static BOOL ZkSourceIsDib(HDC hdcSrc)
+{
+    HGDIOBJ bmp = hdcSrc ? GetCurrentObject(hdcSrc, OBJ_BITMAP) : nullptr;
+    DIBSECTION ds;
+    return bmp && GetObjectW(bmp, sizeof(ds), &ds) == sizeof(ds);
+}
+
+static BOOL ZkIsChromatic(const RGBQUAD& q)
+{
+    BYTE mx = q.rgbRed > q.rgbGreen ? q.rgbRed : q.rgbGreen; if (q.rgbBlue > mx) mx = q.rgbBlue;
+    BYTE mn = q.rgbRed < q.rgbGreen ? q.rgbRed : q.rgbGreen; if (q.rgbBlue < mn) mn = q.rgbBlue;
+    return mx - mn > 32;
+}
+
+// Imagen (fuente DIB, o copia con >= 25 % de pixeles con color): opaca ENTERA, el negro tambien (es contenido).
+// Interfaz (bitmap compatible gris, p. ej. los controles de Tk): solo sus pixeles con color; los grises y el negro
+// siguen siendo cristal, como sin el parche. Lo que ya trae alfa (texto recompuesto, temas) se respeta.
+static VOID ZkOpaqueImagePixels(RGBQUAD* px, INT stride, INT w, INT h, BOOL fromDib)
+{
+    BOOL image = fromDib;
+    if (!image) {
+        LONGLONG zero = 0, chroma = 0;
+        for (INT y = 0; y < h; y++) {
+            const RGBQUAD* row = px + y * stride;
+            for (INT x = 0; x < w; x++)
+                if (!row[x].rgbReserved) { zero++; if (ZkIsChromatic(row[x])) chroma++; }
+        }
+        if (!chroma)
+            return;
+        image = chroma * 4 >= zero;
+    }
+    for (INT y = 0; y < h; y++) {
+        RGBQUAD* row = px + y * stride;
+        for (INT x = 0; x < w; x++) {
+            RGBQUAD& q = row[x];
+            if (!q.rgbReserved && (image || ZkIsChromatic(q)))
+                q.rgbReserved = 255;
+        }
+    }
+}
+
+template <typename F>
+static INT ZkDrawImageOpaque(HDC hdc, const RECT& rc, BOOL fromDib, F draw)
+{
+    // Rectangulo en coordenadas de DISPOSITIVO (respeta origenes y la transformacion de GM_ADVANCED)
+    POINT pt[2] = { { rc.left, rc.top }, { rc.right, rc.bottom } };
+    if (!LPtoDP(hdc, pt, 2))
+        return draw(hdc);
+    RECT d = { pt[0].x < pt[1].x ? pt[0].x : pt[1].x, pt[0].y < pt[1].y ? pt[0].y : pt[1].y,
+               pt[0].x < pt[1].x ? pt[1].x : pt[0].x, pt[0].y < pt[1].y ? pt[1].y : pt[0].y };
+    const INT w = d.right - d.left, h = d.bottom - d.top;
+    ZkImgBuf* b = (w > 0 && h > 0) ? ZkGetImageBuffer(w, h) : nullptr;
+    if (!b)
+        return draw(hdc);   // sin bufer: como el original
+    for (INT y = 0; y < h; y++)
+        ZeroMemory(b->bits + (SIZE_T)y * b->w, (SIZE_T)w * sizeof(RGBQUAD));
+    // El DC de trabajo reproduce la transformacion y los origenes del destino, desplazado al rectangulo de dispositivo
+    const BOOL adv = GetGraphicsMode(hdc) == GM_ADVANCED;
+    XFORM xf = { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f };
+    if (adv)
+        GetWorldTransform(hdc, &xf);
+    POINT vo = {}, wo = {}, bo = {};
+    GetViewportOrgEx(hdc, &vo);
+    GetWindowOrgEx(hdc, &wo);
+    GetBrushOrgEx(hdc, &bo);
+    if (adv) { SetGraphicsMode(b->dc, GM_ADVANCED); SetWorldTransform(b->dc, &xf); }
+    SetWindowOrgEx(b->dc, wo.x, wo.y, nullptr);
+    SetViewportOrgEx(b->dc, vo.x - d.left, vo.y - d.top, nullptr);
+    SetBrushOrgEx(b->dc, bo.x - d.left, bo.y - d.top, nullptr);
+    SetStretchBltMode(b->dc, GetStretchBltMode(hdc));
+    SetTextColor(b->dc, GetTextColor(hdc));
+    SetBkColor(b->dc, GetBkColor(hdc));
+    INT r = draw(b->dc);
+    if (adv) { ModifyWorldTransform(b->dc, nullptr, MWT_IDENTITY); SetGraphicsMode(b->dc, GM_COMPATIBLE); }
+    SetWindowOrgEx(b->dc, 0, 0, nullptr);
+    SetViewportOrgEx(b->dc, 0, 0, nullptr);
+    if (r == 0 || r == (INT)GDI_ERROR)
+        return draw(hdc);   // la copia fallo en memoria: se hace como el original
+    GdiFlush();
+    ZkOpaqueImagePixels(b->bits, b->w, w, h, fromDib);
+    // Copia final en coordenadas de dispositivo (el recorte del destino ya esta en dispositivo); estado restaurado
+    INT saved = SaveDC(hdc);
+    if (adv)
+        ModifyWorldTransform(hdc, nullptr, MWT_IDENTITY);
+    SetWindowOrgEx(hdc, 0, 0, nullptr);
+    SetViewportOrgEx(hdc, 0, 0, nullptr);
+    ZkBitBlt_orig(hdc, d.left, d.top, w, h, b->dc, 0, 0, SRCCOPY);   // DIB de 32 bits -> conserva el alfa
+    if (saved)
+        RestoreDC(hdc, saved);
+    return r;
+}
+BOOL WINAPI ZkHookedBitBlt(HDC hdc, INT x, INT y, INT cx, INT cy, HDC hdcSrc, INT x1, INT y1, DWORD rop)
+{
+    RECT rc;
+    if ((rop & 0x00FFFFFF) != SRCCOPY || !hdcSrc || hdcSrc == hdc || !ZkImageTarget(hdc, x, y, cx, cy, &rc))
+        return ZkBitBlt_orig(hdc, x, y, cx, cy, hdcSrc, x1, y1, rop);
+    return ZkDrawImageOpaque(hdc, rc, ZkSourceIsDib(hdcSrc), [&](HDC d) -> INT { return ZkBitBlt_orig(d, x, y, cx, cy, hdcSrc, x1, y1, rop); });
+}
+
+BOOL WINAPI ZkHookedStretchBlt(HDC hdc, INT x, INT y, INT cx, INT cy, HDC hdcSrc, INT x1, INT y1, INT cx1, INT cy1, DWORD rop)
+{
+    RECT rc;
+    if ((rop & 0x00FFFFFF) != SRCCOPY || !hdcSrc || hdcSrc == hdc || !ZkImageTarget(hdc, x, y, cx, cy, &rc))
+        return ZkStretchBlt_orig(hdc, x, y, cx, cy, hdcSrc, x1, y1, cx1, cy1, rop);
+    return ZkDrawImageOpaque(hdc, rc, ZkSourceIsDib(hdcSrc), [&](HDC d) -> INT { return ZkStretchBlt_orig(d, x, y, cx, cy, hdcSrc, x1, y1, cx1, cy1, rop); });
+}
+
+INT WINAPI ZkHookedStretchDIBits(HDC hdc, INT xDest, INT yDest, INT DestWidth, INT DestHeight, INT xSrc, INT ySrc, INT SrcWidth,
+                                 INT SrcHeight, CONST VOID* lpBits, CONST BITMAPINFO* lpbmi, UINT iUsage, DWORD rop)
+{
+    RECT rc;
+    // DIB_PAL_COLORS depende de la paleta del DC destino: se deja como el original
+    if ((rop & 0x00FFFFFF) != SRCCOPY || iUsage != DIB_RGB_COLORS || !ZkImageTarget(hdc, xDest, yDest, DestWidth, DestHeight, &rc))
+        return ZkStretchDIBits_orig(hdc, xDest, yDest, DestWidth, DestHeight, xSrc, ySrc, SrcWidth, SrcHeight, lpBits, lpbmi, iUsage, rop);
+    return ZkDrawImageOpaque(hdc, rc, TRUE, [&](HDC d) -> INT {
+        return ZkStretchDIBits_orig(d, xDest, yDest, DestWidth, DestHeight, xSrc, ySrc, SrcWidth, SrcHeight, lpBits, lpbmi, iUsage, rop); });
+}
+
+INT WINAPI ZkHookedSetDIBitsToDevice(HDC hdc, INT xDest, INT yDest, DWORD w, DWORD h, INT xSrc, INT ySrc, UINT StartScan, UINT cLines,
+                                     CONST VOID* lpvBits, CONST BITMAPINFO* lpbmi, UINT ColorUse)
+{
+    RECT rc;
+    // Solo la imagen entera de una vez: por bandas, el resto del bufer borraria lo ya pintado
+    BOOL whole = lpbmi && StartScan == 0 && cLines >= (UINT)abs(lpbmi->bmiHeader.biHeight);
+    if (!whole || ColorUse != DIB_RGB_COLORS || w > 8192 || h > 8192 || !ZkImageTarget(hdc, xDest, yDest, (INT)w, (INT)h, &rc))
+        return ZkSetDIBitsToDevice_orig(hdc, xDest, yDest, w, h, xSrc, ySrc, StartScan, cLines, lpvBits, lpbmi, ColorUse);
+    return ZkDrawImageOpaque(hdc, rc, TRUE, [&](HDC d) -> INT {
+        return ZkSetDIBitsToDevice_orig(d, xDest, yDest, w, h, xSrc, ySrc, StartScan, cLines, lpvBits, lpbmi, ColorUse); });
+}
+
+// Los volcados de bufer (uxtheme, el propio mod) usan BitBlt por dentro: esos pixeles ya traen su alfa
+HRESULT WINAPI ZkHookedEndBufferedPaint(HPAINTBUFFER hBufferedPaint, BOOL fUpdateTarget)
+{
+    g_zkImgDepth++;
+    HRESULT hr = ZkEndBufferedPaint_orig(hBufferedPaint, fUpdateTarget);
+    g_zkImgDepth--;
+    return hr;
+}
+
+static VOID ZkGdiImageHooks()
+{
+    if (!g_settings.FillBg || g_settings.BgType == g_settings.Default || ZkIsUntouchedApp() || ZkIsCaptionApp())
+        return;   // sin cristal interior en este proceso: nada que corregir
+    g_zkGlassAtom = GlobalAddAtomW(L"ZK.GlassClient");
+    g_zkImgFls = FlsAlloc(ZkFreeImageBuffer);
+    if (!g_zkGlassAtom || g_zkImgFls == FLS_OUT_OF_INDEXES)
+        return;
+    WindhawkUtils::SetFunctionHook(EndBufferedPaint, ZkHookedEndBufferedPaint, &ZkEndBufferedPaint_orig);
+    WindhawkUtils::SetFunctionHook(BitBlt, ZkHookedBitBlt, &ZkBitBlt_orig);
+    WindhawkUtils::SetFunctionHook(StretchBlt, ZkHookedStretchBlt, &ZkStretchBlt_orig);
+    WindhawkUtils::SetFunctionHook(StretchDIBits, ZkHookedStretchDIBits, &ZkStretchDIBits_orig);
+    WindhawkUtils::SetFunctionHook(SetDIBitsToDevice, ZkHookedSetDIBitsToDevice, &ZkSetDIBitsToDevice_orig);
+}
+'@
 # v10 (opcional): cache de piezas del tema por escala de monitor. Si una version del mod no tiene estos anclajes, se
 # aplica el resto del parche sin esta parte (el mod sigue usando la escala del monitor principal, como el original).
 $script:ZKDpiDef = @'
@@ -1032,6 +1295,23 @@ function ConvertTo-ZKPatchedTranslucentSource {
         (& $norm $script:ZKTintedGlassFamily.TrimEnd()) + $nl + $m.Value +
         "$nl    if (ZkIsUntouchedApp() || ZkIsCaptionApp())   // ZK-PATCH: sin cristal interior$nl        return DwmExtendFrameIntoClientArea_orig(hWnd, pMarInset);" })
     $out = [regex]::Replace($out, $rxHandle, { param($m) "$($m.Value)$nl    if (ZkCaptionOnlyEffects(hWnd))   // ZK-PATCH$nl        return;$nl" + (& $norm $script:ZKTintedGlassHandle.TrimEnd()) })
+    # zk18 (BUG-004, opcional, todo o nada): imagenes GDI opacas sobre el cristal. El bloque va justo antes de ApplyHooks
+    # (ya estan definidos IsWindowEligible, IsWindowClass y los niveles por proceso), se engancha tras los ganchos propios,
+    # marca en el gancho de DwmExtendFrameIntoClientArea las ventanas con cristal en todo el cliente y libera sus buferes
+    # al descargar el mod.
+    $applyHead = & $norm "`nVOID ApplyHooks()`n{`n"
+    $paintCall = & $norm "    ZkPaintRedirectHooks();`n"
+    $extRet    = & $norm "// ZK-PATCH: sin cristal interior`n        return DwmExtendFrameIntoClientArea_orig(hWnd, pMarInset);"
+    $uninitAt  = & $norm "    WindhawkUtils::RemoveAllWindowSubclasses();   // ZK-PATCH"
+    $rxExtDecl = '(?m)^static BOOL ZkIsUntouchedApp\(\);   // ZK-PATCH\r?$'
+    if (@($applyHead, $paintCall, $extRet, $uninitAt | Where-Object { ([regex]::Matches($out, [regex]::Escape($_))).Count -ne 1 }).Count -eq 0 -and
+        [regex]::Matches($out, $rxExtDecl).Count -eq 1) {
+        $out = $out.Replace($applyHead, (& $norm ("`n" + $script:ZKGdiImageBlock.TrimEnd() + "`n" + $applyHead)))
+        $out = $out.Replace($paintCall, (& $norm ($paintCall + "    ZkGdiImageHooks();   // ZK-PATCH gdi-image`n")))
+        $out = $out.Replace($extRet, (& $norm ($extRet + "`n    ZkMarkGlassClient(hWnd, pMarInset);   // ZK-PATCH gdi-image")))
+        $out = $out.Replace($uninitAt, (& $norm ($uninitAt + "`n    ZkFreeImageBuffers();   // ZK-PATCH gdi-image")))
+        $out = [regex]::Replace($out, $rxExtDecl, { param($m) "static VOID ZkMarkGlassClient(HWND hWnd, const MARGINS* m);   // ZK-PATCH gdi-image$nl$($m.Value)" })
+    }
     # zk16 (C-5) / zk17 (BUG-002): borde visible en botones, desplegables y cuadros de texto (BP_PUSHBUTTON, CP_READONLY/CP_BORDER, EP_EDITBORDER). El original los
     # dibuja con un borde gris al 38 % (alfa 96) que se funde con el cristal tintado: 1,11:1 sobre un fondo claro. Al 50 %
     # (alfa 128) se distingue sobre fondos claros (1,47:1) y oscuros (2,2:1) sin cambiar su relleno; al 63 % el OCR ya no leia las etiquetas sobre negro. Opcional (todo o nada).
@@ -1061,7 +1341,7 @@ function ConvertTo-ZKPatchedTranslucentSource {
     # (fondo DirectUI de tipo 1, "cp_hub_frame") y el mod solo oscurecia el tipo 4 -> lateral blanco y, tras recargas,
     # elementos sin pintar. Medido el 02/12/2026: con 1 y 4 la pagina completa queda sobre cristal y legible. Opcional.
     $out = $out.Replace('        if (v45 == 4)', '        if (v45 == 4 || v45 == 1)   // ZK-PATCH: Panel de control con el estilo de pagina nuevo')    # Version propia para que se vea en Windhawk que es la version con el parche (sube con cada version del parche)
-    [regex]::Replace($out, '(?m)^(//\s*@version\s+)(\S+)\s*$', { param($m) "$($m.Groups[1].Value)$($m.Groups[2].Value)-zk17" }, 1)
+    [regex]::Replace($out, '(?m)^(//\s*@version\s+)(\S+)\s*$', { param($m) "$($m.Groups[1].Value)$($m.Groups[2].Value)-zk18" }, 1)
 }
 
 $script:ZKPatchedTwId = 'local@translucent-windows'

@@ -229,6 +229,22 @@ namespace ZKThird
             return Math.Round(Ratio(ink, bg), 2);
         }
 
+        // Fraccion (0-1) de pixeles de la zona (sin 'inset' px de cada borde) cuyo color coincide con el esperado
+        // (diferencia maxima por canal <= tol). Una imagen opaca se ve igual sobre cualquier fondo; si el cristal la
+        // vuelve transparente (BUG-004), en su sitio aparece el fondo y la fraccion cae a ~0.
+        public static double ColorMatch(Bitmap bmp, Rectangle r, Color want, int inset, int tol)
+        {
+            int n = 0, ok = 0;
+            for (int y = r.Top + inset; y < r.Bottom - inset; y++)
+                for (int x = r.Left + inset; x < r.Right - inset; x++)
+                {
+                    if (x < 0 || y < 0 || x >= bmp.Width || y >= bmp.Height) continue;
+                    var c = bmp.GetPixel(x, y); n++;
+                    if (Math.Abs(c.R - want.R) <= tol && Math.Abs(c.G - want.G) <= tol && Math.Abs(c.B - want.B) <= tol) ok++;
+                }
+            return n == 0 ? 0 : Math.Round((double)ok / n, 3);
+        }
+
         static void Add(Bitmap b, int x, int y, List<double> l) { if (x >= 0 && y >= 0 && x < b.Width && y < b.Height) l.Add(Lum(b.GetPixel(x, y))); }
     }
 }

@@ -27,6 +27,9 @@ param(
     [ValidateRange(1.0, 21.0)][double]$MinEdgeContrast = 1.25,
     [ValidateRange(1.0, 21.0)][double]$MinTextContrast = 4.5,
     [ValidateRange(0.0, 1.0)][double]$MaxHaloRatio = 0.05,
+    # Imagen GDI (BUG-004): fraccion minima de pixeles con su color y diferencia maxima por canal
+    [ValidateRange(0.0, 1.0)][double]$MinImageMatch = 0.9,
+    [ValidateRange(0, 255)][int]$MaxImageColorDelta = 24,
     [ValidateRange(0.0, 1.0)][double]$HaloLum = 0.02
 )
 
@@ -122,6 +125,12 @@ foreach ($t in $ThirdTargets) {
                     $ctrls = . $t.Controls
                     foreach ($name in @($ctrls.Keys)) {
                         $c0 = $ctrls[$name].Rect; $r = New-Object System.Drawing.Rectangle ($c0.X - $cap.Left), ($c0.Y - $cap.Top), $c0.Width, $c0.Height
+                        if ($ctrls[$name].Kind -eq 'image') {
+                            # BUG-004: una imagen pintada con GDI tiene que verse con su color, sea cual sea el fondo
+                            $v = [ZKThird.Metrics]::ColorMatch($bmp, $r, [System.Drawing.ColorTranslator]::FromHtml($ctrls[$name].Color), 4, $MaxImageColorDelta)
+                            Add-Result $t $bd.Name "imagen visible: $name" $(if ($v -ge $MinImageMatch) { 'PASS' } else { 'FAIL' }) ('{0:P0} de pixeles con el color {1} (min {2:P0})' -f $v, $ctrls[$name].Color, $MinImageMatch)
+                            continue
+                        }
                         switch ($ctrls[$name].Kind) {
                             'text' { $v = [ZKThird.Metrics]::InkContrast($bmp, $r, 0); $min = $MinTextContrast; $what = 'contraste del texto (WCAG AA)' }
                             'mark' { $v = [ZKThird.Metrics]::InkContrast($bmp, $r, 4); $min = $MinEdgeContrast; $what = 'marca visible' }

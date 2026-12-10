@@ -163,6 +163,43 @@ $ThirdTargets = @(
         Stop = $StopSecurityDialog
     }
     @{
+        # BUG-004 (selector de color de Photoshop, clase PSDialogBox): ventana de clase propia que pinta IMAGENES con GDI
+        # (StretchDIBits de 24 bits, BitBlt desde una DIB de 32 bits con alfa 0 y, como el PSViewC de Photoshop, StretchBlt en
+        # GM_ADVANCED con traslacion). Con el cristal en toda la zona de
+        # cliente, esas imagenes desaparecian y se veia lo que habia detras. Cada franja tiene que verse con su color.
+        Id = 'gdi-image'; Family = 'ventana propia con imagenes GDI'; Bug = 'BUG-004'
+        Expected = @('Imagen Stretch', 'Imagen BitBlt', 'Imagen Avanzada')   # el OCR lee 'DlBits' (I/l): basta con 'Stretch'
+        Prepare = {
+            $ctx.Exe = Join-Path $ThirdTmp 'ZKImageFixture.exe'
+            $ctx.Skip = New-ZKThirdExe 'ZKImageFixture.cs' $ctx.Exe
+        }
+        Start = {
+            $ctx.Geo = Join-Path $ThirdTmp 'gdi-image-geometry.json'
+            Remove-Item -LiteralPath $ctx.Geo -Force -ErrorAction SilentlyContinue
+            $ctx.Proc = Start-Process -FilePath $ctx.Exe -ArgumentList "`"$($ctx.Geo)`"" -PassThru
+        }
+        Find = {
+            if (-not (Test-Path -LiteralPath $ctx.Geo)) { return [IntPtr]::Zero }
+            $ctx.GeoData = Get-Content -LiteralPath $ctx.Geo -Raw | ConvertFrom-Json
+            [IntPtr][long]$ctx.GeoData.hwnd
+        }
+        Controls = {
+            # Las franjas se midieron antes de mover la ventana: se desplazan lo mismo que ella
+            $wi = [ZKThird.Native]::Describe($ctx.Hwnd)
+            $dx = $wi.WindowRect.Left - $ctx.InitialRect.Left; $dy = $wi.WindowRect.Top - $ctx.InitialRect.Top
+            $o = [ordered]@{}
+            foreach ($p in $ctx.GeoData.controls.PSObject.Properties) {
+                $v = @($p.Value)
+                $o[$p.Name] = @{ Rect = (New-Object System.Drawing.Rectangle ([int]$v[0] + $dx), ([int]$v[1] + $dy), ([int]$v[2]), ([int]$v[3])); Kind = [string]$v[4]; Color = [string]$v[5] }
+            }
+            $o
+        }
+        Stop = {
+            if ($ctx.Hwnd -and [ZKThird.Native]::Alive($ctx.Hwnd)) { [ZKThird.Native]::Close($ctx.Hwnd) }
+            if ($ctx.Proc -and -not $ctx.Proc.WaitForExit(3000)) { try { $ctx.Proc.Kill() } catch { } }
+        }
+    }
+    @{
         Id = 'control-panel'; Family = 'CabinetWClass/DirectUIHWND'; Bug = '(Panel de control blanco, ya resuelto: blindaje)'
         Size = @(1000, 680)
         Expected = @('Panel de control|Control Panel', 'Sistema y seguridad|System and Security|Sistema|System', 'Programas|Programs')
