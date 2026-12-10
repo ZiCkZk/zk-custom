@@ -1163,21 +1163,31 @@ function Start-ZKCatalogSyncJob {
         [switch]$LowResources,
         [switch]$OfflineOnly,
         # Carpeta donde escribir search-index.json (por defecto catalog\generated\). -SelfTest pasa una temporal
-        [string]$IndexOutDir
+        [string]$IndexOutDir,
+        # V2-005: origen (packs) y destino («Mis orbs») de la importacion de orbs. Van juntas: con ellas la
+        # sincronizacion no toca assets\orbs\ (Build-Catalog.ps1 recibe -SkipOrbAssets). -SelfTest las apunta a $env:TEMP
+        [string]$OrbPacksDir,
+        [string]$OrbLibraryDir
     )
+    $orbIsolated = $PSBoundParameters.ContainsKey('OrbPacksDir') -or $PSBoundParameters.ContainsKey('OrbLibraryDir')
+    if ($orbIsolated -and ([string]::IsNullOrWhiteSpace($OrbPacksDir) -or [string]::IsNullOrWhiteSpace($OrbLibraryDir))) {
+        throw 'Start-ZKCatalogSyncJob: -OrbPacksDir y -OrbLibraryDir van juntas y no pueden estar vacias (no se usan las carpetas reales en su lugar).'
+    }
     $ps = [powershell]::Create()
     [void]$ps.AddScript({
-        param($RootArg, $LowArg, $OffArg, $IdxDirArg)
+        param($RootArg, $LowArg, $OffArg, $IdxDirArg, $OrbIsoArg, $OrbPacksArg, $OrbLibArg)
         Import-Module (Join-Path $RootArg 'modules\Core.psm1') -Force -DisableNameChecking
         Import-Module (Join-Path $RootArg 'modules\CatalogExpanderAgent.psm1') -Force -DisableNameChecking
         . (Join-Path $RootArg 'modules\OrbArt.ps1')
         . (Join-Path $RootArg 'modules\OrbPremium.ps1')
 
-        $packsAdded = 0
+        $packsAdded = 0; $orbErr = $null
         try {
-            $pk = Import-ZKOrbPacksFromFolder -Root $RootArg
+            $orbArgs = @{ Root = $RootArg }
+            if ($OrbIsoArg) { $orbArgs.PacksDir = $OrbPacksArg; $orbArgs.LibraryDir = $OrbLibArg }
+            $pk = Import-ZKOrbPacksFromFolder @orbArgs
             if ($pk) { $packsAdded = if ($null -ne $pk.Imported) { [int]$pk.Imported } else { [int]$pk.Added } }
-        } catch { }
+        } catch { $orbErr = $_.Exception.Message }
 
         $vsRes = $null
         if (-not $LowArg -and -not $OffArg) {
@@ -1186,8 +1196,10 @@ function Start-ZKCatalogSyncJob {
 
         $idxOk = $false
         try {
-            if ($IdxDirArg) { & (Join-Path $RootArg 'catalog\Build-Catalog.ps1') -IndexOnly -IndexOutDir $IdxDirArg | Out-Null }
-            else { & (Join-Path $RootArg 'catalog\Build-Catalog.ps1') -IndexOnly | Out-Null }
+            $bcArgs = @{ IndexOnly = $true }
+            if ($IdxDirArg) { $bcArgs.IndexOutDir = $IdxDirArg }
+            if ($OrbIsoArg) { $bcArgs.SkipOrbAssets = $true }
+            & (Join-Path $RootArg 'catalog\Build-Catalog.ps1') @bcArgs | Out-Null
             $idxOk = $true
         } catch { }
 
@@ -1208,11 +1220,12 @@ function Start-ZKCatalogSyncJob {
             Mode       = 'sync'
             IndexOk    = $idxOk
             PacksAdded = $packsAdded
+            OrbError   = $orbErr
             VSThemes   = $vsRes
             Summary    = $summaryText
             FinishedAt = (Get-Date -Format 'HH:mm:ss')
         }
-    }).AddArgument($Root).AddArgument([bool]$LowResources).AddArgument([bool]$OfflineOnly).AddArgument($IndexOutDir)
+    }).AddArgument($Root).AddArgument([bool]$LowResources).AddArgument([bool]$OfflineOnly).AddArgument($IndexOutDir).AddArgument([bool]$orbIsolated).AddArgument($OrbPacksDir).AddArgument($OrbLibraryDir)
     [pscustomobject]@{ Shell = $ps; Handle = $ps.BeginInvoke(); Mode = 'sync'; StartedAt = (Get-Date) }
 }
 

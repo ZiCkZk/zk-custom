@@ -131,12 +131,21 @@ $CatalogDir = Join-Path $Root 'catalog'
 # -SelfTest no escribe en catalog\generated\ (catalogos e indices reales del usuario): huella de la carpeta al arrancar,
 # comprobada al terminar las pruebas
 function Get-ZKGeneratedFingerprint {
-    $gd = Join-Path $CatalogDir 'generated'
+    <# Huella de una carpeta (por defecto catalog\generated\): ruta relativa -> SHA-256 de cada archivo. Estado explicito
+       en la clave '<estado>': NO_EXISTE (sin carpeta), VACIA (carpeta sin archivos) o CON_ARCHIVOS. Asi crear o borrar
+       la carpeta tambien cuenta como cambio (TEST 18 y TEST 20). #>
+    param([string]$Dir = (Join-Path $CatalogDir 'generated'))
     $m = [ordered]@{}
-    foreach ($f in @(Get-ChildItem -LiteralPath $gd -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName)) { $m[$f.FullName.Substring($gd.Length)] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash }
+    if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { $m['<estado>'] = 'NO_EXISTE'; return $m }
+    $files = @(Get-ChildItem -LiteralPath $Dir -File -Recurse -Force -ErrorAction SilentlyContinue | Sort-Object FullName)
+    $m['<estado>'] = if ($files.Count) { 'CON_ARCHIVOS' } else { 'VACIA' }
+    foreach ($f in $files) { $m[$f.FullName.Substring($Dir.Length)] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash }
     $m
 }
 $GeneratedAtStart = if ($SelfTest) { Get-ZKGeneratedFingerprint } else { $null }
+# V2-005: -SelfTest tampoco escribe en assets\orbs\packs\ (packs de orbs del usuario): TEST 20 compara al terminar
+$OrbPacksRealDir = Join-Path $Root 'assets\orbs\packs'
+$OrbPacksAtStart = if ($SelfTest) { Get-ZKGeneratedFingerprint -Dir $OrbPacksRealDir } else { $null }
 $CacheDir = Join-Path $Root 'cache'
 # Miniaturas persistentes en assets\thumbs\ (no en cache\: la limpieza de caché y el reinicio de fábrica no las borran)
 $ThumbDir = Join-Path $Root 'assets\thumbs'
@@ -159,7 +168,9 @@ if ($SelfTest) {
     }
 }
 New-Item -ItemType Directory -Force -Path $ThumbDir | Out-Null
-try {
+# Mantenimiento de orbs al arrancar (purga DeviantArt, orbs HD, importar assets\orbs\packs\). Escribe en assets\orbs\ y
+# catalog\: nunca con -SelfTest ni con -Golden (V2-005)
+if (-not $SelfTest -and -not $Golden) { try {
     if (Get-Command Invoke-ZKPurgeDeviantArtOrbs -ErrorAction SilentlyContinue) {
         [void](Invoke-ZKPurgeDeviantArtOrbs -Root $Root)
     }
@@ -169,7 +180,7 @@ try {
     if (Get-Command Import-ZKOrbPacksFromFolder -ErrorAction SilentlyContinue) {
         [void](Import-ZKOrbPacksFromFolder -Root $Root)
     }
-} catch { }
+} catch { } }
 if (-not (Test-Path (Join-Path $CatalogDir 'generated\wallpapers.json'))) {
     Write-Host 'Generando catálogos por primera vez (necesita internet)...' -ForegroundColor Cyan
     & (Join-Path $CatalogDir 'Build-Catalog.ps1')
@@ -5528,8 +5539,27 @@ if ($SelfTest) {
         # 6a. Sync async + Expand-ZKSafeArchive whitelist (0 .exe/.dll/.msstyles)
         # El indice se genera y se valida en una carpeta temporal aislada: -SelfTest nunca escribe en catalog\generated\
         $syncIdxDir = Join-Path $env:TEMP ('zk-selftest-index-' + [guid]::NewGuid().ToString('N'))
+        # V2-005: la importacion de orbs tambien va a $env:TEMP. Un .zip de prueba con un orb valido de nombre unico y un
+        # .bat inofensivo (extension bloqueada por Import-ZKOrbPacksFromFolder; no dispara a Defender como un .exe)
+        $syncOrbRoot = Join-Path $env:TEMP ('zk-selftest-orbs-' + [guid]::NewGuid().ToString('N'))
+        $syncOrbPacks = Join-Path $syncOrbRoot 'packs'; $syncOrbLib = Join-Path $syncOrbRoot 'library'
+        $realOrbLib = Join-Path $Root 'assets\orbs\library'
+        $realOrbLibAtStart = Get-ZKGeneratedFingerprint -Dir $realOrbLib
         try {
-            $syncJob = Start-ZKCatalogSyncJob -Root $Root -OfflineOnly -IndexOutDir $syncIdxDir
+            $orbSrc = Join-Path $syncOrbRoot 'zip-src'
+            New-Item -ItemType Directory -Force -Path $orbSrc, $syncOrbPacks | Out-Null
+            Add-Type -AssemblyName System.Drawing
+            $probe = New-Object System.Drawing.Bitmap(64, 64)
+            $pg = [System.Drawing.Graphics]::FromImage($probe); $pg.Clear([System.Drawing.Color]::Transparent)
+            $pg.FillEllipse((New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 0, 170, 255))), 8, 8, 48, 48); $pg.Dispose()
+            $probe.Save((Join-Path $orbSrc 'zk-selftest-probe-orb.png'), [System.Drawing.Imaging.ImageFormat]::Png); $probe.Dispose()
+            [IO.File]::WriteAllText((Join-Path $orbSrc 'zk-selftest-blocked.bat'), "rem ZK-Custom -SelfTest: archivo rechazado`r`n")
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $probeZip = Join-Path $syncOrbPacks 'zk-selftest-probe.zip'
+            [IO.Compression.ZipFile]::CreateFromDirectory($orbSrc, $probeZip)
+            Remove-Item -LiteralPath $orbSrc -Recurse -Force
+
+            $syncJob = Start-ZKCatalogSyncJob -Root $Root -OfflineOnly -IndexOutDir $syncIdxDir -OrbPacksDir $syncOrbPacks -OrbLibraryDir $syncOrbLib
             $dlSync = (Get-Date).AddSeconds(20)
             while (-not (Test-ZKCatalogSyncCompleted $syncJob) -and (Get-Date) -lt $dlSync) {
                 $Window.Dispatcher.Invoke([Action]{}, 'Background')
@@ -5541,8 +5571,20 @@ if ($SelfTest) {
             if (-not $syncRes.IndexOk -or -not (Test-Path $syncIdx)) { throw 'FAIL TEST 6a: el índice no se generó en la carpeta temporal.' }
             $syncIdxObj = Get-Content $syncIdx -Raw -Encoding UTF8 | ConvertFrom-Json
             if ([int]$syncIdxObj.count -le 0 -or @($syncIdxObj.items).Count -ne [int]$syncIdxObj.count) { throw "FAIL TEST 6a: índice temporal incoherente (count=$($syncIdxObj.count), items=$(@($syncIdxObj.items).Count))." }
+            # 6a2. Orbs aislados en $env:TEMP (V2-005)
+            if ($syncRes.OrbError) { throw "FAIL TEST 6a2: la importacion aislada de orbs fallo: $($syncRes.OrbError)" }
+            if ([int]$syncRes.PacksAdded -lt 1 -or -not (Test-Path -LiteralPath (Join-Path $syncOrbLib 'zk-selftest-probe-orb.png'))) { throw "FAIL TEST 6a2: el orb de prueba no se importo en la biblioteca temporal (PacksAdded=$($syncRes.PacksAdded))." }
+            if (Test-Path -LiteralPath $probeZip) { throw 'FAIL TEST 6a2: el .zip de prueba sigue en la carpeta de packs temporal (no se extrajo).' }
+            $leftBlocked = @(Get-ChildItem -LiteralPath $syncOrbPacks -Recurse -File -Filter '*.bat' -ErrorAction SilentlyContinue)
+            if ($leftBlocked.Count) { throw "FAIL TEST 6a2: un archivo bloqueado sigue en los packs temporales: $($leftBlocked[0].Name)" }
+            if (@(Get-ChildItem -LiteralPath $realOrbLib -Recurse -File -Filter 'zk-selftest-probe-orb*' -ErrorAction SilentlyContinue).Count) { throw 'FAIL TEST 6a2: el orb de prueba se escribio en assets\orbs\library\ real.' }
+            $realOrbLibEnd = Get-ZKGeneratedFingerprint -Dir $realOrbLib
+            $libDiff = @(@($realOrbLibAtStart.Keys) + @($realOrbLibEnd.Keys) | Sort-Object -Unique | Where-Object { $realOrbLibAtStart[$_] -ne $realOrbLibEnd[$_] })
+            if ($libDiff.Count) { throw "FAIL TEST 6a2: la sincronizacion modifico assets\orbs\library\ real -> $(($libDiff | Select-Object -First 5) -join ', ')" }
+            "[PASS] Sync aislada: indice y orbs en `$env:TEMP (orb de prueba importado, .zip extraido, .bat descartado; assets\orbs\library\ real intacta)"
         } finally {
             if (Test-Path $syncIdxDir) { Remove-Item -LiteralPath $syncIdxDir -Recurse -Force -ErrorAction SilentlyContinue }
+            if (Test-Path $syncOrbRoot) { Remove-Item -LiteralPath $syncOrbRoot -Recurse -Force -ErrorAction SilentlyContinue }
         }
 
         $tmpArchRoot = Join-Path $SelfTestDir 'safearchive'
@@ -6206,7 +6248,13 @@ if ($SelfTest) {
     $genEnd = Get-ZKGeneratedFingerprint
     $genDiff = @(@($GeneratedAtStart.Keys) + @($genEnd.Keys) | Sort-Object -Unique | Where-Object { $GeneratedAtStart[$_] -ne $genEnd[$_] })
     if ($genDiff.Count) { throw "FAIL TEST 18 (aislamiento): -SelfTest modifico catalog\generated\ -> $(($genDiff | Select-Object -First 5) -join ', ')" }
-    "[PASS] Aislamiento: catalog\generated\ intacto tras -SelfTest ($($genEnd.Count) archivos con el mismo SHA-256 que al arrancar)"
+    "[PASS] Aislamiento: catalog\generated\ intacto tras -SelfTest ($($genEnd.Count - 1) archivos con el mismo SHA-256 que al arrancar)"
+
+    # TEST 20 (V2-005): assets\orbs\packs\ conserva exactamente su estado inicial (NO_EXISTE / VACIA / mismos archivos y SHA-256)
+    $packsEnd = Get-ZKGeneratedFingerprint -Dir $OrbPacksRealDir
+    $packsDiff = @(@($OrbPacksAtStart.Keys) + @($packsEnd.Keys) | Sort-Object -Unique | Where-Object { $OrbPacksAtStart[$_] -ne $packsEnd[$_] })
+    if ($packsDiff.Count) { throw "FAIL TEST 20 (aislamiento): -SelfTest modifico assets\orbs\packs\ (estado $($OrbPacksAtStart['<estado>']) -> $($packsEnd['<estado>'])) -> $(($packsDiff | Select-Object -First 5) -join ', ')" }
+    "[PASS] Aislamiento: assets\orbs\packs\ intacto tras -SelfTest (estado $($packsEnd['<estado>']), $($packsEnd.Count - 1) archivos)"
 
     $State.Pending.Clear(); $State.Dirty = $false
     return

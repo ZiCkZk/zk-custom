@@ -13,7 +13,10 @@ param(
     [switch]$IndexOnly,
     # Donde se escribe search-index.json (por defecto, $OutDir). Los catalogos de origen se siguen leyendo de $OutDir:
     # asi -SelfTest genera y valida el indice en una carpeta temporal sin tocar catalog\generated\
-    [string]$IndexOutDir
+    [string]$IndexOutDir,
+    # V2-005: no regenera los orbs HD, no purga y no importa assets\orbs\packs\ (la sincronizacion aislada de -SelfTest
+    # importa los orbs en carpetas temporales y solo necesita el indice)
+    [switch]$SkipOrbAssets
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,7 +28,7 @@ $coreModPath = Join-Path $RepoRoot 'modules\Core.psm1'
 if (Test-Path $coreModPath) { Import-Module $coreModPath -Force -DisableNameChecking -ErrorAction SilentlyContinue }
 $orbArtPath  = Join-Path $RepoRoot 'modules\OrbArt.ps1'
 $orbPremPath = Join-Path $RepoRoot 'modules\OrbPremium.ps1'
-if (Test-Path $orbArtPath) {
+if (-not $SkipOrbAssets -and (Test-Path $orbArtPath)) {
     try {
         . $orbArtPath
         if (Get-Command Build-ZKVectorOrbsHD -ErrorAction SilentlyContinue) {
@@ -34,7 +37,7 @@ if (Test-Path $orbArtPath) {
         }
     } catch { }
 }
-if (Test-Path $orbPremPath) {
+if (-not $SkipOrbAssets -and (Test-Path $orbPremPath)) {
     try {
         . $orbPremPath
         if (Get-Command Invoke-ZKPurgeDeviantArtOrbs -ErrorAction SilentlyContinue) {

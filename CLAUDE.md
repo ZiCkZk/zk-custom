@@ -9,7 +9,7 @@ Ejecutar desde la raíz del repositorio. Si una puerta falla, no se hace el comm
 
 | # | Puerta | Comando exacto | Criterio de verde |
 |---|---|---|---|
-| 1 | SelfTest | `powershell -NoProfile -STA -ExecutionPolicy Bypass -File .\Wizard.ps1 -SelfTest` | `ExitCode 0`, ningún `FAIL`, TEST 18 (`catalog\generated\` intacto) y TEST 19 (`config.example.json`) en `[PASS]` |
+| 1 | SelfTest | `powershell -NoProfile -STA -ExecutionPolicy Bypass -File .\Wizard.ps1 -SelfTest` | `ExitCode 0`, ningún `FAIL`, TEST 18 (`catalog\generated\` intacto), TEST 19 (`config.example.json`) y TEST 20 (`assets\orbs\packs\` intacto) en `[PASS]` |
 | 2 | Banco Golden | `powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\golden\Invoke-ZKGolden.ps1` | `67/67`, 0 avisos |
 | 3 | Batería de terceros | `powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\thirdparty\Invoke-ZKThirdPartyGlass.ps1` | Línea `RESUMEN` con `0 FAIL` y `0 PENDIENTE-1A1` (219/219 con `-IncludeHeavyApps`, v1.0.1) |
 

@@ -303,10 +303,21 @@ function ConvertTo-OrbSet {
 
 function Import-ZKOrbPacksFromFolder {
     <# Escanea assets\orbs\packs\ (.zip, .7z o subcarpetas), extrae .png/.bmp seguros, convierte .bmp magenta/negro
-       a .png transparente y agrega los orbs validos a assets\orbs\library\ («Mis orbs»). #>
-    param([Parameter(Mandatory)][string]$Root)
-    $packsDir = Join-Path $Root 'assets\orbs\packs'
-    $libDir   = Join-Path $Root 'assets\orbs\library'
+       a .png transparente y agrega los orbs validos a assets\orbs\library\ («Mis orbs»).
+       -PacksDir / -LibraryDir (V2-005): carpetas de origen y destino; -SelfTest las apunta a $env:TEMP. Si se pasan
+       vacias se lanza un error: nunca se cae en silencio a las carpetas reales del repositorio. #>
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [string]$PacksDir,
+        [string]$LibraryDir
+    )
+    foreach ($pn in 'PacksDir', 'LibraryDir') {
+        if ($PSBoundParameters.ContainsKey($pn) -and [string]::IsNullOrWhiteSpace($PSBoundParameters[$pn])) {
+            throw "Import-ZKOrbPacksFromFolder: -$pn se paso vacio; no se usan las carpetas reales del repositorio en su lugar."
+        }
+    }
+    $packsDir = if ($PSBoundParameters.ContainsKey('PacksDir')) { $PacksDir } else { Join-Path $Root 'assets\orbs\packs' }
+    $libDir   = if ($PSBoundParameters.ContainsKey('LibraryDir')) { $LibraryDir } else { Join-Path $Root 'assets\orbs\library' }
     New-Item -ItemType Directory -Force -Path $packsDir | Out-Null
     New-Item -ItemType Directory -Force -Path $libDir | Out-Null
     $added = 0; $rejected = 0
