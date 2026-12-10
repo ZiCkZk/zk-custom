@@ -1,0 +1,18 @@
+{
+  "meta": { "name": "ZK-Custom", "version": "2026.12.10" },
+  "modules": {
+    "Theme": false, "Tweaks": false, "Taskbar": false, "Windhawk": false, "Cursors": false, "Fonts": false,
+    "Wallpaper": false, "Terminal": false, "Animated": false, "DayNight": false, "Folders": false,
+    "BatteryMonitor": false, "Sounds": false
+  },
+  "wizard": { "selections": {}, "options": {} },
+  "windhawk": { "mods": [] },
+  "taskbar": { "alignment": "center", "hideSearch": false, "hideTaskView": false, "hideWidgets": false },
+  "terminal": {},
+  "wallpaper": {},
+  "theme": {},
+  "tweaks": {},
+  "animated": {},
+  "battery": {},
+  "performance": {}
+}

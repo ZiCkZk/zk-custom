@@ -108,6 +108,24 @@ function ConvertTo-Plain($o) {
 }
 function Read-Json($path) { ConvertTo-Plain (Get-Content $path -Raw -Encoding UTF8 | ConvertFrom-Json) }
 function Write-Json($obj, $path) { [IO.File]::WriteAllText($path, (ConvertTo-Json $obj -Depth 12), (New-Object Text.UTF8Encoding($false))) }
+function New-ZKDefaultConfig {
+    <# config.json de fabrica (todos los modulos desactivados). config.example.json debe tener las mismas claves:
+       es la plantilla que Install.ps1 copia en una instalacion nueva (V2-002). TEST 19 lo comprueba. #>
+    [ordered]@{
+        meta        = [ordered]@{ name = 'ZK-Custom'; version = (Get-Date -Format 'yyyy.MM.dd') }
+        modules     = [ordered]@{ Theme = $false; Tweaks = $false; Taskbar = $false; Windhawk = $false; Cursors = $false; Fonts = $false; Wallpaper = $false; Terminal = $false; Animated = $false; DayNight = $false; Folders = $false; BatteryMonitor = $false; Sounds = $false }
+        wizard      = [ordered]@{ selections = [ordered]@{}; options = [ordered]@{} }
+        windhawk    = [ordered]@{ mods = @() }
+        taskbar     = [ordered]@{ alignment = 'center'; hideSearch = $false; hideTaskView = $false; hideWidgets = $false }
+        terminal    = [ordered]@{}
+        wallpaper   = [ordered]@{}
+        theme       = [ordered]@{}
+        tweaks      = [ordered]@{}
+        animated    = [ordered]@{}
+        battery     = [ordered]@{}
+        performance = [ordered]@{}
+    }
+}
 
 $CatalogDir = Join-Path $Root 'catalog'
 # -SelfTest no escribe en catalog\generated\ (catalogos e indices reales del usuario): huella de la carpeta al arrancar,
@@ -204,23 +222,7 @@ if (-not $SelfTest) {
         else { Copy-Item -LiteralPath $cfgCheck.Source -Destination $cfgFile -Force }
     }
 }
-if (-not (Test-Path -LiteralPath $cfgFile)) {
-    $defCfg = [ordered]@{
-        meta        = [ordered]@{ name = 'ZK-Custom'; version = (Get-Date -Format 'yyyy.MM.dd') }
-        modules     = [ordered]@{ Theme = $false; Tweaks = $false; Taskbar = $false; Windhawk = $false; Cursors = $false; Fonts = $false; Wallpaper = $false; Terminal = $false; Animated = $false; DayNight = $false; Folders = $false; BatteryMonitor = $false; Sounds = $false }
-        wizard      = [ordered]@{ selections = [ordered]@{}; options = [ordered]@{} }
-        windhawk    = [ordered]@{ mods = @() }
-        taskbar     = [ordered]@{ alignment = 'center'; hideSearch = $false; hideTaskView = $false; hideWidgets = $false }
-        terminal    = [ordered]@{}
-        wallpaper   = [ordered]@{}
-        theme       = [ordered]@{}
-        tweaks      = [ordered]@{}
-        animated    = [ordered]@{}
-        battery     = [ordered]@{}
-        performance = [ordered]@{}
-    }
-    Write-Json $defCfg $cfgFile
-}
+if (-not (Test-Path -LiteralPath $cfgFile)) { Write-Json (New-ZKDefaultConfig) $cfgFile }
 $State = @{
     Config = Read-Json $cfgFile
     Index = 0; Items = @(); AllItems = @{}; Proc = $null; LogPath = $null; LastBackup = $null
@@ -6186,6 +6188,19 @@ if ($SelfTest) {
     } finally {
         Remove-Item $testDir -Recurse -Force -ErrorAction SilentlyContinue
     }
+
+    # TEST 19 (V2-002): config.example.json, la plantilla que Install.ps1 copia cuando falta config.json, es JSON valido
+    # y tiene exactamente las mismas claves (a todos los niveles) que New-ZKDefaultConfig
+    $exPath = Join-Path $Root 'config.example.json'
+    if (-not (Test-Path -LiteralPath $exPath -PathType Leaf)) { throw 'FAIL TEST 19: falta config.example.json en la raiz.' }
+    try { $exCfg = Read-Json $exPath } catch { throw "FAIL TEST 19: config.example.json no es JSON valido: $($_.Exception.Message)" }
+    if ($exCfg -isnot [Collections.IDictionary]) { throw 'FAIL TEST 19: config.example.json no es un objeto JSON.' }
+    $cfgKeyPaths = { param($o, $pre) foreach ($k in @($o.Keys)) { "$pre$k"; if ($o[$k] -is [Collections.IDictionary]) { & $cfgKeyPaths $o[$k] "$pre$k." } } }
+    $exKeys = @(& $cfgKeyPaths $exCfg '' | Sort-Object)
+    $defKeys = @(& $cfgKeyPaths (New-ZKDefaultConfig) '' | Sort-Object)
+    $keyDiff = @(Compare-Object -ReferenceObject $defKeys -DifferenceObject $exKeys | ForEach-Object { if ($_.SideIndicator -eq '<=') { "falta $($_.InputObject)" } else { "sobra $($_.InputObject)" } })
+    if ($keyDiff.Count) { throw "FAIL TEST 19: config.example.json no coincide con New-ZKDefaultConfig -> $(($keyDiff | Select-Object -First 8) -join ', ')" }
+    "[PASS] Plantilla: config.example.json es JSON valido con las mismas $($defKeys.Count) claves que la configuracion de fabrica"
 
     # Guarda final: ninguna prueba ha creado, cambiado ni borrado nada en catalog\generated\
     $genEnd = Get-ZKGeneratedFingerprint

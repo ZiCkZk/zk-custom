@@ -20,7 +20,32 @@ param(
 $ErrorActionPreference = 'Stop'
 $script:ZKExitCode = 0
 $Root = $PSScriptRoot
-if (-not $ConfigPath) { $ConfigPath = Join-Path $Root 'config.json' }
+# --- Configuracion (V2-002) ---
+# config.json es del usuario y no esta en Git: si falta, una instalacion nueva parte de la plantilla config.example.json
+# (se copia; la plantilla nunca se modifica). Un -ConfigPath explicito que no existe es un error, no se sustituye.
+if ($ConfigPath) {
+    if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
+        Write-Host "[XX] No existe el archivo indicado con -ConfigPath: $ConfigPath" -ForegroundColor Red
+        exit 1
+    }
+} else {
+    $ConfigPath = Join-Path $Root 'config.json'
+    if (-not (Test-Path -LiteralPath $ConfigPath)) {
+        $examplePath = Join-Path $Root 'config.example.json'
+        if (-not (Test-Path -LiteralPath $examplePath -PathType Leaf)) {
+            Write-Host "[XX] Falta config.json y tampoco existe la plantilla config.example.json en $Root" -ForegroundColor Red
+            exit 1
+        }
+        if ($DryRun) {
+            # La simulacion no escribe nada: usa la plantilla directamente
+            Write-Host '[!!] No hay config.json: la simulacion usa la plantilla config.example.json (no se copia).' -ForegroundColor Yellow
+            $ConfigPath = $examplePath
+        } else {
+            Copy-Item -LiteralPath $examplePath -Destination $ConfigPath
+            Write-Host '[!!] No habia config.json: se ha creado a partir de config.example.json (configuracion de fabrica, todos los modulos desactivados). Elige tu personalizacion con Wizard.cmd.' -ForegroundColor Yellow
+        }
+    }
+}
 if ($Only) { $Only = $Only -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } }
 
 # --- Auto-elevacion (no hace falta en simulacion) ---

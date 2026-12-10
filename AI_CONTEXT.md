@@ -60,7 +60,8 @@
 | `Wizard.cmd` / `Wizard.ps1` | Aplicación WPF (~5 700 líneas). Interfaz, vista previa, agentes, pruebas (`-SelfTest`). |
 | `Install.cmd` / `Install.ps1` | Aplicador sin interfaz. Lee `config.json` (o `-ConfigPath`), pasa `Compat`, respalda y ejecuta los módulos `NN-*.ps1` en orden numérico. Parámetros: `-ConfigPath -Only -BackupDir -SkipRestorePoint -NoExplorerRestart -DryRun`. **Sale con código 1** si falla algún módulo. En `-DryRun` el registro va a `cache\dryrun\<fecha>\` (nunca a `backups\`) y no consulta GitHub. |
 | `Restore.ps1` | Reversión. Parámetros: `-BackupDir`, `-All` (todas las copias restaurables, de la más nueva a la más antigua), `-Force` (desatendido). Elige automáticamente la última copia **restaurable** (ignora carpetas con solo `install.log`). Si se autoeleva, espera y devuelve el código del proceso elevado. Orden: Windhawk (con Explorador cerrado) → claves nuevas borradas → `.reg` reimportados → archivos creados → Notepad++ → carpetas → Lively → tareas Día/Noche y batería → UpdateGuard → avisos al sistema → reinicio del Explorador. |
-| `config.json` | Estado del usuario (§4). Se regenera limpio si falta. |
+| `config.json` | Estado del usuario (§4). **No está en Git** (V2-002). Si falta, el asistente lo crea con `New-ZKDefaultConfig` e `Install.ps1` copia `config.example.json`. |
+| `config.example.json` | Plantilla de fábrica, con las mismas claves que `New-ZKDefaultConfig` (TEST 19). `Install.ps1` la copia a `config.json` si este falta y no se pasó `-ConfigPath`; con `-DryRun` la lee sin copiarla. Un `-ConfigPath` que no existe sale con código 1. |
 
 ### 2.2 Módulos (`modules\`)
 
@@ -113,6 +114,7 @@ Los **módulos de aplicación** se ejecutan desde `Install.ps1` como `& .\module
 - **`generated\*.json`** (regenerables):
   - `Build-Catalog.ps1` genera desde los repos oficiales de Windhawk `taskbar`, `startmenu`, `notifications`, `explorer`, `settings`, `icons`, `cursorsmod` y `wallpapers` (600), además de `search-index.json` (índice cromático).
   - `imported-catalog.json` lo escriben los agentes y `vsthemes-index.json` el crawler.
+  - **En Git (V2-002):** `catalog/generated/*.json` está en `.gitignore`. Solo siguen en Git los catálogos de `Build-Catalog.ps1` que ya lo estaban. `imported-catalog.json`, `vsthemes-index.json` y `search-index.json` son locales; si faltan, el código usa un catálogo vacío, la semilla `catalog\static\vsthemes-seed.json` y un índice vacío que la sincronización vuelve a crear.
   - **Las entradas generadas NO llevan `family`/`variant`**: la agrupación la hace solo el asistente (§3.3).
 - **Scripts:**
   - `Build-Catalog.ps1` (`-IndexOnly` solo reconstruye el índice, los orbs HD y los packs locales).
@@ -140,7 +142,7 @@ Los **módulos de aplicación** se ejecutan desde `Install.ps1` como `& .\module
 | Ruta | En git | Contenido |
 |---|---|---|
 | `backups\<yyyyMMdd-HHmmss>[-etiqueta]\` | no (solo `.gitkeep`) | Ver §5.5. |
-| `profiles\` | sí (salvo netstate) | Perfiles del usuario, `autosave-anterior.json`, `custom-themes\` (temas propios + `manifest.json`), `hidden-official-themes.json`, `vsthemes-netstate.json` (ignorado). |
+| `profiles\` | no (V2-002) | Perfiles del usuario, `autosave-anterior.json`, `custom-themes\` (temas propios + `manifest.json`), `hidden-official-themes.json`, `vsthemes-netstate.json` (ignorado). |
 | `assets\orbs\hd\`, `assets\orbs\packs\` | parcial | Orbs HD generados. Packs locales que se importan solos. |
 | `assets\orbs\library\` | no | «Mis orbs»: archivos sueltos y packs en subcarpetas con `_pack.json` (`{name, mode: MulticolorFamily|MegaPack}`). |
 | `assets\imported\` | no | Packs de VSThemes convertidos (`icons\<pack>\zk-icons-*.dll` + `preview.png`, `cursors\<pack>\`, `wallpapers\`). |

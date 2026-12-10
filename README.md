@@ -22,7 +22,7 @@ Combina en una sola aplicación:
 | **100 % reversible** | Cada «Aplicar» guarda copia de lo que cambia en `backups\<fecha>-aplicar\`. «Deshacer último cambio» o `Restore.ps1` lo devuelven todo. |
 | **Interfaz fluida** | Descargas, conversiones, búsquedas y generación de temas van en segundo plano. La ventana nunca se congela. |
 | **Respeto a los sitios web** | Con vsthemes.org se cumple su `robots.txt`, se limita el número de solicitudes al día y se pausa si el sitio lo pide. |
-| **Portable** | Tus elecciones quedan en `config.json`; con `Install.cmd` las repites en otro PC. |
+| **Portable** | Tus elecciones quedan en `config.json` (solo en tu equipo, fuera de Git); copia ese archivo junto al programa y con `Install.cmd` las repites en otro PC. |
 
 ---
 
@@ -196,7 +196,8 @@ Tras una actualización de Windows (cambio de compilación o UBR), una tarea pro
 # Abrir el asistente gráfico
 .\Wizard.cmd
 
-# Aplicar config.json sin interfaz (útil para replicar en otro PC)
+# Aplicar config.json sin interfaz (útil para replicar en otro PC).
+# Si no hay config.json, lo crea a partir de la plantilla config.example.json (todo desactivado)
 .\Install.cmd
 
 # Simular sin tocar nada (el registro va a cache\dryrun\; no crea nada en backups\)
@@ -225,9 +226,10 @@ powershell -STA -ExecutionPolicy Bypass -File .\catalog\Build-Catalog.ps1 -Index
 
 | Ruta | Contenido |
 |---|---|
-| `config.json` | Tus elecciones (portable). |
+| `config.json` | Tus elecciones (portable). No va en Git: se crea al abrir el asistente o desde `config.example.json`. |
+| `config.example.json` | Plantilla de fábrica (todos los módulos desactivados) para una instalación nueva. |
 | `backups\<fecha>-aplicar\` | Respaldo de cada aplicación (para deshacer). |
-| `profiles\` | Perfiles, autoguardado, temas propios (`custom-themes\`), temas oficiales ocultos y estado de solicitudes a VSThemes. |
+| `profiles\` | Perfiles, autoguardado, temas propios (`custom-themes\`), temas oficiales ocultos y estado de solicitudes a VSThemes. Solo en tu equipo (fuera de Git). |
 | `assets\orbs\library\` | «Mis orbs» (los packs importados van en subcarpetas). |
 | `assets\imported\` | Packs de VSThemes convertidos (iconos, cursores, fondos). |
 | `assets\thumbs\` | Miniaturas guardadas (persistentes). |

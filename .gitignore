@@ -24,3 +24,9 @@ profiles/vsthemes-netstate.json
 
 # Ejecutable anterior del monitor de batería mientras sigue en uso (se puede borrar al reiniciar)
 tools/battery/*.old.exe
+
+# Archivos personales del usuario (V2-002): nunca van a Git. Una instalacion nueva parte de config.example.json
+config.json
+profiles/
+palacio-mental/
+catalog/generated/*.json

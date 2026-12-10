@@ -9,7 +9,7 @@ Ejecutar desde la raíz del repositorio. Si una puerta falla, no se hace el comm
 
 | # | Puerta | Comando exacto | Criterio de verde |
 |---|---|---|---|
-| 1 | SelfTest | `powershell -NoProfile -STA -ExecutionPolicy Bypass -File .\Wizard.ps1 -SelfTest` | `ExitCode 0`, ningún `FAIL`, TEST 18 en `[PASS]` (`catalog\generated\` intacto) |
+| 1 | SelfTest | `powershell -NoProfile -STA -ExecutionPolicy Bypass -File .\Wizard.ps1 -SelfTest` | `ExitCode 0`, ningún `FAIL`, TEST 18 (`catalog\generated\` intacto) y TEST 19 (`config.example.json`) en `[PASS]` |
 | 2 | Banco Golden | `powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\golden\Invoke-ZKGolden.ps1` | `67/67`, 0 avisos |
 | 3 | Batería de terceros | `powershell -NoProfile -STA -ExecutionPolicy Bypass -File tests\thirdparty\Invoke-ZKThirdPartyGlass.ps1` | Línea `RESUMEN` con `0 FAIL` y `0 PENDIENTE-1A1` (219/219 con `-IncludeHeavyApps`, v1.0.1) |
 
@@ -25,7 +25,7 @@ Notas:
 
 - 1 bug = 1 cambio = 1 commit. Todo bug que se repita se añade a una batería automática.
 - Las ideas nuevas van a `BACKLOG_V2.md` antes de implementarse.
-- Nunca se suben ni se modifican estos archivos personales del usuario: `config.json`, `profiles/`, `catalog/generated/*.json`, `palacio-mental/`.
+- Nunca se suben ni se modifican estos archivos personales del usuario: `config.json`, `profiles/`, `catalog/generated/*.json`, `palacio-mental/`. Desde V2-002 están en `.gitignore` y fuera de Git (salvo los catálogos de `Build-Catalog.ps1` que ya estaban). Una instalación nueva parte de `config.example.json`: si cambian las claves de `New-ZKDefaultConfig` (`Wizard.ps1`), actualiza la plantilla (TEST 19).
 - Nunca ejecutar como prueba: `Install.ps1` sin `-DryRun`, `Restore.ps1` ni el reinicio de fábrica.
 - Cristal interior por lista blanca (`compat.glassApps`, BUG-006/007): fuera de la lista blanca, solo marco nativo por diseño. Dentro de ella, los arreglos siguen siendo por clase de ventana o familia de control, nunca por ejecutable, y nunca se quita el cristal para arreglar la legibilidad.
 - Codificación: `.ps1`/`.psm1` en UTF-8 con BOM. `.json`/`.md` en UTF-8 sin BOM. Respetar el salto de línea que ya tenga cada archivo.
