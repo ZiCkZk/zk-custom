@@ -113,3 +113,26 @@ if (Test-Path -LiteralPath $tbSrc) {
 } else {
     Add-ZKTestResult 'Unit' 'Perfiles importados: la barra conserva Inicio e iconos (BUG-003)' 'PENDIENTE-1A1' 'codigo de windows-11-taskbar-styler no instalado'
 }
+
+# 11. C-1: la vista previa del Asistente IA. En PowerShell 5.1.26100 @() sobre una List[object] lanza «Los tipos de
+#     argumentos no coinciden». Se ejecuta el bucle REAL de Update-Preview (sacado del AST de Wizard.ps1) con el tipo
+#     real de $State.SearchSeeds vacio, con 1 y con 3 semillas, y se vigila que no vuelva ningun @($State.SearchSeeds).
+$wizPath = Join-Path $Root 'Wizard.ps1'
+$wizAst = [Management.Automation.Language.Parser]::ParseFile($wizPath, [ref]$null, [ref]$null)
+$upFn = $wizAst.Find({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq 'Update-Preview' }, $true)
+$seedLoop = if ($upFn) { $upFn.Body.Find({ param($a) $a -is [Management.Automation.Language.ForEachStatementAst] -and $a.Condition.Extent.Text -match 'SearchSeeds' }, $true) }
+$c1Res = @()
+if ($seedLoop) {
+    foreach ($n in 0, 1, 3) {
+        $c1Res += & {
+            $State = @{ SearchSeeds = New-Object System.Collections.Generic.List[object] }
+            for ($i = 1; $i -le $n; $i++) { $State.SearchSeeds.Add([pscustomobject]@{ StepKey = "paso$i"; Id = "id$i" }) }
+            $ov = @{}
+            function Get-AsstHitCard($Seed) { [pscustomobject]@{ Name = "tarjeta $($Seed.Id)" } }
+            try { . ([scriptblock]::Create($seedLoop.Extent.Text)); "$n=$(if ($ov.Count -eq $n) { 'ok' } else { "mal($($ov.Count))" })" } catch { "$n=error($($_.Exception.Message))" }
+        }
+    }
+}
+$c1Arroba = @(Select-String -LiteralPath $wizPath -Pattern '@\(\s*\$State\.SearchSeeds\s*\)').Count
+$okC1 = $seedLoop -and (@($c1Res | Where-Object { $_ -notmatch '=ok$' }).Count -eq 0) -and $c1Arroba -eq 0
+Add-ZKTestResult 'Unit' 'Asistente IA: la vista previa recorre las semillas (C-1, List[object] en PS 5.1)' $(if ($okC1) { 'PASS' } else { 'FAIL' }) "bucle=$([bool]$seedLoop) $($c1Res -join ' ') @()=$c1Arroba"

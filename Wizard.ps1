@@ -3023,7 +3023,9 @@ function Update-Preview {
     if ($State.Hover -and $step.Kind -notin 'themes', 'profiles') { $ov[$step.Key] = $State.Hover }
     if ($step.Kind -eq 'assistant') {
         # Asistente IA: la vista previa combina «Tu combinación» + el resultado señalado
-        foreach ($sd in @($State.SearchSeeds)) { $sc = Get-AsstHitCard $sd; if ($sc) { $ov[[string]$sd.StepKey] = $sc } }
+        # C-1: en PowerShell 5.1.26100 @() sobre una List[object] lanza 'Los tipos de argumentos no coinciden' (vacia o no);
+        # ToArray() da la misma copia sin pasar por ese enlazador
+        foreach ($sd in $State.SearchSeeds.ToArray()) { $sc = Get-AsstHitCard $sd; if ($sc) { $ov[[string]$sd.StepKey] = $sc } }
         if ($State.AsstPreview) { $ov[$State.AsstPreview.StepKey] = $State.AsstPreview.Card }
     }
     if ($step.Kind -in 'themes', 'profiles') {
@@ -4260,18 +4262,18 @@ function New-AsstHitTile($hit, [switch]$Seed) {
     $row = New-Object Windows.Controls.WrapPanel -Property @{ Margin = '0,4,0,0' }
     if ($Seed) {
         $bX = New-Object Windows.Controls.Button -Property @{ Content = '✕ Quitar'; Padding = '6,1'; FontSize = 10; Tag = $hit }
-        $bX.Add_Click({ param($c2) $h2 = $c2.Tag; foreach ($x in @($State.SearchSeeds)) { if ($x.Id -eq $h2.Id -and $x.StepKey -eq $h2.StepKey) { [void]$State.SearchSeeds.Remove($x) } }; Build-AssistantPanel; Request-Render })
+        $bX.Add_Click({ param($c2) $h2 = $c2.Tag; foreach ($x in $State.SearchSeeds.ToArray()) { if ($x.Id -eq $h2.Id -and $x.StepKey -eq $h2.StepKey) { [void]$State.SearchSeeds.Remove($x) } }; Build-AssistantPanel; Request-Render })
         [void]$row.Children.Add($bX)
     } else {
         $addTxt = if ($hit.External) { '+ Al menú' } else { 'Elegir' }
         $bAdd = New-Object Windows.Controls.Button -Property @{ Content = $addTxt; Padding = '6,1'; FontSize = 10; Margin = '0,0,4,0'; Tag = $hit; ToolTip = 'Importar al menú de su sección o elegirlo allí' }
         $bAdd.Add_Click({ param($c2) Add-AssistantHitToMenu $c2.Tag })
-        $inSeeds = [bool](@($State.SearchSeeds) | Where-Object { $_.Id -eq $hit.Id -and $_.StepKey -eq $hit.StepKey })
+        $inSeeds = [bool]($State.SearchSeeds.ToArray() | Where-Object { $_.Id -eq $hit.Id -and $_.StepKey -eq $hit.StepKey })
         $seedTxt = if ($inSeeds) { '★ En tu combinación' } else { '☆ Añadir' }
         $bSeed = New-Object Windows.Controls.Button -Property @{ Content = $seedTxt; Padding = '6,1'; FontSize = 10; Tag = $hit; IsEnabled = (-not $inSeeds); ToolTip = 'Añadir a «Tu combinación» (vista previa + Crear tema con esto)' }
         $bSeed.Add_Click({ param($c2) $h2 = $c2.Tag
             # Una semilla por sección: la nueva sustituye a la anterior de esa sección
-            foreach ($x in @($State.SearchSeeds)) { if ($x.StepKey -eq $h2.StepKey) { [void]$State.SearchSeeds.Remove($x) } }
+            foreach ($x in $State.SearchSeeds.ToArray()) { if ($x.StepKey -eq $h2.StepKey) { [void]$State.SearchSeeds.Remove($x) } }
             $State.SearchSeeds.Add($h2); Build-AssistantPanel; Request-Render })
         [void]$row.Children.Add($bAdd); [void]$row.Children.Add($bSeed)
     }
@@ -4351,7 +4353,7 @@ function Build-AssistantPanel {
     if ($State.SearchSeeds.Count) {
         $sc = & $card "Tu combinación · $($State.SearchSeeds.Count) elemento(s) (vista previa grande a la izquierda)"
         $wpS = New-Object Windows.Controls.WrapPanel
-        foreach ($sd in @($State.SearchSeeds)) { [void]$wpS.Children.Add((New-AsstHitTile $sd -Seed)) }
+        foreach ($sd in $State.SearchSeeds.ToArray()) { [void]$wpS.Children.Add((New-AsstHitTile $sd -Seed)) }
         [void]$sc.Children.Add($wpS)
     }
 
