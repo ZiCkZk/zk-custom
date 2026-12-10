@@ -85,3 +85,15 @@ $hB = Get-ZKSourceHash "// @version 1.8.2-zk16`nBORDE 128`n"
 $hC = Get-ZKSourceHash "// @version 1.8.2-zk16`r`nBORDE 96`r`n"
 $okHash = ($hA -ne $hB) -and ($hA -eq $hC) -and ($hA -match '^[0-9a-f]{64}$')
 Add-ZKTestResult 'Unit' 'Instalador del cristal: recompila por SHA-256 del codigo (no solo por version)' $(if ($okHash) { 'PASS' } else { 'FAIL' }) "distinto=$($hA -ne $hB), crlf=$($hA -eq $hC)"
+
+# 9. BUG-003 (07/12/2026): un tema de la barra no puede dejar Windows sin boton Inicio ni iconos de apps. Regla por
+#    elemento (no por nombre): fuera TaskbarToStatusbar y los que ocultan Inicio entero; los que solo cambian el logo, dentro.
+$tbSrc = Join-Path $env:ProgramData 'Windhawk\ModsSource\windows-11-taskbar-styler.wh.cpp'
+if (Test-Path -LiteralPath $tbSrc) {
+    $tbCard = { param($th) [pscustomobject]@{ id = $th; name = $th; apply = [pscustomobject]@{ type = 'windhawk'; mod = 'windows-11-taskbar-styler'; settings = [pscustomobject]@{ theme = $th } } } }
+    $tbOut = @('TaskbarToStatusbar', 'RosePine' | Where-Object { Test-ZKCatalogItemValid -Item (& $tbCard $_) -SectionKey 'taskbar' })
+    $tbIn  = @('WinXP', 'Windows7' | Where-Object { -not (Test-ZKCatalogItemValid -Item (& $tbCard $_) -SectionKey 'taskbar') })
+    Add-ZKTestResult 'Unit' 'Barra de tareas: sin temas que oculten Inicio o los iconos (BUG-003)' $(if (-not $tbOut.Count -and -not $tbIn.Count) { 'PASS' } else { 'FAIL' }) "aceptados por error: $($tbOut -join ',') · rechazados por error: $($tbIn -join ',')"
+} else {
+    Add-ZKTestResult 'Unit' 'Barra de tareas: sin temas que oculten Inicio o los iconos (BUG-003)' 'PENDIENTE-1A1' 'codigo de windows-11-taskbar-styler no instalado'
+}

@@ -691,6 +691,40 @@ function Get-ZKBuiltInThemeSet {
     $set
 }
 
+# BUG-003 (07/12/2026): el tema "TaskbarToStatusbar" dejo Windows sin boton Inicio ni iconos de apps. Regla por ELEMENTO
+# de la barra, no por nombre de tema: no se ofrece un tema que oculte ENTERO (Visibility=Collapsed) el boton Inicio o el
+# panel de iconos de todos los botones (selector sin calificar). Ocultar partes internas para pintar un logo propio
+# (WinXP, Windows 7, Plasma...) sigue permitido. Lee el codigo del mod instalado; sin el, no expulsa nada.
+$script:ZKTaskbarEssentialCache = $null
+function Get-ZKTaskbarThemeHiddenEssentials {
+    param([Parameter(Mandatory)][string]$Theme, [string]$SourcePath = '')
+    if (-not $SourcePath) { $SourcePath = Join-Path $env:ProgramData 'Windhawk\ModsSource\windows-11-taskbar-styler.wh.cpp' }
+    if (-not (Test-Path -LiteralPath $SourcePath)) { return @() }
+    $stamp = "$SourcePath|$((Get-Item -LiteralPath $SourcePath).LastWriteTimeUtc.Ticks)"
+    if (-not $script:ZKTaskbarEssentialCache -or $script:ZKTaskbarEssentialCache.Stamp -ne $stamp) {
+        $src = [IO.File]::ReadAllText($SourcePath)
+        $map = @{}
+        foreach ($m in [regex]::Matches($src, 'wcscmp\(themeName, L"([^"]+)"\) == 0\)\s*\{\s*theme = &(g_theme\w+);')) {
+            $blk = [regex]::Match($src, "const Theme $($m.Groups[2].Value) = \{\{([\s\S]*?)\r?\n\}\};")
+            if (-not $blk.Success) { continue }
+            $hidden = New-Object System.Collections.Generic.List[string]
+            foreach ($t in ($blk.Groups[1].Value -split 'ThemeTargetStyles\{L"' | Select-Object -Skip 1)) {
+                $parts = $t -split '", \{', 2
+                if ($parts.Count -lt 2 -or $parts[1] -notmatch 'L"Visibility=Collapsed"') { continue }
+                foreach ($sel in ($parts[0] -split ',')) {
+                    $sel = $sel.Trim()
+                    if ($sel -match '^(Grid|Taskbar\.TaskListLabeledButtonPanel)#IconPanel$') { $hidden.Add('iconos de las apps') }
+                    elseif ($sel -match 'AutomationId=StartButton\]$') { $hidden.Add('boton Inicio') }
+                }
+            }
+            $map[$m.Groups[1].Value] = @($hidden | Select-Object -Unique)
+        }
+        $script:ZKTaskbarEssentialCache = @{ Stamp = $stamp; Map = $map }
+    }
+    $r = $script:ZKTaskbarEssentialCache.Map[$Theme]
+    if ($r) { @($r) } else { @() }
+}
+
 function Test-ZKCatalogItemValid {
     <# Validador estricto de esquema, pertenencia de seccion y aplicabilidad real ("Si no aplica, no se muestra"). #>
     param(
@@ -727,6 +761,15 @@ function Test-ZKCatalogItemValid {
 
     $mod = [string](& $getP $apply 'mod')
     $settings = & $getP $apply 'settings'
+
+    # BUG-003: un tema de la barra no puede dejar Windows sin boton Inicio ni iconos de apps
+    if ($mod -eq 'windows-11-taskbar-styler' -and $atype -eq 'windhawk') {
+        $th = [string](& $getP $settings 'theme')
+        if ($th) {
+            $lost = @(Get-ZKTaskbarThemeHiddenEssentials -Theme $th)
+            if ($lost.Count) { return (& $fail "El tema oculta elementos esenciales de la barra: $($lost -join ', ')") }
+        }
+    }
 
     # Tarjetas de VSThemes pendientes de descarga: solo fichas reales https://vsthemes.org/... y en su seccion
     if ($atype -eq 'vsthemes-pending') {
