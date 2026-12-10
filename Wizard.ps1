@@ -2584,10 +2584,12 @@ $XamlText = @'
                     ToolTip="Para cualquier PC con Windows 11: desactiva animaciones y desenfoques en la app; al aplicar quita cristal, imágenes PNG superpuestas, estela y fondo animado."/>
           <Button x:Name="BtnCatalog" Content="Actualizar catálogo"/>
         </StackPanel>
-        <StackPanel Orientation="Horizontal">
-          <TextBlock FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center"><Run Text="ZK" Foreground="#7AA2F7"/><Run Text="-Custom" Foreground="#BB9AF7"/></TextBlock>
-          <TextBlock x:Name="WhStatus" Foreground="#565F89" FontSize="12" VerticalAlignment="Center" Margin="14,4,0,0" TextTrimming="CharacterEllipsis"/>
-        </StackPanel>
+        <!-- C-3: DockPanel y no StackPanel horizontal. El StackPanel mide con ancho infinito, el estado nunca se
+             recortaba y en ventanas estrechas se montaba sobre «Bajos recursos» -->
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Left" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center"><Run Text="ZK" Foreground="#7AA2F7"/><Run Text="-Custom" Foreground="#BB9AF7"/></TextBlock>
+          <TextBlock x:Name="WhStatus" Foreground="#565F89" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="14,4,12,0" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
       </DockPanel>
     </Border>
 
@@ -2724,12 +2726,13 @@ $XamlText = @'
         <ScrollViewer x:Name="TweaksPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="TweaksList"/></ScrollViewer>
         <ScrollViewer x:Name="StartMenuArtPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
           <StackPanel Margin="0,4,6,12">
-            <DockPanel Margin="2,0,0,10">
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <!-- C-3: si los botones y «Categoría» no caben en una fila, Update-SmArtBar pasa los botones arriba -->
+            <DockPanel x:Name="SmArtBar" Margin="2,0,0,10">
+              <StackPanel x:Name="SmArtButtons" DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button x:Name="BtnImportSmArt" Content="+ Importar mi PNG" Style="{StaticResource Primary}" Padding="12,5" Margin="0,0,6,0"/>
                 <Button x:Name="BtnClearSmArt" Content="Quitar arte PNG" Padding="10,5"/>
               </StackPanel>
-              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <StackPanel x:Name="SmArtCatRow" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
                 <TextBlock Text="Categoría:" Foreground="#9AA5CE" VerticalAlignment="Center" Margin="0,0,8,0"/>
                 <ComboBox x:Name="CmbSmArtCat" Width="170" Foreground="#1A1B26"/>
               </StackPanel>
@@ -2939,7 +2942,7 @@ $UI = @{}
 foreach ($n in 'SyncProgress','ChkLow','BtnCatalog','WhStatus','ColNav','ColOpts',
                'StepList','Preview','PreviewLabel','StepTitle','StepHelp','StartMenuTabs','TabSmDesign','TabSmArt',
                'SearchRow','Search','BtnMoreOpts','BtnShowMore','Count','Items','TweaksPanel','TweaksList',
-               'StartMenuArtPanel','BtnImportSmArt','BtnClearSmArt','CmbSmArtCat','StartMenuArtGrid',
+               'StartMenuArtPanel','SmArtBar','SmArtButtons','SmArtCatRow','BtnImportSmArt','BtnClearSmArt','CmbSmArtCat','StartMenuArtGrid',
                'ClockPanel','ClockBuilderHost','DeepCleanPanel','DeepCleanHost','AssistantPanel','AssistantHost','Summary',
                'TabOpts','TabLog','OptsPane','ModeBar','ModeBasic','ModeAdv','OptsList','LogPane','Log','BtnUndo','BtnSave','BtnApply','Status') { $UI[$n] = $Window.FindName($n) }
 
@@ -3897,6 +3900,22 @@ if ($UI.TabSmArt) {
 if ($UI.CmbSmArtCat) {
     $UI.CmbSmArtCat.Add_SelectionChanged({ param($c) if ($State.Loading -or -not $c.SelectedItem) { return }; $State.ArtCat = [string]$c.SelectedItem; Build-StartMenuArtGrid })
 }
+function Update-SmArtBar {
+    # C-3: en ventanas estrechas «Categoría» y los botones no caben en una fila; los botones pasan arriba en lugar de
+    # tapar la lista. Se decide midiendo el contenido real (cambia con el texto y el tamaño de letra), no con un ancho fijo.
+    $bar = $UI.SmArtBar; $btns = $UI.SmArtButtons; $cat = $UI.SmArtCatRow
+    if (-not $bar -or -not $btns -or -not $cat -or $bar.ActualWidth -le 0) { return }
+    $inf = New-Object Windows.Size ([double]::PositiveInfinity, [double]::PositiveInfinity)
+    $btns.Measure($inf); $cat.Measure($inf)
+    $fits = ($btns.DesiredSize.Width + $cat.DesiredSize.Width + 12) -le $bar.ActualWidth
+    $dock = if ($fits) { [Windows.Controls.Dock]::Right } else { [Windows.Controls.Dock]::Top }
+    if ([Windows.Controls.DockPanel]::GetDock($btns) -ne $dock) {
+        [Windows.Controls.DockPanel]::SetDock($btns, $dock)
+        $btns.HorizontalAlignment = $(if ($fits) { 'Stretch' } else { 'Left' })
+        $btns.Margin = $(if ($fits) { '0' } else { '0,0,0,8' })
+    }
+}
+if ($UI.SmArtBar) { $UI.SmArtBar.Add_SizeChanged({ Update-SmArtBar }) }
 if ($UI.BtnImportSmArt) { $UI.BtnImportSmArt.Add_Click({ Select-StartMenuHudArt; Build-StartMenuArtGrid }) }
 if ($UI.BtnClearSmArt)  { $UI.BtnClearSmArt.Add_Click({ Clear-StartMenuHudArt; Build-StartMenuArtGrid }) }
 
@@ -5224,6 +5243,52 @@ if ($SelfTest) {
     }
     if ($wrBad.Count) { throw "FAIL TEST 0b (C-2): una eleccion real no se guardo -> $($wrBad -join ' | ')" }
     "[PASS] Escritura tras C-2: Sonidos ($($wrSnd.Id)), Carpetas (Documentos $wrHex) y Bateria ($($wrCb.Tag.K)=$wrVal) se crean al elegir y sobreviven a guardar y releer config.json"
+
+    # TEST 0c (C-3): sin solapes con la ventana al minimo. El estado de la cabecera (con el texto mas largo posible)
+    # se recorta antes de «Bajos recursos», y en Menu Inicio -> Arte PNG la lista «Categoria» conserva su ancho sin
+    # que la tapen los botones. A tamano normal los botones siguen en la misma fila.
+    $lyRect = { param($e) $pt = $e.TransformToAncestor($Window).Transform((New-Object Windows.Point 0, 0)); New-Object Windows.Rect $pt.X, $pt.Y, $e.ActualWidth, $e.ActualHeight }
+    $lyHit = { param($a, $b) $x = [Windows.Rect]::Intersect($a, $b); -not $x.IsEmpty -and $x.Width -gt 0.5 -and $x.Height -gt 0.5 }
+    $lyOld = @{ W = $Window.Width; H = $Window.Height; T = $UI.WhStatus.Text; Tab = $State.StartMenuTab }
+    $lyBad = @()
+    if (-not $navWasVisible) { $Window.Show() }
+    try {
+        $UI.WhStatus.Text = 'Windows 11 · compilación 26300 · Windhawk 2.0.0-alpha.8 oculto · ⏸ VSThemes en pausa hasta 12/12 21:45 · ⚠ Cristal en modo seguro · ⚠ Perfil seguro: translucent-windows'
+        $State.StartMenuTab = 'art'
+        foreach ($sz in @(@(820, 540), @(1360, 840))) {
+            $Window.Width = $sz[0]; $Window.Height = $sz[1]
+            Show-Step ([array]::IndexOf(@($Steps | ForEach-Object { $_.Key }), 'startmenu')); & $navPump; Start-Sleep -Milliseconds 150; & $navPump
+            $tag = "$($sz[0])x$($sz[1])"
+            $rs = & $lyRect $UI.WhStatus; $rl = & $lyRect $UI.ChkLow
+            if ($rs.Right -gt $rl.Left) { $lyBad += "${tag}: el estado de la cabecera llega a x=$([int]$rs.Right) y «Bajos recursos» empieza en x=$([int]$rl.Left)" }
+            $rc = & $lyRect $UI.CmbSmArtCat; $rb = & $lyRect $UI.SmArtButtons; $rbar = & $lyRect $UI.SmArtBar
+            if (& $lyHit $rc $rb) { $lyBad += "${tag}: los botones de Arte PNG tapan la lista Categoria" }
+            if ($UI.CmbSmArtCat.ActualWidth -lt 160 -or $rc.Right -gt $rbar.Right + 0.5) { $lyBad += "${tag}: la lista Categoria no tiene su ancho (ancho $([int]$UI.CmbSmArtCat.ActualWidth), borde $([int]$rc.Right) de $([int]$rbar.Right))" }
+            if ($rb.Right -gt $rbar.Right + 0.5) { $lyBad += "${tag}: los botones de Arte PNG se salen de su panel" }
+            # Ningun boton recortado: los de Arte PNG enteros (su ancho medido = el que piden) y la barra inferior de
+            # acciones (Deshacer, Guardar, Aplicar) entera dentro de la ventana
+            $rwin = New-Object Windows.Rect 0, 0, $Window.ActualWidth, $Window.ActualHeight
+            foreach ($b in @($UI.BtnImportSmArt, $UI.BtnClearSmArt, $UI.BtnUndo, $UI.BtnSave, $UI.BtnApply)) {
+                $b.Measure((New-Object Windows.Size ([double]::PositiveInfinity, [double]::PositiveInfinity)))
+                $rbt = & $lyRect $b; $need = $b.DesiredSize.Width - $b.Margin.Left - $b.Margin.Right
+                if ($b.ActualWidth + 0.5 -lt $need -or $rbt.Right -gt $rwin.Right + 0.5 -or $rbt.Bottom -gt $rwin.Bottom + 0.5 -or $rbt.Width -le 0) {
+                    $lyBad += "${tag}: el boton «$($b.Content)» queda recortado ($([int]$rbt.X),$([int]$rbt.Y) $([int]$rbt.Width)x$([int]$rbt.Height), pide $([int]$need))" }
+            }
+            # Recorte al dibujar (MaxWidth, Grid...): WPF no reduce ActualWidth, lo corta con un layout clip
+            foreach ($e in @($UI.SmArtButtons, $UI.BtnImportSmArt, $UI.BtnClearSmArt, $UI.BtnUndo, $UI.BtnSave, $UI.BtnApply)) {
+                $clip = [Windows.Controls.Primitives.LayoutInformation]::GetLayoutClip($e)
+                if ($clip -and -not $clip.Bounds.IsEmpty -and ($clip.Bounds.Width + 0.5 -lt $e.ActualWidth -or $clip.Bounds.Height + 0.5 -lt $e.ActualHeight)) {
+                    $lyBad += "${tag}: «$(if ($e.Content) { $e.Content } else { $e.Name })» se dibuja recortado ($([int]$clip.Bounds.Width) de $([int]$e.ActualWidth) px)" }
+            }
+            foreach ($b in @($UI.BtnImportSmArt, $UI.BtnClearSmArt)) { $rbt = & $lyRect $b; if ($rbt.Right -gt $rbar.Right + 0.5 -or $rbt.Right -gt $rb.Right + 0.5) { $lyBad += "${tag}: el boton «$($b.Content)» se sale de la barra de Arte PNG o de su grupo (recortado)" } }
+            if ($sz[0] -eq 1360 -and [Math]::Abs($rb.Top - $rc.Top) -gt 12) { $lyBad += "${tag}: con sitio de sobra los botones deberian ir en la misma fila que Categoria" }
+        }
+    } finally {
+        $Window.Width = $lyOld.W; $Window.Height = $lyOld.H; $UI.WhStatus.Text = $lyOld.T; $State.StartMenuTab = $lyOld.Tab
+        Show-Step 0; if (-not $navWasVisible) { $Window.Hide() }
+    }
+    if ($lyBad.Count) { throw "FAIL TEST 0c (C-3): solapes en la ventana -> $($lyBad -join ' | ')" }
+    "[PASS] Sin solapes a 820x540 y 1360x840: el estado de la cabecera se recorta antes de «Bajos recursos» y la lista Categoria de Arte PNG queda libre; botones de Arte PNG y de la barra inferior enteros"
 
     $report = foreach ($i in 0..($Steps.Count - 1)) {
         Show-Step $i
