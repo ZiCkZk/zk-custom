@@ -97,3 +97,18 @@ if (Test-Path -LiteralPath $tbSrc) {
 } else {
     Add-ZKTestResult 'Unit' 'Barra de tareas: sin temas que oculten Inicio o los iconos (BUG-003)' 'PENDIENTE-1A1' 'codigo de windows-11-taskbar-styler no instalado'
 }
+
+# 10. BUG-003 en la capa de aplicacion: un perfil antiguo o un archivo importado tampoco puede dejar la barra sin Inicio
+#     ni iconos (Set-WindhawkMod -> ConvertTo-ZKSafeTaskbarSettings): tema peligroso -> sin tema; estilo propio que
+#     oculta el panel de iconos -> descartado; tema y estilos legitimos intactos.
+if (Test-Path -LiteralPath $tbSrc) {
+    $sA = ConvertTo-ZKSafeTaskbarSettings ([ordered]@{ theme = 'TaskbarToStatusbar'; 'controlStyles[0].target' = 'Taskbar.TaskbarFrame'; 'controlStyles[0].styles[0]' = 'Background=Red' }) 6>$null
+    $sB = ConvertTo-ZKSafeTaskbarSettings ([ordered]@{ theme = 'WinXP' }) 6>$null
+    $sC = ConvertTo-ZKSafeTaskbarSettings ([ordered]@{ 'controlStyles[0].target' = 'Grid#IconPanel'; 'controlStyles[0].styles[0]' = 'Visibility = Collapsed'; 'controlStyles[0].styles[1]' = 'Opacity=0.9' }) 6>$null
+    $sD = ConvertTo-ZKSafeTaskbarSettings ([ordered]@{ 'controlStyles[0].target' = 'Taskbar.ExperienceToggleButton#LaunchListButton[AutomationProperties.AutomationId=StartButton] > Taskbar.TaskListButtonPanel > Grid'; 'controlStyles[0].styles[0]' = 'Visibility=Collapsed' }) 6>$null
+    $okProf = ($sA['theme'] -eq '') -and ($sA['controlStyles[0].styles[0]'] -eq 'Background=Red') -and ($sB['theme'] -eq 'WinXP') -and
+              (-not $sC.Contains('controlStyles[0].styles[0]')) -and ($sC['controlStyles[0].styles[1]'] -eq 'Opacity=0.9') -and $sD.Contains('controlStyles[0].styles[0]')
+    Add-ZKTestResult 'Unit' 'Perfiles importados: la barra conserva Inicio e iconos (BUG-003)' $(if ($okProf) { 'PASS' } else { 'FAIL' }) "tema=$($sA['theme'] -eq ''), legitimo=$($sB['theme'] -eq 'WinXP'), estiloPropio=$(-not $sC.Contains('controlStyles[0].styles[0]')), parteInterna=$($sD.Contains('controlStyles[0].styles[0]'))"
+} else {
+    Add-ZKTestResult 'Unit' 'Perfiles importados: la barra conserva Inicio e iconos (BUG-003)' 'PENDIENTE-1A1' 'codigo de windows-11-taskbar-styler no instalado'
+}

@@ -106,6 +106,8 @@ function Set-WindhawkMod {
     <# Instala (si falta) un mod, aplica sus ajustes y lo activa. Devuelve $true si lo ha instalado ahora. #>
     param([Parameter(Mandatory)][string]$Id, $Settings, [bool]$Enabled = $true, [string[]]$Installed = @())
     $ctx = Get-ZKContext
+    # BUG-003: ningun perfil o archivo importado puede dejar la barra sin Inicio ni iconos de apps
+    if ($Id -eq 'windows-11-taskbar-styler' -and $Enabled -and $Settings) { $Settings = ConvertTo-ZKSafeTaskbarSettings $Settings }
     $pairs = @()
     foreach ($p in (ConvertTo-Hashtable $Settings).GetEnumerator()) {
         $v = if ($p.Value -is [bool]) { $p.Value.ToString().ToLower() } else { [string]$p.Value }

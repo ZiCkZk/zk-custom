@@ -696,6 +696,45 @@ function Get-ZKBuiltInThemeSet {
 # panel de iconos de todos los botones (selector sin calificar). Ocultar partes internas para pintar un logo propio
 # (WinXP, Windows 7, Plasma...) sigue permitido. Lee el codigo del mod instalado; sin el, no expulsa nada.
 $script:ZKTaskbarEssentialCache = $null
+function Get-ZKTaskbarEssentialTarget {
+    <# Que elemento esencial de la barra selecciona ENTERO un selector del styler (varios separados por coma), o ''. #>
+    param([AllowEmptyString()][string]$Selector)
+    foreach ($sel in ($Selector -split ',')) {
+        $sel = $sel.Trim()
+        if ($sel -match '^(Grid|Taskbar\.TaskListLabeledButtonPanel)#IconPanel$') { return 'iconos de las apps' }
+        if ($sel -match 'AutomationId=StartButton\]$') { return 'boton Inicio' }
+    }
+    ''
+}
+
+function ConvertTo-ZKSafeTaskbarSettings {
+    <# BUG-003, capa de aplicacion: los ajustes de windows-11-taskbar-styler que llegan de un perfil, un archivo importado
+       o una reparacion no pueden dejar Windows sin boton Inicio ni iconos de apps. Un tema que los oculta se sustituye
+       por "sin tema" (se conservan los ajustes de color/forma) y un estilo propio que los oculta se descarta; ambos con
+       aviso en el registro. El catalogo ya no los ofrece; esto cubre lo que llega por otras vias. #>
+    param($Settings, [string]$SourcePath = '')
+    $h = ConvertTo-Hashtable $Settings
+    $warn = @()
+    $theme = [string]$h['theme']
+    if ($theme) {
+        $lost = @(Get-ZKTaskbarThemeHiddenEssentials -Theme $theme -SourcePath $SourcePath)
+        if ($lost.Count) { $h['theme'] = ''; $warn += "tema '$theme' (oculta: $($lost -join ', '))" }
+    }
+    foreach ($tk in @($h.Keys | Where-Object { $_ -match '^controlStyles\[(\d+)\]\.target$' })) {
+        $pre = $tk -replace '\.target$', ''
+        $what = Get-ZKTaskbarEssentialTarget ([string]$h[$tk])
+        if (-not $what) { continue }
+        $styleKeys = @($h.Keys | Where-Object { ([string]$_).StartsWith("$pre.styles[") })   # -like trataria [0] como comodin
+        $hiding = @($styleKeys | Where-Object { ([string]$h[$_] -replace '\s', '') -match '^Visibility=Collapsed$' })
+        foreach ($k in $hiding) { $h.Remove($k) }
+        if ($hiding.Count) { $warn += "estilo propio sobre '$([string]$h[$tk])' (oculta: $what)" }
+    }
+    if ($warn.Count -and (Get-Command Write-Step -ErrorAction SilentlyContinue)) {
+        Write-Step "Barra de tareas: descartado lo que dejaria Windows sin Inicio o sin iconos de apps: $($warn -join '; ')" -Level Warn
+    }
+    $h
+}
+
 function Get-ZKTaskbarThemeHiddenEssentials {
     param([Parameter(Mandatory)][string]$Theme, [string]$SourcePath = '')
     if (-not $SourcePath) { $SourcePath = Join-Path $env:ProgramData 'Windhawk\ModsSource\windows-11-taskbar-styler.wh.cpp' }
@@ -712,9 +751,8 @@ function Get-ZKTaskbarThemeHiddenEssentials {
                 $parts = $t -split '", \{', 2
                 if ($parts.Count -lt 2 -or $parts[1] -notmatch 'L"Visibility=Collapsed"') { continue }
                 foreach ($sel in ($parts[0] -split ',')) {
-                    $sel = $sel.Trim()
-                    if ($sel -match '^(Grid|Taskbar\.TaskListLabeledButtonPanel)#IconPanel$') { $hidden.Add('iconos de las apps') }
-                    elseif ($sel -match 'AutomationId=StartButton\]$') { $hidden.Add('boton Inicio') }
+                    $what = Get-ZKTaskbarEssentialTarget $sel
+                    if ($what) { $hidden.Add($what) }
                 }
             }
             $map[$m.Groups[1].Value] = @($hidden | Select-Object -Unique)
