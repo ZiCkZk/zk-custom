@@ -3,11 +3,9 @@
 .SYNOPSIS
     Banco de Pruebas Total Unificado y Autonomo de ZK-Custom (P3).
     Ejecuta en sandbox aislado (cache\testbench-sandbox\) las 5 dimensiones:
-      Unit (AST/BOM/OS/SelectionEngine/ArchiveSafe/XAML), Security, Concurrency, Rollback y Visual.
+      Unit (AST/BOM/OS/SelectionEngine/ArchiveSafe/XAML), Security, Concurrency y Rollback.
 .EXAMPLE
     powershell -STA -ExecutionPolicy Bypass -File tests\Invoke-ZKTestBench.ps1 -Fast -Sandbox
-    powershell -STA -ExecutionPolicy Bypass -File tests\Invoke-ZKTestBench.ps1 -Visual
-    powershell -STA -ExecutionPolicy Bypass -File tests\Invoke-ZKTestBench.ps1 -Visual -RealApps
     powershell -STA -ExecutionPolicy Bypass -File tests\Invoke-ZKTestBench.ps1 -Fast -Golden
     powershell -STA -ExecutionPolicy Bypass -File tests\Invoke-ZKTestBench.ps1 -Fast -Golden -GoldenOnly 11-clock
 .NOTES
@@ -17,10 +15,8 @@
 #>
 param(
     [switch]$Fast,
-    [switch]$Visual,
     [switch]$Sandbox,
     [switch]$Offline,
-    [switch]$RealApps,
     [switch]$Rollback,
     [switch]$Golden,
     [string[]]$GoldenOnly,
@@ -35,6 +31,11 @@ if ($PSBoundParameters.ContainsKey('ReportDir') -and [string]::IsNullOrWhiteSpac
     exit 1
 }
 if (-not $ReportDir) { $ReportDir = Join-Path $Root 'cache\testbench' }
+# V2-004: argumentos desconocidos (como el antiguo -Visual o -RealApps) no deben ignorarse en silencio
+if ($args.Count -gt 0) {
+    Write-Host "[XX] Invoke-ZKTestBench.ps1 no reconoce estos argumentos: $(($args | ForEach-Object { \"$_\" }) -join ' ')" -ForegroundColor Red
+    exit 1
+}
 New-Item -ItemType Directory -Force -Path $ReportDir | Out-Null
 $GoldenJson = Join-Path $ReportDir 'golden-results.json'
 
@@ -74,7 +75,7 @@ Import-Module (Join-Path $Root 'modules\Windhawk.psm1') -Force -DisableNameCheck
 Import-Module (Join-Path $Root 'modules\Compat.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $Root 'modules\CatalogExpanderAgent.psm1') -Force -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'lib\TestHarness.psm1') -Force -DisableNameChecking
-Import-Module (Join-Path $PSScriptRoot 'lib\VisualMetrics.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'lib\VisualMetrics.psm1') -Force -DisableNameChecking   # lo necesita Test-ConcurrencySuite (audit Dispose) y tools\audit\glass-tint
 
 Reset-ZKTestResults
 $before = Get-ZKIntegritySnapshot -Root $Root
@@ -83,19 +84,16 @@ $sandboxDir = New-ZKSandboxDir -Root $Root
 if ($Sandbox) { [void](New-ZKWindhawkCliStub -SandboxDir $sandboxDir) }
 
 try {
-    Write-Host "=== ZK-Custom :: Banco de Pruebas Total (Fast=$Fast Visual=$Visual Sandbox=$Sandbox Offline=$Offline RealApps=$RealApps Golden=$Golden) ===" -ForegroundColor Magenta
+    Write-Host "=== ZK-Custom :: Banco de Pruebas Total (Fast=$Fast Sandbox=$Sandbox Offline=$Offline Golden=$Golden) ===" -ForegroundColor Magenta
 
     # Siempre corren Unit, Security, Concurrency y Rollback (salvo que solo se pida -Rollback)
-    if ($Rollback -and -not $Fast -and -not $Visual) {
+    if ($Rollback -and -not $Fast) {
         & (Join-Path $PSScriptRoot 'rollback\Test-RollbackSuite.ps1') -Root $Root -SandboxDir $sandboxDir -Sandbox:$Sandbox
     } else {
         & (Join-Path $PSScriptRoot 'unit\Test-UnitSuite.ps1') -Root $Root -SandboxDir $sandboxDir
         & (Join-Path $PSScriptRoot 'security\Test-SecuritySuite.ps1') -Root $Root -SandboxDir $sandboxDir
         & (Join-Path $PSScriptRoot 'concurrency\Test-ConcurrencySuite.ps1') -Root $Root -SandboxDir $sandboxDir
         & (Join-Path $PSScriptRoot 'rollback\Test-RollbackSuite.ps1') -Root $Root -SandboxDir $sandboxDir -Sandbox:$Sandbox
-        if ($Visual) {
-            & (Join-Path $PSScriptRoot 'visual\Test-VisualSuite.ps1') -Root $Root -SandboxDir $sandboxDir -RealApps:$RealApps
-        }
     }
     $goldenRes = if ($Golden) { Invoke-ZKBenchGolden -JsonPath $GoldenJson -Only $GoldenOnly } else { $null }
 } finally {
@@ -120,7 +118,7 @@ $caps = Get-ZKOsCapabilities
 $md = New-Object System.Collections.Generic.List[string]
 $md.Add('# ZK-Custom · Banco de Pruebas Total (P3) · Informe y Pendientes 1 a 1')
 $md.Add('')
-$md.Add("Fecha: $(Get-Date -Format 'dd/MM/yyyy HH:mm:ss') · Equipo: $($caps.ReleaseLabel) (build $($caps.Build).$($caps.UBR), $($caps.Edition)) · Modo: Fast=$Fast, Visual=$Visual, Sandbox=$Sandbox, Offline=$Offline, RealApps=$RealApps, Golden=$Golden · Duracion: $([Math]::Round($sw.Elapsed.TotalSeconds, 1)) s")
+$md.Add("Fecha: $(Get-Date -Format 'dd/MM/yyyy HH:mm:ss') · Equipo: $($caps.ReleaseLabel) (build $($caps.Build).$($caps.UBR), $($caps.Edition)) · Modo: Fast=$Fast, Sandbox=$Sandbox, Offline=$Offline, Golden=$Golden · Duracion: $([Math]::Round($sw.Elapsed.TotalSeconds, 1)) s")
 $md.Add('')
 $md.Add('## 1. Resumen de metricas')
 $md.Add('')

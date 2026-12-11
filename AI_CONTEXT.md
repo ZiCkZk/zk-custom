@@ -28,7 +28,7 @@
 4. **Nunca:**
    - ejecutes `Restore.ps1`, `Install.ps1` sin `-DryRun` ni el «reinicio de fábrica» como prueba en la máquina del usuario: cambian su Windows de verdad;
    - lances sincronizaciones reales de vsthemes.org en bucle (ver §6.5).
-6. **Si tocas el cristal (Translucent Windows, su parche o las reglas de Compat):** ejecuta además la prueba real `tools\Test-GlassApps.ps1` como administrador, con el Programa de instalación de Windows y Notepad++ abiertos. Recorre 4 efectos × tema oscuro/claro (aplicando con el Explorador cerrado), mide el contraste WCAG del texto (≥ 4,5:1) y que Notepad++ (editor y menú Archivo) no cambie, deja informe y capturas en `cache\glass-tests\<fecha>\` y restaura siempre tu efecto y tu tema. Debe terminar con `ExitCode 0` (2026-11-29: 32/32 aprobados con `-zk8`).
+6. **Si tocas el cristal (Translucent Windows, su parche o las reglas de Compat):** ejecuta además la batería de terceros (`tests\thirdparty\Invoke-ZKThirdPartyGlass.ps1`) como administrador, con el Programa de instalación de Windows y Notepad++ abiertos. Recorre 4 efectos × tema oscuro/claro (aplicando con el Explorador cerrado), mide el contraste WCAG del texto (≥ 4,5:1) y que Notepad++ (editor y menú Archivo) no cambie, deja informe y capturas en `cache\glass-tests\<fecha>\` y restaura siempre tu efecto y tu tema. Debe terminar con `ExitCode 0` (2026-11-29: 32/32 aprobados con `-zk8`).
 5. **Comandos sin definir y botones sin acción:** TEST 11b analiza el AST de `Wizard.ps1`. Todo comando invocado debe existir y todo botón de `$OptSpecs` debe tener rama en el `switch` de botones (si no, cae en `default { Select-LocalWallpaper }`).
 
 ---
@@ -498,7 +498,9 @@ Una carpeta es **restaurable** si contiene alguno de esos marcadores (`Test-ZKRe
 
 ### 9.1 `Wizard.ps1 -SelfTest` (15 suites, aisladas en `cache\selftest\`)
 
-Parámetros de `Wizard.ps1`: solo `-SelfTest`, `-Golden <carpeta>` y `-ConfigPath`. **Las capturas visuales se hacen únicamente con `-Golden`** (`tests\golden\Invoke-ZKGolden.ps1`). El modo antiguo `-Snapshot` se retiró en V2-003. Cualquier argumento que `Wizard.ps1` no reconozca sale con código 1 y un mensaje que lo nombra; sin `-SelfTest`, también con un cuadro de diálogo, porque `ZK-Custom.exe` abre el asistente con la ventana oculta y le reenvía sus argumentos. Lo comprueba la suite Unit del banco rápido.
+Parámetros de `Wizard.ps1`: solo `-SelfTest`, `-Golden <carpeta>` y `-ConfigPath`. **Las capturas visuales se hacen únicamente con `-Golden`** (`tests\golden\Invoke-ZKGolden.ps1`). El modo antiguo `-Snapshot` se retiró en V2-003. La suite visual (`tests\visual`) se retiró en V2-004: `Capture-ZKWindowBitmap` usaba `PrintWindow` sin composición DWM, dando PASS con ventanas visualmente rotas. Las pruebas de composición están en `tests\thirdparty`. De sus 7 checks: #5 (`Repair-ZKConfig -LowResources`) ya estaba en SelfTest (TEST 1c); #3 (altura barra de tareas), #4 (exclusión mutua orbs) y #6 (cierres `explorer.exe`) eran de escritorio en tiempo real y no son unit-testables; #1-#2 (app sintética WCAG) y #7 (`-RealApps`) dependían de la captura defectuosa.
+
+Cualquier argumento que `Wizard.ps1` no reconozca sale con código 1 y un mensaje que lo nombra; sin `-SelfTest`, también con un cuadro de diálogo, porque `ZK-Custom.exe` abre el asistente con la ventana oculta y le reenvía sus argumentos. Lo comprueba la suite Unit del banco rápido.
 
 | Test | Cubre |
 |---|---|
@@ -549,10 +551,9 @@ powershell -ExecutionPolicy Bypass -File .\tools\battery\Build-BatteryBar.ps1   
 | Herramienta | Que mide | Requisitos |
 |---|---|---|
 | `tools\Test-ModPatchCompile.ps1` | El parche de Translucent Windows compila (x64 y x86, solo sintaxis, sin instalar). | Windhawk instalado |
-| `tools\Test-GlassApps.ps1` | 4 efectos x tema oscuro/claro: contraste WCAG del instalador y de Notepad++ (editor y menu). | Admin; instalador y Notepad++ abiertos |
-| `tools\Test-ZKVisualSuite.ps1` | Estabilidad del Explorador (3 ciclos con carpeta abierta), ventanas por nivel (regedit, Panel de control, msiexec, instalador, Notepad++) y en un monitor con otro DPI, barra/mods/recursos, pasada real de Bajos recursos y vuelta. | Admin |
-| `tools\audit\Invoke-ZKTotalTestBench.ps1` | Banco total (5 baterias: visual, fuzzing, concurrencia/GDI+, seguridad/red, recuperacion). `-Visual` incluye la suite visual. Informe 1 a 1 en `tools\audit\REPORT-PENDIENTES-1A1.md`. | `-Visual` necesita admin |
-| `tests\Invoke-ZKTestBench.ps1` | Banco rápido (Unit, Security, Concurrency, Rollback; `-Visual` opcional) con guarda SHA-256 de datos reales. `-Golden` (V2-001) ejecuta `tests\golden\Invoke-ZKGolden.ps1 -ResultJson` en otro proceso (`-GoldenOnly` filtra vistas; sin `-Update`): fila de resumen `Golden` en PASS solo con ExitCode 0, JSON nuevo y válido, 0 cambios y 0 avisos, más una fila FAIL por vista distinta de PASS; sección propia en el informe. Informes `last-run.csv`, `REPORT-PENDIENTES-1A1.md` y `golden-results.json` en `-ReportDir` (por defecto `cache\testbench\`, fuera de Git). | `-STA` |
+ monitor con otro DPI, barra/mods/recursos, pasada real de Bajos recursos y vuelta. | Admin |
+| `tools\audit\Invoke-ZKTotalTestBench.ps1` | Wrapper de compatibilidad: delega en `tests\Invoke-ZKTestBench.ps1`. La suite visual se retiró en V2-004 (las pruebas de composición las hace `tests\thirdparty`). |  |
+| `tests\Invoke-ZKTestBench.ps1` | Banco rápido (Unit, Security, Concurrency, Rollback) con guarda SHA-256 de datos reales. `-Golden` (V2-001) ejecuta `tests\golden\Invoke-ZKGolden.ps1 -ResultJson` en otro proceso (`-GoldenOnly` filtra vistas; sin `-Update`): fila de resumen `Golden` en PASS solo con ExitCode 0, JSON nuevo y válido, 0 cambios y 0 avisos, más una fila FAIL por vista distinta de PASS; sección propia en el informe. Informes `last-run.csv`, `REPORT-PENDIENTES-1A1.md` y `golden-results.json` en `-ReportDir` (por defecto `cache\testbench\`, fuera de Git). | `-STA` |
 
 | `tools\audit\Test-ZKCatalogThemes.ps1` + `Watch-ZKDebugOutput.ps1` + `Read-ZKCatalogThemeAudit.ps1` | Barrido de los 118 temas de serie de los estilos (43 rondas, ~40 min): captura `OutputDebugString` de Windhawk (un solo escuchador DBWIN a la vez) y genera `catalog\generated\styler-xaml-errors.json`, que Wizard usa para la etiqueta «⚠ Errores XAML». Restaura los ajustes exactos de los 5 mods. | Admin para el barrido; escuchador sin elevar |
 | `tools\audit\Invoke-ZKExplorerPopupRepro.ps1` | Reproduce el aviso `0xc0000005` de las ventanas de carpeta (rondas, `-DisableMods` para bisección). | Admin |

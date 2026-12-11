@@ -131,7 +131,7 @@ try {
         New-Item -ItemType Directory -Force -Path $srcBkDir | Out-Null
         $modsSrcRoot = Join-Path $env:ProgramData 'Windhawk\ModsSource'
         # translucent-windows queda FIJADO en la version probada con el parche (decision del 30/11/2026, pendiente P8):
-        # se actualiza a mano cuando el parche este adaptado y tools\Test-ModPatchCompile.ps1 + Test-GlassApps.ps1 pasen
+        # se actualiza a mano cuando el parche este adaptado y tools\Test-ModPatchCompile.ps1 + Invoke-ZKThirdPartyGlass.ps1 pasen
         foreach ($mid in (Get-WindhawkModList | Where-Object { $_ -notlike 'local@*' -and $_ -ne 'translucent-windows' })) {
             $whCpp = Join-Path $modsSrcRoot "$mid.wh.cpp"
             if (Test-Path -LiteralPath $whCpp) { Copy-Item -LiteralPath $whCpp -Destination (Join-Path $srcBkDir "$mid.wh.cpp") -Force }

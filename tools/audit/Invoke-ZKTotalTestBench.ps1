@@ -5,12 +5,10 @@
 #>
 param(
     [switch]$Fast,
-    [switch]$Visual,
     [switch]$Sandbox,
-    [switch]$Offline,
-    [switch]$RealApps
+    [switch]$Offline
 )
 $Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $runner = Join-Path $Root 'tests\Invoke-ZKTestBench.ps1'
-& $runner -Fast:$Fast -Visual:$Visual -Sandbox:$Sandbox -Offline:$Offline -RealApps:$RealApps
+& $runner -Fast:$Fast -Sandbox:$Sandbox -Offline:$Offline
 exit $LASTEXITCODE
