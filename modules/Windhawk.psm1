@@ -888,18 +888,24 @@ $script:ZKTintedGlassFamily = @'
 // renderizado del mod pintan su interior nativo: si es claro, el cristal se satura a blanco y el texto oscuro deja ver el
 // fondo (texto gris sobre fondos claros: 'Aplicacion' 4,3:1 en el dialogo de Opera). Por eso solo llevan cristal si su
 // fondo PINTADO es oscuro (UVR, dialogos en modo oscuro). El estado vive en la ventana RAIZ y los hijos lo consultan:
-//   sin propiedad = sin decidir, 1 = clara (opaca, solo marco), 2 = oscura (cristal con tinte).
+//   sin propiedad = sin decidir, 1 = clara (opaca, solo marco), 2 = oscura (cristal con tinte),
+//   3 = degradada (opaca definitiva: aparecio la vista del Explorador despues de promover; zk22).
 // Tk crea la ventana clara y pinta el lienzo oscuro despues: durante ~6 s tras crearse se muestrea el fondo cada 250 ms
-// y se PROMUEVE de opaca a cristal; nunca vuelve atras (sin alternar en bucle). En los procesos de la lista blanca
-// (renderizado del mod: fondo oscuro garantizado) las familias llevan cristal como hasta ahora.
-static ATOM g_zkFamilyAtom = 0, g_zkFamilyTickAtom = 0;
+// y se PROMUEVE de opaca a cristal. En los procesos de la lista blanca (renderizado del mod: fondo oscuro garantizado)
+// las familias llevan cristal como hasta ahora.
+// zk22 (V2-007): la promocion exige 2 muestras oscuras SEGUIDAS (~500 ms; una clara reinicia la cuenta). Tras promover se
+// sigue vigilando hasta agotar los ~6 s: si aparece despues la vista del Explorador (dialogo de archivo que pinta oscuro
+// antes de montarla), la familia se DEGRADA una sola vez a 3 = opaca definitiva y ya no vuelve a cristal (sin bucles).
+static ATOM g_zkFamilyAtom = 0, g_zkFamilyTickAtom = 0, g_zkFamilyDarkAtom = 0;
 static const UINT_PTR ZK_FAMILY_TIMER = 0x5A4B2001;
 static const INT ZK_FAMILY_TICKS = 24;
+static const INT ZK_FAMILY_DARK_TICKS = 2;
 static BOOL ZkFamilyAtoms()
 {
     if (!g_zkFamilyAtom) g_zkFamilyAtom = GlobalAddAtomW(L"ZK.FamilyGlass");
     if (!g_zkFamilyTickAtom) g_zkFamilyTickAtom = GlobalAddAtomW(L"ZK.FamilyTicks");
-    return g_zkFamilyAtom && g_zkFamilyTickAtom;
+    if (!g_zkFamilyDarkAtom) g_zkFamilyDarkAtom = GlobalAddAtomW(L"ZK.FamilyDark");
+    return g_zkFamilyAtom && g_zkFamilyTickAtom && g_zkFamilyDarkAtom;
 }
 static BOOL ZkIsFamilyClass(HWND w)
 {
@@ -982,24 +988,74 @@ static VOID ZkPromoteFamily(HWND root)
     HandleEffects(root);
     RedrawWindow(root, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
 }
+// zk22 (V2-007): deshace TODO lo que la promocion aplico (ZkPromoteFamily + bloque tinted-glass de HandleEffects):
+// acento acrilico -> desactivado, desenfoque DWM -> apagado, margenes {-1} -> {0} (el marco sin invadir el cliente),
+// marca ZK.GlassClient de los ganchos de imagen y fondo del sistema DWMSBT_NONE. Con el estado 3, HandleEffects vuelve
+// al camino de solo marco (fondo del sistema solo en barra de titulo y bordes; el modo oscuro se conserva).
+static BOOL ZkIsDialogClass(HWND w)
+{
+    WCHAR cls[16] = {0};
+    return w && GetClassNameW(w, cls, 16) && wcscmp(cls, L"#32770") == 0;
+}
+static VOID ZkDemoteFamily(HWND root)
+{
+    // Solo dialogos #32770 (abrir/guardar con la vista del Explorador; BUG-008): nunca TkTopLevel ni otras clases
+    if (!root || !IsWindow(root) || !ZkIsDialogClass(root))
+        return;
+    SetPropW(root, MAKEINTATOM(g_zkFamilyAtom), (HANDLE)3);
+    ACCENT_POLICY accent = {};
+    accent.AccentState = ACCENT_STATE_DISABLED;
+    WINCOMPATTRDATA data = {};
+    data.Attrib = WCA_ACCENT_POLICY;
+    data.pvData = &accent;
+    data.cbData = sizeof(accent);
+    if (SetWindowCompositionAttribute)
+        SetWindowCompositionAttribute(root, &data);
+    DWM_BLURBEHIND bb = {};
+    bb.dwFlags = DWM_BB_ENABLE;
+    bb.fEnable = FALSE;
+    DwmEnableBlurBehindWindow(root, &bb);
+    MARGINS none = {0, 0, 0, 0};
+    DwmExtendFrameIntoClientArea(root, &none);   // con el estado 3 el gancho pasa los margenes tal cual
+    RemovePropW(root, L"ZK.GlassClient");          // ganchos de imagen (zk18): esta ventana ya no tiene cristal interior
+    HandleEffects(root);                           // solo marco: fondo del sistema en el marco en lugar de DWMSBT_NONE
+    RedrawWindow(root, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+}
+static VOID ZkFamilyStopWatch(HWND hWnd)
+{
+    KillTimer(hWnd, ZK_FAMILY_TIMER);
+    RemovePropW(hWnd, MAKEINTATOM(g_zkFamilyDarkAtom));
+}
 static LRESULT CALLBACK ZkFamilySubclass(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam, DWORD_PTR)
 {
     if (msg == WM_NCDESTROY) {
         KillTimer(hWnd, ZK_FAMILY_TIMER);
         RemovePropW(hWnd, MAKEINTATOM(g_zkFamilyTickAtom));
+        RemovePropW(hWnd, MAKEINTATOM(g_zkFamilyDarkAtom));
         RemovePropW(hWnd, MAKEINTATOM(g_zkFamilyAtom));
     } else if (ZkFamilyState(hWnd) == 0) {
         // Primer mensaje en el hilo de la ventana: queda clara (opaca) y empieza la vigilancia
         SetPropW(hWnd, MAKEINTATOM(g_zkFamilyAtom), (HANDLE)1);
         SetTimer(hWnd, ZK_FAMILY_TIMER, 250, nullptr);
     } else if (msg == WM_TIMER && wParam == ZK_FAMILY_TIMER) {
+        if (!IsWindow(hWnd))
+            return 0;
         INT t = (INT)(INT_PTR)GetPropW(hWnd, MAKEINTATOM(g_zkFamilyTickAtom)) + 1;
         SetPropW(hWnd, MAKEINTATOM(g_zkFamilyTickAtom), (HANDLE)(INT_PTR)t);
         BOOL shellView = ZkHasShellView(hWnd);
-        if (ZkFamilyState(hWnd) == 1 && !shellView && ZkFamilyPaintedDark(hWnd))
-            ZkPromoteFamily(hWnd);
-        if (ZkFamilyState(hWnd) == 2 || shellView || t >= ZK_FAMILY_TICKS)
-            KillTimer(hWnd, ZK_FAMILY_TIMER);
+        INT state = ZkFamilyState(hWnd);
+        if (state == 1 && !shellView) {
+            // Promocion con doble confirmacion: 2 muestras oscuras seguidas; una clara reinicia la cuenta
+            INT d = ZkFamilyPaintedDark(hWnd) ? (INT)(INT_PTR)GetPropW(hWnd, MAKEINTATOM(g_zkFamilyDarkAtom)) + 1 : 0;
+            SetPropW(hWnd, MAKEINTATOM(g_zkFamilyDarkAtom), (HANDLE)(INT_PTR)d);
+            if (d >= ZK_FAMILY_DARK_TICKS)
+                ZkPromoteFamily(hWnd);
+        } else if (state == 2 && shellView && ZkIsDialogClass(hWnd)) {
+            ZkDemoteFamily(hWnd);   // degradacion unica: estado 3 definitivo
+        }
+        state = ZkFamilyState(hWnd);
+        if (state == 3 || (state == 1 && shellView) || t >= ZK_FAMILY_TICKS)
+            ZkFamilyStopWatch(hWnd);
         return 0;
     }
     return DefSubclassProc(hWnd, msg, wParam, lParam);
@@ -1487,7 +1543,7 @@ function ConvertTo-ZKPatchedTranslucentSource {
     # (fondo DirectUI de tipo 1, "cp_hub_frame") y el mod solo oscurecia el tipo 4 -> lateral blanco y, tras recargas,
     # elementos sin pintar. Medido el 02/12/2026: con 1 y 4 la pagina completa queda sobre cristal y legible. Opcional.
     $out = $out.Replace('        if (v45 == 4)', '        if (v45 == 4 || v45 == 1)   // ZK-PATCH: Panel de control con el estilo de pagina nuevo')    # Version propia para que se vea en Windhawk que es la version con el parche (sube con cada version del parche)
-    [regex]::Replace($out, '(?m)^(//\s*@version\s+)(\S+)\s*$', { param($m) "$($m.Groups[1].Value)$($m.Groups[2].Value)-zk21" }, 1)
+    [regex]::Replace($out, '(?m)^(//\s*@version\s+)(\S+)\s*$', { param($m) "$($m.Groups[1].Value)$($m.Groups[2].Value)-zk22" }, 1)
 }
 
 $script:ZKPatchedTwId = 'local@translucent-windows'

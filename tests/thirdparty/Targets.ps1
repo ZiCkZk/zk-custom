@@ -317,6 +317,27 @@ $ThirdTargets = @(
         }
     }
     @{
+        # V2-007: #32770 que pinta oscuro desde el primer mensaje y monta tarde (~600 ms) un hijo SHELLDLL_DefView, en un
+        # proceso FUERA de la lista blanca. Si la familia se promueve a cristal antes de que llegue la vista, tiene que
+        # volver a opaco (BUG-008). La vista pinta negro puro: opaca no cambia con el fondo; con cristal, si.
+        Id = 'late-shell-dialog'; Family = '#32770 oscuro + SHELLDLL_DefView tardia en un proceso de solo marco'; Bug = 'BUG-008, V2-007'
+        Interior = 'opaco'; Probe = @(0.3, 0.45, 0.75, 0.7); Size = @(760, 480)
+        Expected = @('Dialogo tardio ZK', 'Vista ZK', 'Cancelar')
+        Prepare = {
+            $ctx.Exe = Join-Path $ThirdTmp 'late\ZK-Tardio.exe'
+            $ctx.Skip = New-ZKThirdExe 'ZKLateShellDialog.cs' $ctx.Exe
+        }
+        Start = { $ctx.Proc = Start-Process -FilePath $ctx.Exe -PassThru }
+        Find = {
+            $w = @([ZKThird.Native]::TopWindows([uint32]$ctx.Proc.Id, '#32770')) | Select-Object -First 1
+            if ($w) { [ZKThird.Native]::Pump(1500); $w.Hwnd } else { [IntPtr]::Zero }   # la vista llega a los ~600 ms
+        }
+        Stop = {
+            if ($ctx.Hwnd -and [ZKThird.Native]::Alive($ctx.Hwnd)) { [ZKThird.Native]::Close($ctx.Hwnd) }   # = Cancelar
+            if ($ctx.Proc -and -not $ctx.Proc.WaitForExit(3000)) { try { $ctx.Proc.Kill() } catch { } }
+        }
+    }
+    @{
         Id = 'control-panel'; Family = 'CabinetWClass/DirectUIHWND'; Bug = '(Panel de control blanco, ya resuelto: blindaje)'
         Interior = 'cristal'; Probe = @(0.2, 0.8, 0.8, 0.93)   # explorer.exe: lista blanca
         Size = @(1000, 680)
