@@ -176,6 +176,42 @@ function Get-ZKProp($o, [string]$n) {
     if ($o -is [Collections.IDictionary]) { return $o[$n] }
     $p = $o.PSObject.Properties[$n]; if ($p) { $p.Value } else { $null }
 }
+function Resolve-ZKTranslucentEffect {
+    <# Efecto de Translucent Windows a partir de sus ajustes (funcion pura, solo lectura). Sin -Process: el efecto que
+       Repair-ZKConfig mantiene (global; configs antiguas con el global en none toman la primera regla con efecto; si no
+       hay ninguno, acrylicblur). Con -Process: el efecto que el mod aplica a ese ejecutable (BUG-009): manda la regla
+       RuledPrograms[i] cuyo target coincide, incluido 'none'; si no hay regla, el global ('none' si esta vacio).
+       Mica y el acrilico del sistema no existen antes de la build 22621: ahi pasan a acrylicblur. #>
+    param($Settings, [bool]$ModernBackdrop = $true, [string]$Process = '')
+    $fallback = { param([string]$t) if (-not $ModernBackdrop -and $t -in 'mica', 'mica_tabbed', 'acrylicsystem') { 'acrylicblur' } else { $t } }
+    $global = [string](Get-ZKProp $Settings 'BackgroundEffects.type')
+    if ($Process) {
+        # Igual que LoadWindowProcessRules del mod: la lista acaba en el primer target vacio; vale el nombre del
+        # ejecutable, su ruta completa o una carpeta que la contenga. -Process puede ser nombre o ruta completa.
+        $leaf = Split-Path $Process -Leaf
+        for ($i = 0; $i -le 200; $i++) {
+            $target = [string](Get-ZKProp $Settings "RuledPrograms[$i].target")
+            if (-not $target) { break }
+            $hit = ($target -ieq $leaf) -or ($target -ieq $Process) -or
+                   ($Process.Contains('\') -and $Process.StartsWith($target.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase))
+            if ($hit) {
+                $t = [string](Get-ZKProp $Settings "RuledPrograms[$i].BackgroundEffects.type")
+                if (-not $t) { $t = 'none' }
+                return (& $fallback $t)
+            }
+        }
+        if (-not $global) { return 'none' }
+        return (& $fallback $global)
+    }
+    $type = $global
+    if (-not $type -or $type -eq 'none') {   # configs de versiones anteriores (global en none + reglas)
+        foreach ($k in @(0..40 | ForEach-Object { "RuledPrograms[$_].BackgroundEffects.type" })) {
+            $v = [string](Get-ZKProp $Settings $k); if ($v -and $v -ne 'none') { $type = $v; break }
+        }
+    }
+    if (-not $type -or $type -eq 'none') { $type = 'acrylicblur' }
+    & $fallback $type
+}
 function Set-ZKProp($o, [string]$n, $v) {
     if ($o -is [Collections.IDictionary]) { $o[$n] = $v; return }
     if ($o.PSObject.Properties[$n]) { $o.$n = $v } else { $o | Add-Member -NotePropertyName $n -NotePropertyValue $v -Force }
@@ -344,14 +380,7 @@ function Repair-ZKConfig {
     # Translucent Windows: efecto global + reglas de proceso para los programas GDI de la lista
     if (& $isOn $tw) {
         $ts = Get-ZKProp $tw 'settings'
-        $type = [string](Get-ZKProp $ts 'BackgroundEffects.type')
-        if (-not $type -or $type -eq 'none') {   # configs de versiones anteriores (global en none + reglas)
-            foreach ($k in @(0..40 | ForEach-Object { "RuledPrograms[$_].BackgroundEffects.type" })) {
-                $v = [string](Get-ZKProp $ts $k); if ($v -and $v -ne 'none') { $type = $v; break }
-            }
-        }
-        if (-not $type -or $type -eq 'none') { $type = 'acrylicblur' }
-        if (-not $modernBackdrop -and $type -in 'mica', 'mica_tabbed', 'acrylicsystem') { $type = 'acrylicblur' }
+        $type = Resolve-ZKTranslucentEffect -Settings $ts -ModernBackdrop $modernBackdrop
         $rules = Get-ZKGlassRules (Get-ZKProp $Config 'compat')
         $want = [pscustomobject](Get-ZKTranslucentSettings -Type $type -NoGlass $rules.NoGlass -Untouched $rules.Untouched -TextFix $rules.TextFix -Glass $rules.Glass)
         if ((ConvertTo-Json $ts -Compress) -ne (ConvertTo-Json $want -Compress)) {
@@ -550,4 +579,4 @@ function Repair-ZKConfig {
     $res
 }
 
-Export-ModuleMember -Function Get-ZKProp, Set-ZKProp, Get-ZKSystemProfile, Repair-ZKConfig, Get-ZKTranslucentSettings, Get-ZKGlassRules, Get-ZKCaptionGlassApps, Get-ZKTextFixLiteral, Test-ZKExplorerHealth, Set-ZKSafeMode, Get-ZKSafeModeMods, Get-ZKSafeModePath, Get-ZKModIdFromModule
+Export-ModuleMember -Function Get-ZKProp, Set-ZKProp, Resolve-ZKTranslucentEffect, Get-ZKSystemProfile, Repair-ZKConfig, Get-ZKTranslucentSettings, Get-ZKGlassRules, Get-ZKCaptionGlassApps, Get-ZKTextFixLiteral, Test-ZKExplorerHealth, Set-ZKSafeMode, Get-ZKSafeModeMods, Get-ZKSafeModePath, Get-ZKModIdFromModule

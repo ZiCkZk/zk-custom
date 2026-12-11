@@ -12,6 +12,9 @@
 #   Size          (opcional) Tamaño al que se lleva la ventana (ancho, alto).
 #   Interior      (opcional) 'cristal' u 'opaco' (BUG-006/007): lo que tiene que ser el interior con la regla de lista
 #                 blanca. Probe = zona vacia del interior en fracciones de la ventana (x0, y0, x1, y1).
+#   GlassSource   (opcional) 'efecto' (por defecto: el interior depende del efecto elegido en Translucent Windows, lista
+#                 blanca) o 'familia' (cristal propio de la familia: #32770, Tk oscuro). BUG-009: con un efecto que no mezcla
+#                 el fondo (mica, mica_tabbed) el interior 'efecto' sale NO-APLICA; el de 'familia' se mide siempre.
 #   Expected      Textos que el OCR tiene que leer; alternativas por idioma separadas por '|'.
 #   Stop          Cierra el fixture sin dejar nada abierto (nunca acepta el dialogo de seguridad).
 
@@ -58,7 +61,7 @@ function New-ZKTkTarget([string]$Id, [string]$Mode) {
     @{
         Id = $Id; Family = "TkTopLevel ($Mode)"; Bug = 'BUG-002'
         # python.exe no esta en la lista blanca (zk20): TkTopLevel lleva cristal solo si su fondo pintado es oscuro
-        Interior = $(if ($Mode -eq 'oscuro') { 'cristal' } else { 'opaco' }); Probe = @(0.55, 0.62, 0.92, 0.88)
+        Interior = $(if ($Mode -eq 'oscuro') { 'cristal' } else { 'opaco' }); GlassSource = $(if ($Mode -eq 'oscuro') { 'familia' } else { 'efecto' }); Probe = @(0.55, 0.62, 0.92, 0.88)
         Expected = @('Texto de prueba ZK', 'Boton ZK', 'Opcion ZK', 'Casilla ZK', 'Boton ttk ZK', 'Casilla ttk ZK')
         Prepare = {
             $py = Get-Command py.exe -ErrorAction SilentlyContinue
@@ -98,7 +101,7 @@ function New-ZKTkTarget([string]$Id, [string]$Mode) {
 # Ultimate Vocal Remover real (BUG-002). Pesado (arranca PyTorch, ~10 s): solo con -IncludeHeavyApps.
 $UvrTarget = @{
     Id = 'uvr-real'; Family = 'TkTopLevel (UVR 5.6.1 real)'; Bug = 'BUG-002'; Heavy = $true
-    Interior = 'cristal'; Probe = @(0.04, 0.55, 0.33, 0.61)   # fondo oscuro propio: cristal por familia sin lista blanca
+    Interior = 'cristal'; GlassSource = 'familia'; Probe = @(0.04, 0.55, 0.33, 0.61)   # fondo oscuro propio: cristal por familia sin lista blanca
     Expected = @('Select Input', 'Select Output', 'CHOOSE PROCESS METHOD', 'Start Processing')
     Prepare = {
         $keys = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
@@ -131,7 +134,7 @@ $ThirdTargets = @(
     $UvrTarget
     @{
         Id = 'security-dialog'; Family = '#32770'; Bug = 'BUG-001'
-        Interior = 'cristal'; Probe = @(0.05, 0.58, 0.5, 0.63)
+        Interior = 'cristal'; GlassSource = 'familia'; Probe = @(0.05, 0.58, 0.5, 0.63)
         # La ruta del archivo no se pide al OCR (lee mal las barras); su legibilidad la mide el contraste de su texto
         Expected = $SecurityDialogExpected
         Prepare = $PrepareDummyExe

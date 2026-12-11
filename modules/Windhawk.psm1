@@ -469,10 +469,30 @@ function Write-WindhawkModSettings {
     finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
 }
 
+function Get-WindhawkModSettings {
+    <# Todos los ajustes guardados de un mod (solo lectura, una llamada a la CLI). $null si no se pueden leer. #>
+    param([Parameter(Mandatory)][string]$Id)
+    $r = Invoke-WindhawkCli -Arguments @('mod', 'settings', 'get', $Id, '--json') -AllowFailure
+    if ($r.ExitCode -ne 0) { return $null }
+    try { ($r.Output | ConvertFrom-Json).data.settings } catch { $null }
+}
+
 function Get-WindhawkModSetting {
     param([Parameter(Mandatory)][string]$Id, [Parameter(Mandatory)][string]$Key)
-    $r = Invoke-WindhawkCli -Arguments @('mod', 'settings', 'get', $Id, '--json') -AllowFailure
-    try { ($r.Output | ConvertFrom-Json).data.settings.$Key } catch { $null }
+    $s = Get-WindhawkModSettings -Id $Id
+    if ($s) { $s.$Key } else { $null }
+}
+
+function Get-ZKActiveTranslucentModId {
+    <# Id de Translucent Windows que Windhawk tiene ACTIVO (solo lectura): el parche 'local@translucent-windows' si esta
+       activado, si no el original 'translucent-windows'; $null si ninguno lo esta (BUG-009). #>
+    $r = Invoke-WindhawkCli -Arguments @('mod', 'list', '--json') -AllowFailure
+    if ($r.ExitCode -ne 0) { return $null }
+    try { $mods = @(($r.Output | ConvertFrom-Json).data.mods) } catch { return $null }
+    foreach ($id in $script:ZKPatchedTwId, 'translucent-windows') {
+        if (@($mods | Where-Object { $_.id -eq $id -and $_.enabled }).Count) { return $id }
+    }
+    $null
 }
 
 function Restore-SystemColors {

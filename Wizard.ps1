@@ -181,6 +181,8 @@ $SelfTestDir = Join-Path $CacheDir 'selftest'
 $AutosavePath = if ($SelfTest) { Join-Path $SelfTestDir 'autosave-anterior.json' } else { Join-Path $Root 'profiles\autosave-anterior.json' }
 if ($SelfTest) {
     New-Item -ItemType Directory -Force -Path $SelfTestDir | Out-Null
+    # Regla de la bateria de terceros (TEST 21, BUG-009): se carga aqui para que TEST 11b1 vea el comando definido
+    Import-Module (Join-Path $Root 'tests\thirdparty\InteriorRule.psm1') -Force -DisableNameChecking
     # Huella de los datos reales del usuario: TEST 11 comprueba al final que la batería de pruebas no los tocó
     $realAuto = Join-Path $Root 'profiles\autosave-anterior.json'
     $SelfTestGuard = @{
@@ -6314,6 +6316,53 @@ if ($SelfTest) {
     $keyDiff = @(Compare-Object -ReferenceObject $defKeys -DifferenceObject $exKeys | ForEach-Object { if ($_.SideIndicator -eq '<=') { "falta $($_.InputObject)" } else { "sobra $($_.InputObject)" } })
     if ($keyDiff.Count) { throw "FAIL TEST 19: config.example.json no coincide con New-ZKDefaultConfig -> $(($keyDiff | Select-Object -First 8) -join ', ')" }
     "[PASS] Plantilla: config.example.json es JSON valido con las mismas $($defKeys.Count) claves que la configuracion de fabrica"
+
+    # TEST 21 (BUG-009): la bateria de terceros solo mide el interior con el telon negro/blanco si el efecto que Windhawk
+    # aplica a ESE proceso mezcla el fondo. Funciones puras: Resolve-ZKTranslucentEffect (Compat) y Get-ZKInteriorMeasureMode
+    $t21Fail = New-Object System.Collections.Generic.List[string]
+    $t21Set = [ordered]@{ 'BackgroundEffects.type' = 'mica'
+        'RuledPrograms[0].target' = 'notepad++.exe'; 'RuledPrograms[0].BackgroundEffects.type' = 'none'
+        'RuledPrograms[1].target' = 'explorer.exe';  'RuledPrograms[1].BackgroundEffects.type' = 'acrylicblur'
+        'RuledPrograms[2].target' = 'C:\Apps\Tool';  'RuledPrograms[2].BackgroundEffects.type' = 'mica_tabbed'
+        'RuledPrograms[3].target' = '';              'RuledPrograms[3].BackgroundEffects.type' = 'acrylicsystem'
+        'RuledPrograms[4].target' = 'python.exe';    'RuledPrograms[4].BackgroundEffects.type' = 'acrylicblur' }
+    $t21Legacy = [pscustomobject]@{ 'BackgroundEffects.type' = 'none'; 'RuledPrograms[0].BackgroundEffects.type' = 'none'; 'RuledPrograms[1].BackgroundEffects.type' = 'mica_tabbed' }
+    $t21Eff = @(
+        ,@('global (Repair-ZKConfig)', (Resolve-ZKTranslucentEffect -Settings $t21Set), 'mica')
+        ,@('regla por nombre, mayusculas', (Resolve-ZKTranslucentEffect -Settings $t21Set -Process 'C:\Windows\EXPLORER.EXE'), 'acrylicblur')
+        ,@('regla none', (Resolve-ZKTranslucentEffect -Settings $t21Set -Process 'notepad++.exe'), 'none')
+        ,@('regla por carpeta', (Resolve-ZKTranslucentEffect -Settings $t21Set -Process 'C:\Apps\Tool\bin\x.exe'), 'mica_tabbed')
+        ,@('lista acaba en target vacio', (Resolve-ZKTranslucentEffect -Settings $t21Set -Process 'python.exe'), 'mica')
+        ,@('sin regla -> global', (Resolve-ZKTranslucentEffect -Settings $t21Set -Process 'calc.exe'), 'mica')
+        ,@('build < 22621', (Resolve-ZKTranslucentEffect -Settings $t21Set -Process 'calc.exe' -ModernBackdrop $false), 'acrylicblur')
+        ,@('config antigua: global none', (Resolve-ZKTranslucentEffect -Settings $t21Legacy), 'mica_tabbed')
+        ,@('config antigua, proceso sin regla', (Resolve-ZKTranslucentEffect -Settings $t21Legacy -Process 'calc.exe'), 'none')
+        ,@('ajustes vacios', (Resolve-ZKTranslucentEffect -Settings @{}), 'acrylicblur')
+        ,@('ajustes vacios, proceso', (Resolve-ZKTranslucentEffect -Settings @{} -Process 'calc.exe'), 'none')
+    )
+    foreach ($c in $t21Eff) { if ($c[1] -ne $c[2]) { $t21Fail.Add("efecto $($c[0]): '$($c[1])' (esperado '$($c[2])')") } }
+    $t21Modes = @(
+        ,@('acrylicblur', 'cristal', 'efecto', 'MEDIR')
+        ,@('acrylicblur', 'opaco', 'efecto', 'MEDIR')
+        ,@('acrylicsystem', 'cristal', 'efecto', 'MEDIR')
+        ,@('acrylicsystem', 'opaco', 'efecto', 'MEDIR')
+        ,@('mica', 'cristal', 'efecto', 'NO-APLICA')
+        ,@('mica', 'opaco', 'efecto', 'NO-APLICA')
+        ,@('mica_tabbed', 'cristal', 'efecto', 'NO-APLICA')
+        ,@('mica_tabbed', 'opaco', 'efecto', 'NO-APLICA')
+        ,@('none', 'opaco', 'efecto', 'NO-APLICA')
+        ,@('mica', 'cristal', 'familia', 'MEDIR')
+        ,@('', 'cristal', 'familia', 'MEDIR')
+        ,@('', 'opaco', 'efecto', 'PENDIENTE-1A1')
+        ,@('blur-raro', 'cristal', 'efecto', 'PENDIENTE-1A1')
+    )
+    foreach ($m in $t21Modes) {
+        $r21 = Get-ZKInteriorMeasureMode -Effect $m[0] -Expected $m[1] -GlassSource $m[2]
+        if ($r21.Mode -ne $m[3]) { $t21Fail.Add("modo '$($m[0])'/$($m[1])/$($m[2]): $($r21.Mode) (esperado $($m[3]))") }
+        elseif ($r21.Mode -ne 'MEDIR' -and -not $r21.Reason) { $t21Fail.Add("modo '$($m[0])'/$($m[1]): $($r21.Mode) sin motivo") }
+    }
+    if ($t21Fail.Count) { throw "FAIL TEST 21 (BUG-009): $(($t21Fail | Select-Object -First 6) -join ' ; ')" }
+    "[PASS] Interior medible (BUG-009): $($t21Eff.Count) casos de efecto por proceso y $($t21Modes.Count) de MEDIR/NO-APLICA/PENDIENTE-1A1"
 
     # Guarda final: ninguna prueba ha creado, cambiado ni borrado nada en catalog\generated\
     $genEnd = Get-ZKGeneratedFingerprint

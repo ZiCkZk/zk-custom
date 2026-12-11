@@ -45,6 +45,18 @@ Add-Type -Path (Join-Path $PSScriptRoot 'ThirdPartyNative.cs') -ReferencedAssemb
 [void][ZKThird.Native]::EnablePerMonitorDpi()   # antes de crear cualquier ventana
 Import-Module (Join-Path $Root 'tests\lib\WinOcr.psm1') -Force -DisableNameChecking
 . (Join-Path $PSScriptRoot 'Targets.ps1')
+Import-Module (Join-Path $Root 'modules\Compat.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $Root 'modules\Windhawk.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'InteriorRule.psm1') -Force -DisableNameChecking
+
+# BUG-009: efecto que Windhawk aplica DE VERDAD (no config.json), leido una vez y en solo lectura. Sin el, el interior
+# de los objetivos 'efecto' sale PENDIENTE-1A1 (nunca PASS por suposicion).
+$twId = $null; $twSettings = $null; $twError = ''
+try { $twId = Get-ZKActiveTranslucentModId; if ($twId) { $twSettings = Get-WindhawkModSettings -Id $twId } else { $twError = 'Translucent Windows no esta activo en Windhawk' } }
+catch { $twError = $_.Exception.Message }
+if ($twId -and -not $twSettings) { $twError = "no se pudieron leer los ajustes de $twId" }
+$modernBackdrop = [Environment]::OSVersion.Version.Build -ge 22621
+$twGlobal = if ($twSettings) { Resolve-ZKTranslucentEffect -Settings $twSettings -ModernBackdrop $modernBackdrop -Process 'zk-sin-regla.exe' } else { '?' }
 
 if (Test-Path -LiteralPath $Work) { Remove-Item -LiteralPath $Work -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $Work, $ThirdTmp | Out-Null
@@ -52,7 +64,7 @@ $results = New-Object System.Collections.Generic.List[object]
 $families = New-Object System.Collections.Generic.List[object]
 function Add-Result($t, [string]$bg, [string]$test, [string]$res, [string]$detail) {
     $results.Add([pscustomobject][ordered]@{ Objetivo = $t.Id; Familia = $t.Family; Fondo = $bg; Prueba = $test; Resultado = $res; Detalle = $detail })
-    $color = @{ PASS = 'Green'; FAIL = 'Red' }[$res]; if (-not $color) { $color = 'Yellow' }
+    $color = @{ PASS = 'Green'; FAIL = 'Red'; 'NO-APLICA' = 'DarkCyan' }[$res]; if (-not $color) { $color = 'Yellow' }
     Write-Host ('  [{0,-13}] {1,-16} {2,-6} {3}: {4}' -f $res, $t.Id, $bg, $test, $detail) -ForegroundColor $color
 }
 
@@ -60,6 +72,7 @@ $ocrOk = Test-ZKOcrAvailable
 $backdrops = @(@{ Name = 'negro'; Color = [System.Drawing.Color]::Black }, @{ Name = 'blanco'; Color = [System.Drawing.Color]::White })
 $sw = [Diagnostics.Stopwatch]::StartNew()
 Write-Host '=== ZK-Custom :: Bateria de apps de terceros con cristal (no uses el raton ~1 min) ===' -ForegroundColor Magenta
+Write-Host $(if ($twSettings) { "Efecto activo: $twGlobal ($twId)" } else { "Efecto activo: desconocido ($twError)" }) -ForegroundColor Cyan
 
 foreach ($t in $ThirdTargets) {
     if ($Only -and $t.Id -notin $Only) { continue }
@@ -171,12 +184,23 @@ foreach ($t in $ThirdTargets) {
                 $form.Close(); $form.Dispose()
             }
         }
-        # 4. Interior: opaco fuera de la lista blanca (solo marco nativo) o cristal en la lista blanca y en las familias
+        # 4. Interior: opaco fuera de la lista blanca (solo marco nativo) o cristal en la lista blanca y en las familias.
+        #    BUG-009: solo se mide si el efecto que Windhawk aplica a ESE proceso mezcla el fondo (InteriorRule.psm1)
         if ($t.Interior -and $probe.Count -eq 2) {
-            $a = $probe['negro']; $b = $probe['blanco']
-            $d = [Math]::Round(([Math]::Abs($a.R - $b.R) + [Math]::Abs($a.G - $b.G) + [Math]::Abs($a.B - $b.B)) / 3.0, 1)
-            $ok = if ($t.Interior -eq 'opaco') { $d -lt $GlassDelta } else { $d -ge $GlassDelta }
-            Add-Result $t '-' "interior $($t.Interior)" $(if ($ok) { 'PASS' } else { 'FAIL' }) "diferencia negro/blanco $d por canal (umbral $GlassDelta; negro=$($a.R),$($a.G),$($a.B) blanco=$($b.R),$($b.G),$($b.B))"
+            $gs = if ($t.GlassSource) { $t.GlassSource } else { 'efecto' }
+            $exe = ''
+            try { $wp = Get-Process -Id $wi.Pid -ErrorAction Stop; $exe = if ($wp.Path) { $wp.Path } else { "$($wp.ProcessName).exe" } } catch { }
+            $eff = if ($twSettings -and $exe) { Resolve-ZKTranslucentEffect -Settings $twSettings -ModernBackdrop $modernBackdrop -Process $exe } else { '' }
+            $effTxt = if ($eff) { "efecto $eff en $(Split-Path $exe -Leaf)" } elseif ($twError) { $twError } else { 'proceso de la ventana no identificado' }
+            $mm = Get-ZKInteriorMeasureMode -Effect $eff -Expected $t.Interior -GlassSource $gs
+            if ($mm.Mode -ne 'MEDIR') {
+                Add-Result $t '-' "interior $($t.Interior)" $mm.Mode "$($mm.Reason) [$effTxt]"
+            } else {
+                $a = $probe['negro']; $b = $probe['blanco']
+                $d = [Math]::Round(([Math]::Abs($a.R - $b.R) + [Math]::Abs($a.G - $b.G) + [Math]::Abs($a.B - $b.B)) / 3.0, 1)
+                $ok = if ($t.Interior -eq 'opaco') { $d -lt $GlassDelta } else { $d -ge $GlassDelta }
+                Add-Result $t '-' "interior $($t.Interior)" $(if ($ok) { 'PASS' } else { 'FAIL' }) "diferencia negro/blanco $d por canal (umbral $GlassDelta; negro=$($a.R),$($a.G),$($a.B) blanco=$($b.R),$($b.G),$($b.B)) [$effTxt, cristal por $gs]"
+            }
         }
     } catch {
         Add-Result $t '-' 'ejecucion' 'FAIL' "$($_.Exception.Message) [linea $($_.InvocationInfo.ScriptLineNumber)]"
@@ -192,10 +216,12 @@ $sw.Stop()
 $nPass = @($results | Where-Object Resultado -eq 'PASS').Count
 $nFail = @($results | Where-Object Resultado -eq 'FAIL').Count
 $nPend = @($results | Where-Object Resultado -eq 'PENDIENTE-1A1').Count
+$nNa = @($results | Where-Object Resultado -eq 'NO-APLICA').Count
+$effSum = if ($twSettings) { $twGlobal } else { 'desconocido' }
 $md = New-Object System.Collections.Generic.List[string]
 $md.Add('# ZK-Custom · Bateria de apps de terceros con cristal')
 $md.Add('')
-$md.Add("Fecha: $(Get-Date -Format 'dd/MM/yyyy HH:mm:ss') · Pruebas: $($results.Count) · PASS: $nPass · FAIL: $nFail · PENDIENTE-1A1: $nPend · Duracion: $([Math]::Round($sw.Elapsed.TotalSeconds, 1)) s")
+$md.Add("Fecha: $(Get-Date -Format 'dd/MM/yyyy HH:mm:ss') · Pruebas: $($results.Count) · PASS: $nPass · FAIL: $nFail · PENDIENTE-1A1: $nPend · NO-APLICA: $nNa · Efecto: $effSum · Duracion: $([Math]::Round($sw.Elapsed.TotalSeconds, 1)) s")
 $md.Add('')
 $md.Add('## Familias de ventana evaluadas (para corregir por familia, no por ejecutable)')
 $md.Add('')
@@ -212,5 +238,5 @@ $md.Add('')
 $md.Add('Capturas (pantalla compuesta), imagenes para OCR y texto reconocido en `cache\thirdparty\`.')
 [IO.File]::WriteAllText((Join-Path $Work 'report.md'), ($md -join "`r`n"), (New-Object Text.UTF8Encoding($false)))
 
-Write-Host "RESUMEN: $($results.Count) pruebas | PASS $nPass | FAIL $nFail | PENDIENTE-1A1 $nPend | $([Math]::Round($sw.Elapsed.TotalSeconds, 1)) s | informe: cache\thirdparty\report.md" -ForegroundColor Cyan
+Write-Host "RESUMEN: $($results.Count) pruebas | PASS $nPass | FAIL $nFail | PENDIENTE-1A1 $nPend | NO-APLICA $nNa | efecto: $effSum | $([Math]::Round($sw.Elapsed.TotalSeconds, 1)) s | informe: cache\thirdparty\report.md" -ForegroundColor Cyan
 if ($nFail) { exit 1 } else { exit 0 }
