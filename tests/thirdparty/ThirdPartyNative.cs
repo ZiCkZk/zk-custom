@@ -40,6 +40,7 @@ namespace ZKThird
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
         [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr c);
         [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attr, out RECT r, int size);
+        [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmGetWindowAttributeInt(IntPtr h, int attr, out int v, int size);
 
         static readonly IntPtr TOPMOST = new IntPtr(-1), NOTOPMOST = new IntPtr(-2);
         const uint NOSIZE = 0x1, NOMOVE = 0x2, NOACTIVATE = 0x10, SHOWWINDOW = 0x40;
@@ -58,6 +59,13 @@ namespace ZKThird
             w.Style = GetWindowLongPtr(h, -16).ToInt64() & 0xFFFFFFFFL;
             w.ExStyle = GetWindowLongPtr(h, -20).ToInt64() & 0xFFFFFFFFL;
             return w;
+        }
+
+        // V2-010: DWMWA_SYSTEMBACKDROP_TYPE (38) de la ventana, solo lectura. Devuelve {HRESULT, valor}; valor -1 si fallo.
+        public static int[] BackdropType(IntPtr h)
+        {
+            int v; int hr = DwmGetWindowAttributeInt(h, 38, out v, 4);
+            return new int[] { hr, hr == 0 ? v : -1 };
         }
 
         public static List<WinInfo> TopWindows(uint pid, string cls)

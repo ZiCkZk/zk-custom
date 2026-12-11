@@ -193,6 +193,14 @@ foreach ($t in $ThirdTargets) {
             $eff = if ($twSettings -and $exe) { Resolve-ZKTranslucentEffect -Settings $twSettings -ModernBackdrop $modernBackdrop -Process $exe } else { '' }
             $effTxt = if ($eff) { "efecto $eff en $(Split-Path $exe -Leaf)" } elseif ($twError) { $twError } else { 'proceso de la ventana no identificado' }
             $mm = Get-ZKInteriorMeasureMode -Effect $eff -Expected $t.Interior -GlassSource $gs
+            # V2-010: segunda fuente, el atributo 38 de la ventana. DISCREPA -> PENDIENTE-1A1 con los dos valores;
+            # COINCIDE / SIN-DATO solo se anotan en el detalle
+            if ($gs -eq 'efecto') {
+                $bt = [ZKThird.Native]::BackdropType($ctx.Hwnd)
+                $ag = Test-ZKBackdropAgreement -Effect $eff -BackdropType $bt[1] -HResult $bt[0] -Expected $t.Interior -GlassSource $gs
+                if ($ag.State -eq 'DISCREPA') { $mm = [pscustomobject]@{ Mode = 'PENDIENTE-1A1'; Reason = "las dos fuentes del efecto no cuadran: $($ag.Reason)" } }
+                $effTxt += "; atributo 38 $($ag.State): $($ag.Reason)"
+            }
             if ($mm.Mode -ne 'MEDIR') {
                 Add-Result $t '-' "interior $($t.Interior)" $mm.Mode "$($mm.Reason) [$effTxt]"
             } else {

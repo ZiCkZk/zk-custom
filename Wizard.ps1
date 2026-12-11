@@ -6364,6 +6364,41 @@ if ($SelfTest) {
     if ($t21Fail.Count) { throw "FAIL TEST 21 (BUG-009): $(($t21Fail | Select-Object -First 6) -join ' ; ')" }
     "[PASS] Interior medible (BUG-009): $($t21Eff.Count) casos de efecto por proceso y $($t21Modes.Count) de MEDIR/NO-APLICA/PENDIENTE-1A1"
 
+    # TEST 22 (V2-010): segunda fuente del efecto en la bateria de terceros. Cruza el efecto de Windhawk con el atributo 38
+    # (DWMWA_SYSTEMBACKDROP_TYPE) segun el mapa medido en control-panel. Funcion pura: Test-ZKBackdropAgreement
+    $t22Fail = New-Object System.Collections.Generic.List[string]
+    $t22Cases = @(   # efecto, atributo 38, HRESULT, interior, origen del cristal, estado esperado
+        ,@('acrylicblur', 0, 0, 'cristal', 'efecto', 'COINCIDE')
+        ,@('acrylicsystem', 3, 0, 'cristal', 'efecto', 'COINCIDE')
+        ,@('mica', 2, 0, 'cristal', 'efecto', 'COINCIDE')
+        ,@('mica_tabbed', 4, 0, 'cristal', 'efecto', 'COINCIDE')
+        ,@('acrylicblur', 2, 0, 'cristal', 'efecto', 'DISCREPA')
+        ,@('acrylicblur', 3, 0, 'cristal', 'efecto', 'DISCREPA')
+        ,@('mica', 0, 0, 'cristal', 'efecto', 'DISCREPA')
+        ,@('mica', 3, 0, 'cristal', 'efecto', 'DISCREPA')
+        ,@('mica_tabbed', 2, 0, 'cristal', 'efecto', 'DISCREPA')
+        ,@('acrylicsystem', 0, 0, 'cristal', 'efecto', 'DISCREPA')
+        ,@('mica', -1, -2147024809, 'cristal', 'efecto', 'SIN-DATO')
+        ,@('acrylicblur', -1, -2147467259, 'cristal', 'efecto', 'SIN-DATO')
+        ,@('none', 3, 0, 'cristal', 'efecto', 'SIN-DATO')
+        ,@('', 0, 0, 'cristal', 'efecto', 'SIN-DATO')
+        ,@('blur-raro', 0, 0, 'cristal', 'efecto', 'SIN-DATO')
+        ,@('acrylicblur', 3, 0, 'opaco', 'efecto', 'SIN-DATO')
+        ,@('mica', 0, 0, 'opaco', 'efecto', 'SIN-DATO')
+        ,@('mica', 1, 0, 'cristal', 'familia', 'SIN-DATO')
+    )
+    foreach ($c in $t22Cases) {
+        $r22 = Test-ZKBackdropAgreement -Effect $c[0] -BackdropType $c[1] -HResult $c[2] -Expected $c[3] -GlassSource $c[4]
+        $id22 = "'$($c[0])'/38=$($c[1])/HR=$($c[2])/$($c[3])/$($c[4])"
+        if ($r22.State -ne $c[5]) { $t22Fail.Add("$id22`: $($r22.State) (esperado $($c[5]))") }
+        elseif (-not $r22.Reason) { $t22Fail.Add("$id22`: $($r22.State) sin motivo") }
+        elseif ($r22.State -eq 'DISCREPA' -and $r22.Reason -notmatch "$($c[0])\b.*\b$($c[1]) ") { $t22Fail.Add("$id22`: el motivo no muestra el efecto y el valor leido ($($r22.Reason))") }
+    }
+    $r22 = Test-ZKBackdropAgreement -Effect 'acrylicsystem' -BackdropType 3
+    if ($r22.Reason -notmatch 'linea base') { $t22Fail.Add("acrylicsystem/3 no avisa de que coincide con la linea base sin el mod ($($r22.Reason))") }
+    if ($t22Fail.Count) { throw "FAIL TEST 22 (V2-010): $(($t22Fail | Select-Object -First 6) -join ' ; ')" }
+    "[PASS] Segunda fuente del efecto (V2-010): $($t22Cases.Count) casos de COINCIDE/DISCREPA/SIN-DATO con el atributo 38"
+
     # Guarda final: ninguna prueba ha creado, cambiado ni borrado nada en catalog\generated\
     $genEnd = Get-ZKGeneratedFingerprint
     $genDiff = @(@($GeneratedAtStart.Keys) + @($genEnd.Keys) | Sort-Object -Unique | Where-Object { $GeneratedAtStart[$_] -ne $genEnd[$_] })
