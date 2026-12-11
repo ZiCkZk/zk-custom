@@ -30,3 +30,7 @@ config.json
 profiles/
 palacio-mental/
 catalog/generated/*.json
+
+# Informes antiguos del banco rapido (V2-001: ahora en cache\testbench\). Copias locales previas, fuera de Git
+tests/last-run.csv
+tests/REPORT-PENDIENTES-1A1.md

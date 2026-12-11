@@ -19,7 +19,7 @@ Notas:
 - **Puerta 3** necesita el escritorio real: sin Remote Control ni sesión remota, y sin tocar el ratón durante ~1 minuto. Si Windows no deja activar las ventanas, las pruebas salen como `PENDIENTE-1A1`. Eso **no** es verde: el commit espera a que el usuario la ejecute frente al monitor y confirme el resultado.
 - `-IncludeHeavyApps` añade apps pesadas reales (UVR) a la puerta 3.
 - Una imagen base de Golden solo se regenera (`-Update -Only <id>`) con autorización expresa del usuario, después de enseñarle el antes y el después.
-- El banco rápido (`tests\Invoke-ZKTestBench.ps1`) reescribe `tests\REPORT-PENDIENTES-1A1.md` y `tests\last-run.csv`. Restáuralos con `git checkout` después de ejecutarlo.
+- El banco rápido (`tests\Invoke-ZKTestBench.ps1`) escribe sus informes en `cache\testbench\` (`last-run.csv`, `REPORT-PENDIENTES-1A1.md`; V2-001), fuera de Git: no ensucia `git status`. `-Golden` añade la regresión visual al banco (fila `Golden`); no sustituye a la puerta 2.
 
 ## Reglas de trabajo
 

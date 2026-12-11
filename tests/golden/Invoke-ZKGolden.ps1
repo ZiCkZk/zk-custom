@@ -18,6 +18,9 @@
     '10-startbtn', '1360x840/10-*', '*clock*'.
 .PARAMETER Tolerance
     Diferencia maxima por canal (0-255) que se considera igual. Por defecto 8 (ruido de antialiasing).
+.PARAMETER ResultJson
+    Ruta opcional donde escribir los resultados en JSON ({ summary, results[] }) para otro script. La usa
+    tests\Invoke-ZKTestBench.ps1 -Golden (V2-001). Solo se escribe si la comparacion llega al final.
 .PARAMETER MaxDiffRatio
     Proporcion maxima de pixeles distintos antes de dar la vista por cambiada. Por defecto 0,0001 (~114 px a 1360x840).
 .EXAMPLE
@@ -30,7 +33,8 @@ param(
     [string[]]$Only,
     [ValidateRange(0, 255)][int]$Tolerance = 8,
     [ValidateRange(0.0, 1.0)][double]$MaxDiffRatio = 0.0001,
-    [ValidateRange(1, 120)][int]$TimeoutMinutes = 20
+    [ValidateRange(1, 120)][int]$TimeoutMinutes = 20,
+    [string]$ResultJson
 )
 
 $ErrorActionPreference = 'Stop'
@@ -204,6 +208,18 @@ $md.Add('|---|---|---|---|---|')
 foreach ($r in ($results | Sort-Object @{ Expression = { $_.Resultado -eq 'PASS' } }, Vista)) { $md.Add("| $($r.Vista) | ``$($r.Resultado)`` | $($r.Cambiados) | $($r.Ignorados) | $($r.Detalle) |") }
 $reportPath = Join-Path $Work 'report.md'
 [IO.File]::WriteAllText($reportPath, ($md -join "`r`n"), (New-Object Text.UTF8Encoding($false)))
+if ($ResultJson) {
+    # Siempre un array, tambien con 1 sola vista. ToArray() y no @(): en PowerShell 5.1, @() sobre la List[object]
+    # dentro de un [ordered]@{} lanza «Los tipos de argumentos no coinciden»
+    $json = [ordered]@{
+        summary = [ordered]@{ views = $results.Count; pass = $nPass; warnings = $warn.Count; bad = $bad.Count
+                              seconds = [Math]::Round($sw.Elapsed.TotalSeconds, 1); report = $reportPath; diffDir = $DiffDir }
+        results = [object[]]$results.ToArray()
+    }
+    $jsonDir = Split-Path -Parent $ResultJson
+    if ($jsonDir) { New-Item -ItemType Directory -Force -Path $jsonDir | Out-Null }
+    [IO.File]::WriteAllText($ResultJson, (ConvertTo-Json $json -Depth 5), (New-Object Text.UTF8Encoding($false)))
+}
 
 foreach ($r in @($bad) + @($warn)) {
     $color = if ($r.Resultado -in 'NUEVA', 'AVISO') { 'Yellow' } else { 'Red' }
