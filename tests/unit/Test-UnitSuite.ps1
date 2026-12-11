@@ -152,3 +152,35 @@ $v3Text = ((@($v3Out, $v3Err) | Where-Object { Test-Path -LiteralPath $_ } | For
 $v3Code = if ($v3Done) { $v3Proc.ExitCode } else { 'timeout' }
 $okV3 = ($v3Params -notcontains 'Snapshot') -and $v3Vars.Count -eq 0 -and $v3Done -and $v3Code -eq 1 -and $v3Text -match '-Snapshot' -and -not (Test-Path -LiteralPath $v3Dir)
 Add-ZKTestResult 'Unit' 'Wizard.ps1 sin -Snapshot y rechaza argumentos desconocidos (V2-003)' $(if ($okV3) { 'PASS' } else { 'FAIL' }) "param=[$($v3Params -join ',')] `$Snapshot=$($v3Vars.Count) ExitCode=$v3Code mensaje=$([bool]($v3Text -match '-Snapshot')) carpeta=$(Test-Path -LiteralPath $v3Dir)"
+# 13. V2-006: interfaz de la lista blanca del cristal (compat.glassApps). Set-AppGlassLevel (sacado del AST de Wizard.ps1)
+#     acepta 'glass' y deja cada programa en una sola lista; Get-ZKGlassRules respeta glassApps (también vacía);
+#     Select-NoGlassApps guarda glassApps y no la borra; su alto cabe en un área de trabajo de 820x540.
+$v6Ast = [Management.Automation.Language.Parser]::ParseFile($wizPath, [ref]$null, [ref]$null)
+$v6Fn = @{}
+foreach ($nm in 'Set-AppGlassLevel', 'Select-NoGlassApps', 'Get-ZKFitDialogHeight') {
+    $v6Fn[$nm] = $v6Ast.Find({ param($a) $a -is [Management.Automation.Language.FunctionDefinitionAst] -and $a.Name -eq $nm }, $true)
+}
+$v6Set = @($v6Fn['Set-AppGlassLevel'].Body.ParamBlock.Parameters + $v6Fn['Set-AppGlassLevel'].Parameters | Where-Object { $_ } |
+    ForEach-Object { $_.Attributes } | Where-Object { $_.TypeName.Name -eq 'ValidateSet' } | ForEach-Object { $_.PositionalArguments.Value })
+$v6Lvl = & {
+    $State = @{ Dirty = $false; Config = [ordered]@{ compat = [ordered]@{ noGlassApps = @('foo.exe', 'mmc.exe'); untouchedApps = @('bar.exe') }; wizard = @{ selections = @{} } } }
+    $StepByKey = @{}
+    function Find-Item { $null }; function Set-Selection { }; function Update-StepList { }; function Update-ApplyButton { }
+    . ([scriptblock]::Create($v6Fn['Set-AppGlassLevel'].Extent.Text))
+    Set-AppGlassLevel 'foo.exe' 'glass'; Set-AppGlassLevel 'bar.exe' 'glass'; Set-AppGlassLevel 'explorer.exe' 'noGlass'
+    $c = $State.Config.compat; $ru = Get-ZKGlassRules $c
+    $all = @($c.glassApps) + @($c.noGlassApps) + @($c.textFixApps) + @($c.untouchedApps)
+    [pscustomobject]@{ Ok = ($c.glassApps -contains 'foo.exe') -and ($c.glassApps -contains 'bar.exe') -and ($c.glassApps -notcontains 'explorer.exe') -and
+            ($c.noGlassApps -notcontains 'foo.exe') -and ($c.untouchedApps -notcontains 'bar.exe') -and ($c.noGlassApps -contains 'explorer.exe') -and
+            ($ru.Glass -contains 'foo.exe') -and (@($all | Select-Object -Unique).Count -eq $all.Count) -and $State.Dirty
+        Txt = "G=[$($c.glassApps -join ',')] N=[$($c.noGlassApps -join ',')]" }
+}
+$v6Rules = (((Get-ZKGlassRules ([ordered]@{ glassApps = @('a.exe', 'explorer.exe'); noGlassApps = @('explorer.exe') })).Glass -join ';') -eq 'a.exe') -and
+           (@((Get-ZKGlassRules ([ordered]@{ glassApps = @() })).Glass).Count -eq 0) -and
+           (((Get-ZKGlassRules $null).Glass -join ';') -eq 'explorer.exe;SystemSettings.exe;ApplicationFrameHost.exe')
+$v6Body = if ($v6Fn['Select-NoGlassApps']) { $v6Fn['Select-NoGlassApps'].Extent.Text } else { '' }
+$v6Static = ($v6Body -match '\$State\.Config\.compat\.glassApps\s*=\s*@\(\$dlg\.Tag\.G\)') -and ($v6Body -notmatch "Remove\(\s*'glassApps'|'glassApps'\s*,\s*'plainApps'") -and
+            ($v6Body -match 'Get-ZKFitDialogHeight') -and ($v6Body -match 'ScrollViewer')
+$v6H = & { . ([scriptblock]::Create($v6Fn['Get-ZKFitDialogHeight'].Extent.Text)); Get-ZKFitDialogHeight 780 540 }
+$okV6 = ($v6Set -contains 'glass') -and $v6Lvl.Ok -and $v6Rules -and $v6Static -and $v6H -le 540
+Add-ZKTestResult 'Unit' 'Lista blanca del cristal editable: 4 niveles y alto adaptable (V2-006)' $(if ($okV6) { 'PASS' } else { 'FAIL' }) "ValidateSet=[$($v6Set -join ',')] niveles=$($v6Lvl.Ok) ($($v6Lvl.Txt)) reglas=$v6Rules estatico=$v6Static alto820x540=$v6H"

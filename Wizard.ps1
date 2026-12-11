@@ -225,7 +225,7 @@ $Steps = @(
     @{ Key = 'notifications'; Title = 'Notificaciones';        Group = 'Escritorio'; Help = 'Centro de notificaciones, calendario y ajustes rápidos.'; Catalog = @('generated\notifications.json'); Modules = @('Windhawk'); Opts = 'styler'; Region = 'notif'; Hint = 'windows 11 notification center styler theme' }
     @{ Key = 'explorer';      Title = 'Explorador';            Group = 'Ventanas';   Help = 'Estilo de las ventanas del Explorador de archivos.'; Catalog = @('generated\explorer.json'); Modules = @('Windhawk'); Restart = $true; Opts = 'styler'; Region = 'window'; Hint = 'windows 11 file explorer styler theme' }
     @{ Key = 'settingsapp';   Title = 'App Configuración';     Group = 'Ventanas';   Help = 'Estilo de la aplicación Configuración de Windows.'; Catalog = @('generated\settings.json'); Modules = @('Windhawk'); Opts = 'styler'; Region = 'window'; Hint = 'windows 11 settings styler theme' }
-    @{ Key = 'effects';       Title = 'Efectos de ventana';    Group = 'Ventanas';   Help = 'Transparencia y desenfoque en todas las ventanas. Si un programa se ve vacío o con colores raros, usa «Excluir ventana abierta» o «Programas excluidos del Cristal»: Solo marco Glass (borde con el efecto, interior sólido), Arreglo de texto (instaladores) o Sin intervención (como viene el programa).'; Catalog = @('static\effects.json'); Modules = @('Windhawk'); Opts = 'effects' }
+    @{ Key = 'effects';       Title = 'Efectos de ventana';    Group = 'Ventanas';   Help = 'Transparencia y desenfoque en todas las ventanas. Si un programa se ve vacío o con colores raros, usa «Excluir ventana abierta» o «Programas excluidos del Cristal»: Cristal completo (lista blanca), Solo marco Glass (borde con el efecto, interior sólido), Arreglo de texto (instaladores) o Sin intervención (como viene el programa).'; Catalog = @('static\effects.json'); Modules = @('Windhawk'); Opts = 'effects' }
     @{ Key = 'corners';       Title = 'Esquinas';              Group = 'Ventanas';   Help = 'Cuánto se redondean las esquinas de ventanas y menús.'; Catalog = @('static\corners.json'); Modules = @('Windhawk'); Opts = 'corners' }
     @{ Key = 'borders';       Title = 'Bordes de ventana';     Group = 'Ventanas';   Help = 'Línea alrededor de las ventanas: normal, de color o invisible.'; Catalog = @('static\borders.json'); Modules = @('Windhawk') }
     @{ Key = 'menus';         Title = 'Menús contextuales';    Group = 'Ventanas';   Help = 'Fondo de los menús del clic derecho.'; Catalog = @('static\menus.json'); Modules = @('Windhawk'); Opts = 'menus'; Region = 'menu' }
@@ -1844,27 +1844,39 @@ function Select-AnimatedVideo {
 
 # ---------------- Programas excluidos del Cristal ----------------
 
+function Get-ZKFitDialogHeight([double]$Desired, [double]$WorkHeight, [double]$Margin = 40) {
+    # V2-006: alto de un diálogo acotado al área útil de la pantalla (WorkArea - margen). Con menos sitio, el contenido
+    # se desplaza dentro del diálogo y los botones de abajo siguen visibles (820x540 o escalados altos).
+    if ($WorkHeight -le 0) { return $Desired }
+    [Math]::Max(240, [Math]::Min($Desired, $WorkHeight - $Margin))
+}
+
 function Select-NoGlassApps {
-    # Dos listas (un .exe por línea), cada una se convierte en reglas de proceso de Translucent Windows:
-    #   Sin intervención: el mod no toca el programa (para los que tienen tema propio, como Notepad++).
-    #   Sin Cristal: quita solo el fondo translúcido y conserva modo oscuro y acento (GDI clásicos).
+    # Cuatro listas (un .exe por línea), cada una se convierte en reglas de proceso de Translucent Windows:
+    #   Nivel 1 · Cristal completo (glassApps): lista blanca del cristal interior (BUG-006/007).
+    #   Nivel 2 · Solo marco Glass (noGlassApps): efecto en el marco, interior sólido con modo oscuro (GDI clásicos).
+    #   Nivel 3 · Arreglo de texto (textFixApps): instaladores con el texto recompuesto.
+    #   Nivel 4 · Sin intervención (untouchedApps): el mod no toca el programa (tema propio, como Notepad++).
     if (-not $State.Config.compat) { $State.Config.compat = [ordered]@{} }
     $r = Get-ZKGlassRules $State.Config.compat
+    $glassDefault = @((Get-ZKGlassRules $null).Glass)
     $T = $Window.Resources['C_Text']
 
-    $dlg = New-Object Windows.Window -Property @{ Title = 'Programas excluidos del Cristal'; Width = 600; Height = 640
+    $wa = try { [Windows.SystemParameters]::WorkArea.Height } catch { 0 }
+    $dlg = New-Object Windows.Window -Property @{ Title = 'Programas excluidos del Cristal'; Width = 680; Height = (Get-ZKFitDialogHeight 780 $wa)
         WindowStartupLocation = 'CenterOwner'; Owner = $Window; ResizeMode = 'NoResize'; ShowInTaskbar = $false }
     foreach ($k in $Window.Resources.Keys) { $dlg.Resources[$k] = $Window.Resources[$k] }
     $dlg.Background = $Window.Resources['C_Bg']; $dlg.Foreground = $T
-    $root = New-Object Windows.Controls.StackPanel -Property @{ Margin = '18' }
+    $dock = New-Object Windows.Controls.DockPanel -Property @{ Margin = '18' }
+    $root = New-Object Windows.Controls.StackPanel -Property @{ Margin = '0,0,10,0' }
     $tb = { param($text, $bold = $false) New-Object Windows.Controls.TextBlock -Property @{ Text = $text; TextWrapping = 'Wrap'; Foreground = $T; Margin = '0,8,0,4'; FontWeight = $(if ($bold) { 'SemiBold' } else { 'Normal' }) } }
-    [void]$root.Children.Add((& $tb "El resto de Windows sigue con Cristal. Un nombre de .exe por línea; el exacto está en Administrador de tareas > Detalles. Cierra y abre cada programa tras aplicar."))
+    [void]$root.Children.Add((& $tb "Fuera del Nivel 1, los programas llevan solo el marco Glass. Un nombre de .exe por línea; el exacto está en Administrador de tareas > Detalles. Cierra y abre cada programa tras aplicar."))
 
     $pick = New-Object Windows.Controls.DockPanel -Property @{ Margin = '0,6,0,0' }
-    $toU = New-Object Windows.Controls.Button -Property @{ Content = '→ Sin intervención'; Padding = '10,4'; Margin = '6,0,0,0' }
+    $toG = New-Object Windows.Controls.Button -Property @{ Content = '→ Cristal completo'; Padding = '10,4'; Margin = '6,0,0,0' }
     $toN = New-Object Windows.Controls.Button -Property @{ Content = '→ Solo marco Glass'; Padding = '10,4'; Margin = '6,0,0,0' }
-    [Windows.Controls.DockPanel]::SetDock($toN, 'Right'); [void]$pick.Children.Add($toN)
-    [Windows.Controls.DockPanel]::SetDock($toU, 'Right'); [void]$pick.Children.Add($toU)
+    $toU = New-Object Windows.Controls.Button -Property @{ Content = '→ Sin intervención'; Padding = '10,4'; Margin = '6,0,0,0' }
+    foreach ($b in $toU, $toN, $toG) { [Windows.Controls.DockPanel]::SetDock($b, 'Right'); [void]$pick.Children.Add($b) }
     $combo = New-Object Windows.Controls.ComboBox
     foreach ($pr in @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle } | Sort-Object ProcessName -Unique)) {
         [void]$combo.Items.Add((New-Object Windows.Controls.ComboBoxItem -Property @{ Content = "$($pr.ProcessName).exe  ·  $($pr.MainWindowTitle)"; Tag = "$($pr.ProcessName).exe" }))
@@ -1874,50 +1886,66 @@ function Select-NoGlassApps {
     [void]$root.Children.Add($pick)
 
     $mkBox = { param($lines) New-Object Windows.Controls.TextBox -Property @{ AcceptsReturn = $true; Height = 96; VerticalScrollBarVisibility = 'Auto'; FontFamily = 'Consolas'; FontSize = 13; Padding = '6'; Text = (@($lines) -join "`r`n") } }
-    [void]$root.Children.Add((& $tb 'Nivel 4 · Sin intervención (como viene el programa). Para programas con tema propio: Notepad++, editores, lanzadores de juegos.' $true))
-    $boxU = & $mkBox $r.Untouched; [void]$root.Children.Add($boxU)
+    $mkLink = { param($text) New-Object Windows.Controls.Button -Property @{ Content = $text; Padding = '10,4'; HorizontalAlignment = 'Left'; Margin = '0,6,0,0' } }
+    [void]$root.Children.Add((& $tb 'Nivel 1 · Cristal completo (lista blanca): cristal también en el interior de la ventana. Solo programas probados: Explorador y Configuración. Nombre de .exe exacto, sin rutas ni comodines.' $true))
+    $boxG = & $mkBox $r.Glass; [void]$root.Children.Add($boxG)
+    $resetG = & $mkLink 'Restaurar predeterminados del Nivel 1'; [void]$root.Children.Add($resetG)
     [void]$root.Children.Add((& $tb 'Nivel 2 · Solo marco Glass: el efecto en la barra de título y los bordes, interior sólido con modo oscuro. Para herramientas clásicas (regedit, mmc, Administrador de tareas...).' $true))
     $boxN = & $mkBox $r.NoGlass; [void]$root.Children.Add($boxN)
+    $addExpl = & $mkLink '+ explorer.exe a Solo marco Glass'; [void]$root.Children.Add($addExpl)
     [void]$root.Children.Add((& $tb 'Nivel 3 · Arreglo de texto en instaladores (Cristal completo con el texto recompuesto): instalador de Windows y msiexec. Admite * y rutas. Inno Setup y NSIS van a Solo marco Glass (NSIS se detecta solo).' $true))
     $boxF = & $mkBox $r.TextFix; [void]$root.Children.Add($boxF)
-    $addExpl = New-Object Windows.Controls.Button -Property @{ Content = '+ explorer.exe a Solo marco Glass'; Padding = '10,4'; HorizontalAlignment = 'Left'; Margin = '0,6,0,0' }
-    [void]$root.Children.Add($addExpl)
-    $err = New-Object Windows.Controls.TextBlock -Property @{ Foreground = $Window.Resources['C_Accent2']; TextWrapping = 'Wrap'; Margin = '0,8,0,0' }
-    [void]$root.Children.Add($err)
+    [void]$root.Children.Add((& $tb 'Nivel 4 · Sin intervención (como viene el programa). Para programas con tema propio: Notepad++, editores, lanzadores de juegos.' $true))
+    $boxU = & $mkBox $r.Untouched; [void]$root.Children.Add($boxU)
+
+    # Guardar y Cancelar quedan fijos abajo; las listas se desplazan si la pantalla es baja (Get-ZKFitDialogHeight)
     $bar = New-Object Windows.Controls.StackPanel -Property @{ Orientation = 'Horizontal'; HorizontalAlignment = 'Right'; Margin = '0,10,0,0' }
     $ok = New-Object Windows.Controls.Button -Property @{ Content = 'Guardar'; Padding = '16,6'; Margin = '0,0,8,0' }
     $cancel = New-Object Windows.Controls.Button -Property @{ Content = 'Cancelar'; Padding = '16,6'; IsCancel = $true }
-    [void]$bar.Children.Add($ok); [void]$bar.Children.Add($cancel); [void]$root.Children.Add($bar)
-    $dlg.Content = $root
+    [void]$bar.Children.Add($ok); [void]$bar.Children.Add($cancel)
+    [Windows.Controls.DockPanel]::SetDock($bar, 'Bottom'); [void]$dock.Children.Add($bar)
+    $err = New-Object Windows.Controls.TextBlock -Property @{ Foreground = $Window.Resources['C_Accent2']; TextWrapping = 'Wrap'; Margin = '0,8,0,0' }
+    [Windows.Controls.DockPanel]::SetDock($err, 'Bottom'); [void]$dock.Children.Add($err)
+    [void]$dock.Children.Add((New-Object Windows.Controls.ScrollViewer -Property @{ VerticalScrollBarVisibility = 'Auto'; Content = $root }))
+    $dlg.Content = $dock
 
+    $boxes = @($boxG, $boxN, $boxF, $boxU)
     $linesOf = { param($box) @($box.Text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
-    $addTo = { param($box, $other, $exe)
+    $addTo = { param($box, $exe)
+        # Un programa solo está en un nivel: sale de las otras tres listas
         if (-not $exe) { return }
-        $other.Text = (@(& $linesOf $other | Where-Object { $_ -ne $exe }) -join "`r`n")
+        foreach ($o in $boxes) { if ($o -ne $box) { $o.Text = (@(& $linesOf $o | Where-Object { $_ -ne $exe }) -join "`r`n") } }
         $l = @(& $linesOf $box); if ($l -notcontains $exe) { $box.Text = (@($l) + $exe) -join "`r`n" } }
-    $toU.Add_Click({ if ($combo.SelectedItem) { & $addTo $boxU $boxN ([string]$combo.SelectedItem.Tag) } })
-    $toN.Add_Click({ if ($combo.SelectedItem) { & $addTo $boxN $boxU ([string]$combo.SelectedItem.Tag) } })
-    $addExpl.Add_Click({ & $addTo $boxN $boxU 'explorer.exe' })
+    $toG.Add_Click({ if ($combo.SelectedItem) { & $addTo $boxG ([string]$combo.SelectedItem.Tag) } })
+    $toN.Add_Click({ if ($combo.SelectedItem) { & $addTo $boxN ([string]$combo.SelectedItem.Tag) } })
+    $toU.Add_Click({ if ($combo.SelectedItem) { & $addTo $boxU ([string]$combo.SelectedItem.Tag) } })
+    $resetG.Add_Click({ foreach ($exe in $glassDefault) { & $addTo $boxG $exe } })
+    $addExpl.Add_Click({ & $addTo $boxN 'explorer.exe' })
     $ok.Add_Click({
-        $u = @(& $linesOf $boxU); $n = @(& $linesOf $boxN); $f = @(& $linesOf $boxF)
-        $bad = @(@($u) | Where-Object { $_ -notmatch '^[^\\/:*?"<>|]+\.exe$' })
+        $g = @(& $linesOf $boxG); $u = @(& $linesOf $boxU); $n = @(& $linesOf $boxN); $f = @(& $linesOf $boxF)
+        # Niveles 1 y 4: nombre exacto de .exe (el mod lee ZkGlassApps sin rutas ni comodines)
+        $bad = @(@($g) + @($u) | Where-Object { $_ -notmatch '^[^\\/:*?"<>|]+\.exe$' })
         $badF = @(@($n) + @($f) | Where-Object { $_ -notmatch '^[^/:"<>|]+\.(exe|tmp)$' -and $_ -notmatch '^[A-Za-z*?]:?\\' })
-        if ($bad -or $badF) { $err.Text = "Revisa estas líneas: $(@(@($bad) + @($badF)) -join ', ') (nivel 4: nombre de .exe sin ruta; niveles 2 y 3: .exe/.tmp, admiten * y rutas)"; return }
-        $dlg.Tag = @{ U = @($u | Select-Object -Unique); N = @($n | Where-Object { $_ -notin $u } | Select-Object -Unique)
-                      F = @($f | Where-Object { $_ -notin $u -and $_ -notin $n } | Select-Object -Unique) }
+        if ($bad -or $badF) { $err.Text = "Revisa estas líneas: $(@(@($bad) + @($badF)) -join ', ') (niveles 1 y 4: nombre de .exe sin ruta ni comodines; niveles 2 y 3: .exe/.tmp, admiten * y rutas)"; return }
+        $uq = @($u | Select-Object -Unique)
+        $nq = @($n | Where-Object { $_ -notin $uq } | Select-Object -Unique)
+        $fq = @($f | Where-Object { $_ -notin $uq -and $_ -notin $nq } | Select-Object -Unique)
+        $dlg.Tag = @{ U = $uq; N = $nq; F = $fq; G = @($g | Where-Object { $_ -notin $uq -and $_ -notin $nq -and $_ -notin $fq } | Select-Object -Unique) }
         $dlg.DialogResult = $true
     })
     if (-not $dlg.ShowDialog()) { return }
 
-    $State.Config.compat.untouchedApps = @($dlg.Tag.U)
+    $State.Config.compat.glassApps = @($dlg.Tag.G)
     $State.Config.compat.noGlassApps = @($dlg.Tag.N)
     $State.Config.compat.textFixApps = @($dlg.Tag.F)
-    foreach ($old in 'glassApps', 'plainApps') { if ($State.Config.compat.Contains($old)) { $State.Config.compat.Remove($old) } }
+    $State.Config.compat.untouchedApps = @($dlg.Tag.U)
+    if ($State.Config.compat.Contains('plainApps')) { $State.Config.compat.Remove('plainApps') }
     $eff = Find-Item 'effects' $State.Config.wizard.selections.effects
     if ($eff -and $eff.Id -ne 'none') { Set-Selection $StepByKey['effects'] $eff }
     $State.Dirty = $true; Update-StepList; Update-ApplyButton
     $rr = Get-ZKGlassRules $State.Config.compat
-    Set-Status "Sin intervención: $(if ($rr.Untouched) { $rr.Untouched -join ', ' } else { 'ninguno' }). Solo marco Glass: $(if ($rr.NoGlass) { $rr.NoGlass -join ', ' } else { 'ninguno' }). Pulsa ""Aplicar a mi PC"" y cierra y abre esos programas."
+    $fmt = { param($l) if ($l) { $l -join ', ' } else { 'ninguno' } }
+    Set-Status "Cristal completo: $(& $fmt $rr.Glass). Solo marco Glass: $(& $fmt $rr.NoGlass). Sin intervención: $(& $fmt $rr.Untouched). Pulsa ""Aplicar a mi PC"" y cierra y abre esos programas."
 }
 
 # ---------------- Excluir ventana abierta (1 clic) ----------------
@@ -1928,13 +1956,16 @@ function Get-OpenWindowApps {
         Sort-Object ProcessName -Unique | ForEach-Object { [pscustomobject]@{ Exe = "$($_.ProcessName).exe"; Title = $_.MainWindowTitle } })
 }
 
-function Set-AppGlassLevel([string]$Exe, [ValidateSet('noGlass', 'untouched')][string]$Level) {
-    # Mueve el programa a "Solo marco Glass" (nivel 2) o "Sin intervención" (nivel 4) y lo quita de las demás listas
+function Set-AppGlassLevel([string]$Exe, [ValidateSet('noGlass', 'untouched', 'glass')][string]$Level) {
+    # Mueve el programa a "Cristal completo" (nivel 1), "Solo marco Glass" (nivel 2) o "Sin intervención" (nivel 4)
+    # y lo quita de las demás listas: un programa solo está en un nivel (V2-006)
     if (-not $State.Config.compat) { $State.Config.compat = [ordered]@{} }
     $r = Get-ZKGlassRules $State.Config.compat
-    $u = @($r.Untouched | Where-Object { $_ -ne $Exe }); $n = @($r.NoGlass | Where-Object { $_ -ne $Exe }); $f = @($r.TextFix | Where-Object { $_ -ne $Exe })
-    if ($Level -eq 'untouched') { $u += $Exe } else { $n += $Exe }
+    $u = @($r.Untouched | Where-Object { $_ -ne $Exe }); $n = @($r.NoGlass | Where-Object { $_ -ne $Exe })
+    $f = @($r.TextFix | Where-Object { $_ -ne $Exe }); $g = @($r.Glass | Where-Object { $_ -ne $Exe })
+    switch ($Level) { 'untouched' { $u += $Exe } 'noGlass' { $n += $Exe } 'glass' { $g += $Exe } }
     $State.Config.compat.untouchedApps = @($u); $State.Config.compat.noGlassApps = @($n); $State.Config.compat.textFixApps = @($f)
+    $State.Config.compat.glassApps = @($g)
     $eff = Find-Item 'effects' $State.Config.wizard.selections.effects
     if ($eff -and $eff.Id -ne 'none') { Set-Selection $StepByKey['effects'] $eff }
     $State.Dirty = $true; Update-StepList; Update-ApplyButton
@@ -1942,13 +1973,14 @@ function Set-AppGlassLevel([string]$Exe, [ValidateSet('noGlass', 'untouched')][s
 
 function Select-OpenWindowExclusion {
     $T = $Window.Resources['C_Text']
-    $dlg = New-Object Windows.Window -Property @{ Title = 'Excluir ventana abierta'; Width = 640; Height = 560
+    $wa = try { [Windows.SystemParameters]::WorkArea.Height } catch { 0 }
+    $dlg = New-Object Windows.Window -Property @{ Title = 'Excluir ventana abierta'; Width = 760; Height = (Get-ZKFitDialogHeight 560 $wa)
         WindowStartupLocation = 'CenterOwner'; Owner = $Window; ResizeMode = 'CanResize'; ShowInTaskbar = $false }
     foreach ($k in $Window.Resources.Keys) { $dlg.Resources[$k] = $Window.Resources[$k] }
     $dlg.Background = $Window.Resources['C_Bg']; $dlg.Foreground = $T
     $dock = New-Object Windows.Controls.DockPanel -Property @{ Margin = '16' }
     $head = New-Object Windows.Controls.TextBlock -Property @{ TextWrapping = 'Wrap'; Foreground = $T; Margin = '0,0,0,10'
-        Text = 'Programas con ventana abierta ahora. Un clic los pasa a «Solo marco Glass» (borde con el efecto, interior sólido) o a «Sin intervención» (como viene el programa). Después pulsa «Aplicar a mi PC» y vuelve a abrir el programa.' }
+        Text = 'Programas con ventana abierta ahora. Un clic los pasa a «Cristal completo» (cristal también en el interior), «Solo marco Glass» (borde con el efecto, interior sólido) o «Sin intervención» (como viene el programa). Después pulsa «Aplicar a mi PC» y vuelve a abrir el programa.' }
     [Windows.Controls.DockPanel]::SetDock($head, 'Top'); [void]$dock.Children.Add($head)
     $status = New-Object Windows.Controls.TextBlock -Property @{ Foreground = $Window.Resources['C_Accent2']; Margin = '0,10,0,0'; TextWrapping = 'Wrap' }
     [Windows.Controls.DockPanel]::SetDock($status, 'Bottom'); [void]$dock.Children.Add($status)
@@ -1958,12 +1990,13 @@ function Select-OpenWindowExclusion {
         $row = New-Object Windows.Controls.DockPanel -Property @{ Margin = '0,3' }
         $bU = New-Object Windows.Controls.Button -Property @{ Content = 'Sin intervención'; Padding = '8,3'; Margin = '6,0,0,0'; Tag = $w.Exe }
         $bN = New-Object Windows.Controls.Button -Property @{ Content = 'Solo marco Glass'; Padding = '8,3'; Margin = '6,0,0,0'; Tag = $w.Exe }
-        [Windows.Controls.DockPanel]::SetDock($bU, 'Right'); [Windows.Controls.DockPanel]::SetDock($bN, 'Right')
-        [void]$row.Children.Add($bU); [void]$row.Children.Add($bN)
-        $now = if ($w.Exe -in $rules.Untouched) { ' · ahora: Sin intervención' } elseif ($w.Exe -in $rules.NoGlass) { ' · ahora: Solo marco Glass' } elseif ($w.Exe -in $rules.TextFix) { ' · ahora: Arreglo de texto' } else { '' }
+        $bG = New-Object Windows.Controls.Button -Property @{ Content = 'Cristal completo'; Padding = '8,3'; Margin = '6,0,0,0'; Tag = $w.Exe }
+        foreach ($b in $bU, $bN, $bG) { [Windows.Controls.DockPanel]::SetDock($b, 'Right'); [void]$row.Children.Add($b) }
+        $now = if ($w.Exe -in $rules.Untouched) { ' · ahora: Sin intervención' } elseif ($w.Exe -in $rules.TextFix) { ' · ahora: Arreglo de texto' } elseif ($w.Exe -in $rules.NoGlass) { ' · ahora: Solo marco Glass' } elseif ($w.Exe -in $rules.Glass) { ' · ahora: Cristal completo' } else { '' }
         [void]$row.Children.Add((New-Object Windows.Controls.TextBlock -Property @{ Text = "$($w.Exe)$now`n$($w.Title)"; Foreground = $T; TextTrimming = 'CharacterEllipsis'; VerticalAlignment = 'Center' }))
         $bU.Add_Click({ param($s) Set-AppGlassLevel ([string]$s.Tag) 'untouched'; $status.Text = "$($s.Tag) → Sin intervención. Pulsa «Aplicar a mi PC»." })
         $bN.Add_Click({ param($s) Set-AppGlassLevel ([string]$s.Tag) 'noGlass'; $status.Text = "$($s.Tag) → Solo marco Glass. Pulsa «Aplicar a mi PC»." })
+        $bG.Add_Click({ param($s) Set-AppGlassLevel ([string]$s.Tag) 'glass'; $status.Text = "$($s.Tag) → Cristal completo. Pulsa «Aplicar a mi PC»." })
         [void]$list.Children.Add($row)
     }
     $sv = New-Object Windows.Controls.ScrollViewer -Property @{ VerticalScrollBarVisibility = 'Auto'; Content = $list }

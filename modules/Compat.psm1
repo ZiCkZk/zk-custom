@@ -18,7 +18,7 @@ $script:GlassThemeRx  = 'Glass|Translucent|Mica|Frosty|Tinted|Lucent|Liquid|Aero
 $script:StylerMods    = @('windows-11-taskbar-styler', 'windows-11-start-menu-styler', 'windows-11-notification-center-styler',
                           'windows-11-file-explorer-styler', 'windows-11-settings-styler')
 # Translucent Windows: matriz de niveles por proceso. Listas en config.json -> compat.glassApps / compat.noGlassApps /
-# compat.textFixApps / compat.untouchedApps (las tres ultimas editables en el asistente, Efectos de ventana).
+# compat.textFixApps / compat.untouchedApps (las cuatro editables en el asistente, Efectos de ventana; V2-006).
 # BUG-006/BUG-007 (10/12/2026): el cristal interior es una LISTA BLANCA. Fuera de ella, solo marco nativo por diseño.
 # Orden de evaluacion: N4 > N3 > navegadores > N1 > N2 (predeterminado). Las listas no se solapan: un programa
 # puesto a mano en noGlassApps sale de la lista blanca (exclusion explicita).
