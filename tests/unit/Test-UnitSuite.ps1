@@ -136,3 +136,19 @@ if ($seedLoop) {
 $c1Arroba = @(Select-String -LiteralPath $wizPath -Pattern '@\(\s*\$State\.SearchSeeds\s*\)').Count
 $okC1 = $seedLoop -and (@($c1Res | Where-Object { $_ -notmatch '=ok$' }).Count -eq 0) -and $c1Arroba -eq 0
 Add-ZKTestResult 'Unit' 'Asistente IA: la vista previa recorre las semillas (C-1, List[object] en PS 5.1)' $(if ($okC1) { 'PASS' } else { 'FAIL' }) "bucle=$([bool]$seedLoop) $($c1Res -join ' ') @()=$c1Arroba"
+# 12. V2-003: -Snapshot retirado y Wizard.ps1 rechaza argumentos desconocidos. AST: ni parametro Snapshot en param() ni
+#     ninguna variable $Snapshot (el texto "-Snapshot" del mensaje de error es una cadena, no cuenta). Proceso aparte:
+#     -SelfTest -Snapshot <carpeta> debe salir con 1, nombrar -Snapshot y no crear la carpeta.
+$v3Ast = [Management.Automation.Language.Parser]::ParseFile($wizPath, [ref]$null, [ref]$null)
+$v3Params = @($v3Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
+$v3Vars = @($v3Ast.FindAll({ param($a) $a -is [Management.Automation.Language.VariableExpressionAst] -and $a.VariablePath.UserPath -eq 'Snapshot' }, $true))
+$v3Dir = Join-Path $SandboxDir ('snapshot-probe-' + [guid]::NewGuid().ToString('N'))
+$v3Out = Join-Path $SandboxDir 'snapshot-probe.out.txt'; $v3Err = Join-Path $SandboxDir 'snapshot-probe.err.txt'
+$v3Proc = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', "`"$wizPath`"", '-SelfTest', '-Snapshot', "`"$v3Dir`"") -NoNewWindow -PassThru -RedirectStandardOutput $v3Out -RedirectStandardError $v3Err
+$null = $v3Proc.Handle   # sin leer Handle al arrancar, ExitCode queda vacio con -PassThru sin -Wait (PS 5.1)
+$v3Done = $v3Proc.WaitForExit(60000)
+if (-not $v3Done) { try { $v3Proc.Kill() } catch { } }
+$v3Text = ((@($v3Out, $v3Err) | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-Content -LiteralPath $_ -Raw -Encoding UTF8 }) -join "`n")
+$v3Code = if ($v3Done) { $v3Proc.ExitCode } else { 'timeout' }
+$okV3 = ($v3Params -notcontains 'Snapshot') -and $v3Vars.Count -eq 0 -and $v3Done -and $v3Code -eq 1 -and $v3Text -match '-Snapshot' -and -not (Test-Path -LiteralPath $v3Dir)
+Add-ZKTestResult 'Unit' 'Wizard.ps1 sin -Snapshot y rechaza argumentos desconocidos (V2-003)' $(if ($okV3) { 'PASS' } else { 'FAIL' }) "param=[$($v3Params -join ',')] `$Snapshot=$($v3Vars.Count) ExitCode=$v3Code mensaje=$([bool]($v3Text -match '-Snapshot')) carpeta=$(Test-Path -LiteralPath $v3Dir)"

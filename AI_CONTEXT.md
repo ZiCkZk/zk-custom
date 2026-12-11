@@ -498,6 +498,8 @@ Una carpeta es **restaurable** si contiene alguno de esos marcadores (`Test-ZKRe
 
 ### 9.1 `Wizard.ps1 -SelfTest` (15 suites, aisladas en `cache\selftest\`)
 
+Parámetros de `Wizard.ps1`: solo `-SelfTest`, `-Golden <carpeta>` y `-ConfigPath`. **Las capturas visuales se hacen únicamente con `-Golden`** (`tests\golden\Invoke-ZKGolden.ps1`). El modo antiguo `-Snapshot` se retiró en V2-003. Cualquier argumento que `Wizard.ps1` no reconozca sale con código 1 y un mensaje que lo nombra; sin `-SelfTest`, también con un cuadro de diálogo, porque `ZK-Custom.exe` abre el asistente con la ventana oculta y le reenvía sus argumentos. Lo comprueba la suite Unit del banco rápido.
+
 | Test | Cubre |
 |---|---|
 | 1 | `Compat.psm1`: píldora de batería, velo del Menú Inicio, Bajos recursos. |

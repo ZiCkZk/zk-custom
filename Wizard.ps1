@@ -6,14 +6,22 @@
     a tu PC de una vez. Todo queda en config.json para repetirlo en otro equipo con Install.cmd.
 .PARAMETER SelfTest
     Construye la ventana y recorre todos los pasos sin mostrarla ni aplicar nada.
-.PARAMETER Snapshot
-    Con -SelfTest, guarda capturas PNG de varios pasos en esa carpeta.
 .PARAMETER Golden
     Con -SelfTest, fotografía todas las vistas para la regresión visual (lo usa tests\golden\Invoke-ZKGolden.ps1).
 .PARAMETER ConfigPath
     Con -SelfTest, lee esta configuración (solo lectura) en lugar de config.json.
 #>
-param([switch]$SelfTest, [string]$Snapshot, [string]$Golden, [string]$ConfigPath)
+param([switch]$SelfTest, [string]$Golden, [string]$ConfigPath)
+
+# V2-003: un argumento que Wizard.ps1 no reconoce es un error. Antes iban a $args y se ignoraban en silencio (p. ej. el
+# antiguo -Snapshot <carpeta> ejecutaba el -SelfTest completo sin avisar). Ventana oculta (ZK-Custom.exe): tambien aviso
+if ($args.Count -gt 0) {
+    $zkArgMsg = "Wizard.ps1 no reconoce estos argumentos: $(($args | ForEach-Object { "$_" }) -join ' ')"
+    if (@($args | Where-Object { "$_" -ieq '-Snapshot' }).Count) { $zkArgMsg += "`n-Snapshot: retirado en V2-003; usa tests\golden\Invoke-ZKGolden.ps1" }
+    Write-Host "[XX] $zkArgMsg" -ForegroundColor Red
+    if (-not $SelfTest) { try { Add-Type -AssemblyName PresentationFramework; [void][System.Windows.MessageBox]::Show($zkArgMsg, 'ZK-Custom', 'OK', 'Error') } catch { } }
+    exit 1
+}
 
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
@@ -5181,32 +5189,6 @@ if (-not $SelfTest -and -not $State.Low -and (Test-ZKVSThemesAutoSyncNeeded -Roo
 }
 
 if ($SelfTest -and $Golden) { . (Join-Path $Root 'tests\golden\GoldenCapture.ps1'); return }
-if ($SelfTest -and $Snapshot) {
-    New-Item -ItemType Directory -Force -Path $Snapshot | Out-Null
-    $Window.Left = -3000; $Window.ShowActivated = $false; $Window.Show()
-    $shots = @{}; foreach ($k in 'themes', 'wallpaper', 'cursors', 'animated', 'folders') { $shots[[array]::IndexOf(@($Steps | ForEach-Object { $_.Key }), $k)] = $k }
-    foreach ($i in ($shots.Keys | Sort-Object)) {
-        Show-Step $i
-        if ($i -eq 3) { $State.Advanced = $true; $State.Config.wizard.options.taskbar = [ordered]@{ usePalette = $true; transp = 30; radius = 12 }; Build-Options; $State.Hover = Find-Item 'taskbar' 'Bubbles'; Request-Render }
-        if ($shots[$i] -eq 'animated') { $UI.Items.SelectedItem = Find-Item 'animated' 'synthgrid' }
-        if ($shots[$i] -eq 'wallpaper') { Start-WallhavenSearch '' (Get-WallhavenColor (Get-Palette (Get-CurrentSel)).primary) }
-        if ($shots[$i] -eq 'cursors') { $UI.Items.SelectedItem = Find-Item 'cursors' 'capitaine-nord' }
-        if ($shots[$i] -eq 'folders') { $State.Config.folders = [ordered]@{ ([Environment]::GetFolderPath('MyDocuments')) = '#0090FF'; (Join-Path $env:USERPROFILE 'Downloads') = '#30A46C' }; Build-Folders; Request-Render }
-        if ($i -eq 5) { $UI.Items.SelectedItem = Find-Item 'startbtn' 'orb-planet-morado' }
-        if ($i -eq 7) { $State.Config.wizard.options.startmenu = [ordered]@{ usePalette = $true; transp = 35; radius = 16; accent = '#BB9AF7' }; $UI.Items.SelectedItem = Find-Item 'startmenu' 'WindowGlass'; Build-Options; Request-Render }
-        if ($i -eq 10) { $State.Config.wizard.options.settingsapp = [ordered]@{ usePalette = $true; transp = 10; radius = 12; border = '#7AA2F7' }; Build-Options; Request-Render }
-        if ($i -eq 20) { $UI.Items.SelectedItem = Find-Item 'fonts' 'departure-mono-nf' }
-        $until = (Get-Date).AddSeconds(9)
-        while ((Get-Date) -lt $until) { $Window.Dispatcher.Invoke([Action]{}, 'Background'); Start-Sleep -Milliseconds 100 }
-        $w = [int]$Window.ActualWidth; $h = [int]$Window.ActualHeight
-        $rtb = New-Object Windows.Media.Imaging.RenderTargetBitmap($w, $h, 96, 96, [Windows.Media.PixelFormats]::Pbgra32)
-        $rtb.Render($Window)
-        $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($rtb))
-        $fs = [IO.File]::Create((Join-Path $Snapshot ('{0:00}-{1}.png' -f ($i + 1), $shots[$i]))); $enc.Save($fs); $fs.Close()
-    }
-    $State.Dirty = $false; $State.Pending.Clear(); $Window.Close()
-    return
-}
 if ($SelfTest) {
     # TEST 0 (C-2): navegar es de solo lectura. Se recorren TODAS las secciones seguidas, sin restaurar nada entre
     # vistas, y la configuracion + los cambios pendientes tienen que quedar identicos byte a byte (SHA-256). Dos pasadas:
