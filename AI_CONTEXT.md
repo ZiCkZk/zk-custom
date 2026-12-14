@@ -72,7 +72,7 @@ Los **módulos de aplicación** se ejecutan desde `Install.ps1` como `& .\module
 | `10-Theme.ps1` | Modo oscuro/claro, transparencias, color de acento. |
 | `15-Tweaks.ps1` | Detalles visuales del registro. |
 | `20-Apps.ps1` | Apps auxiliares por winget. |
-| `22-Sounds.ps1` | `ConvertTo-ZKNormalizedWav` (PCM 44,1 kHz/16 bits, pico 90 %) y `Get-ZKSoundSchemeMap` (7 eventos). Escribe `.Current` y el esquema activo en `HKCU:\AppEvents\Schemes`. En `-DryRun` no normaliza (no escribe archivos). |
+| `22-Sounds.ps1` | `ConvertTo-ZKNormalizedWav` (PCM 44,1 kHz/16 bits, pico 90 %) y `Get-ZKSoundSchemeMap` (6 eventos; «Open» excluido a propósito, BUG-010). Escribe `.Current` y el esquema activo en `HKCU:\AppEvents\Schemes`. En `-DryRun` no normaliza (no escribe archivos). |
 | `25-Taskbar.ps1` | Alineación, búsqueda, vista de tareas y widgets (Windows bloquea `TaskbarDa` por registro en algunas compilaciones: aviso, no error). |
 | `30-Windhawk.ps1` | `Resolve-ZKModPaletteTokens` sustituye `{primary}` `{secondary}` `{highlight}` `{text}` `{base}`. Copia los `windhawk.files` y respalda Windhawk. **Encola** todos los mods en `$global:ZKPendingMods` y el de iconos en `$global:ZKPendingIcon` (§5.3). |
 | `38-BatteryMonitor.ps1` | Genera `%APPDATA%\ZK-Custom\battery.json`, registra la tarea `ZK-Custom Bateria inalambrica` y arranca `ZK-BatteryBar.exe`. Si `battery.enabled=false`, detiene el proceso y quita la tarea. |

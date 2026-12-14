@@ -3421,8 +3421,7 @@ function Build-Options {
                     @('SystemExclamation',    'Aviso / Exclamación'),
                     @('DeviceConnect',        'Conectar dispositivo USB'),
                     @('DeviceDisconnect',     'Desconectar dispositivo'),
-                    @('EmptyRecycleBin',      'Vaciar papelera'),
-                    @('Open',                 'Abrir / Cerrar ventana')
+                    @('EmptyRecycleBin',      'Vaciar papelera')
                 )
                 foreach ($ev in $evSpecs) {
                     $bEv = New-Object Windows.Controls.Button -Property @{ Content = "▶  $($ev[1])"; HorizontalAlignment = 'Stretch'; HorizontalContentAlignment = 'Left'; Padding = '10,5'; Margin = '0,0,0,5'; Tag = @{ Scheme = $sc; SchemeName = $scName; Key = $ev[0]; Label = $ev[1] } }
@@ -3752,8 +3751,7 @@ function Start-ZKSoundSchemeSequence {
         @{ Key = 'SystemExclamation';    Label = 'Aviso / Exclamación' },
         @{ Key = 'DeviceConnect';        Label = 'Conectar dispositivo USB' },
         @{ Key = 'DeviceDisconnect';     Label = 'Desconectar dispositivo' },
-        @{ Key = 'EmptyRecycleBin';      Label = 'Vaciar papelera' },
-        @{ Key = 'Open';                 Label = 'Abrir / Cerrar ventana' }
+        @{ Key = 'EmptyRecycleBin';      Label = 'Vaciar papelera' }
     )
     $State.SoundSeqIdx = 0; $State.SoundSeqScheme = $Scheme; $State.SoundSeqName = $SchemeName
     if (-not $State.SoundSeqTimer) {
@@ -5900,7 +5898,18 @@ if ($SelfTest) {
         if ($null -eq $ghRep -or $ghRep.Backups.TotalCount -ne 0) { throw 'FAIL TEST 10c2: Get-ZKDeepCleanReport falló con una ruta inexistente.' }
         . (Join-Path $Root 'modules\22-Sounds.ps1') -Config $null -Root $Root
         $ghMap = Get-ZKSoundSchemeMap -Scheme 'no-existe' -RootDir $ghost
-        if ($ghMap.Count -ne 7) { throw 'FAIL TEST 10c3: Get-ZKSoundSchemeMap no devolvió los 7 eventos con una ruta inexistente.' }
+        if ($ghMap.Count -ne 6) { throw 'FAIL TEST 10c3: Get-ZKSoundSchemeMap no devolvió los 6 eventos con una ruta inexistente.' }
+        # 10c4. BUG-010: ningún esquema (fijo o importado) asigna «Open», que suena con cada proceso en segundo plano
+        $impT = Join-Path $t10 'assets\sounds\imported\pack-t'; New-Item -ItemType Directory -Force -Path $impT | Out-Null
+        foreach ($wn in 'a.wav', 'b.wav') { Set-Content (Join-Path $impT $wn) 'RIFF' -Encoding Ascii }
+        foreach ($scT in 'cyber-hud', 'console', 'minimal', 'retro', 'default', 'pack-t') {
+            $mT = Get-ZKSoundSchemeMap -Scheme $scT -RootDir $t10
+            if ($mT.Contains('Open')) { throw "FAIL TEST 10c4: el esquema '$scT' asigna el evento «Open» (BUG-010)." }
+        }
+        if (-not (Test-ZKOwnedSoundPath -Path (Join-Path $Root 'assets\sounds\normalized\cyber-hud\Open.wav') -RootDir $Root)) { throw 'FAIL TEST 10c5: no reconoce un .wav propio de ZK-Custom.' }
+        foreach ($notOwn in @($null, '', 'C:\Windows\Media\Windows Navigation Start.wav', (Join-Path $Root 'assets\soundsX\a.wav'))) {
+            if (Test-ZKOwnedSoundPath -Path $notOwn -RootDir $Root) { throw "FAIL TEST 10c5: toma como propio un sonido ajeno ('$notOwn')." }
+        }
 
         # 10d. Colores inválidos o tokens sin resolver jamás lanzan en la barra de estado ni en las tarjetas
         foreach ($bad in @($null, '', '   ', '{primary}', '#GGGGGG', '#12', 'rgb(1,2,3)', 'Transparent', '#80FF0000')) {

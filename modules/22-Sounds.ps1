@@ -86,8 +86,22 @@ function ConvertTo-ZKNormalizedWav {
     $true
 }
 
+# Eventos que asigna un esquema. «Open» (Abrir programa) queda fuera a propósito (BUG-010):
+# Windows lo dispara cada vez que arranca un proceso, también en segundo plano (navegador,
+# consolas, tareas programadas), así que el sonido suena «solo» sin que el usuario haga nada.
+$script:ZKSoundEvents = @('Notification.Default','SystemHand','SystemExclamation','DeviceConnect','DeviceDisconnect','EmptyRecycleBin')
+
+function Test-ZKOwnedSoundPath {
+    <# True si la ruta es un .wav que ZK-Custom dejó en assets\sounds\ (normalizado o importado). #>
+    param([AllowNull()][AllowEmptyString()][string]$Path, [Parameter(Mandatory)][string]$RootDir)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    $own = (Join-Path $RootDir 'assets\sounds').TrimEnd('\') + '\'
+    try { $full = [IO.Path]::GetFullPath($Path) } catch { return $false }
+    $full.StartsWith($own, [StringComparison]::OrdinalIgnoreCase)
+}
+
 function Get-ZKSoundSchemeMap {
-    <# Devuelve los 7 eventos estándar de Windows 11 con su archivo .wav (normalizado en assets\sounds\normalized\<scheme>\). #>
+    <# Devuelve los 6 eventos de $script:ZKSoundEvents con su archivo .wav (normalizado en assets\sounds\normalized\<scheme>\). #>
     param([Parameter(Mandatory)][string]$Scheme, [Parameter(Mandatory)][string]$RootDir, [switch]$Normalize)
     $mediaDir = Join-Path $env:WINDIR 'Media'
     $pickWav = {
@@ -103,7 +117,7 @@ function Get-ZKSoundSchemeMap {
     if (Test-Path -LiteralPath $impPackDir) {
         $wavs = @(Get-ChildItem -LiteralPath $impPackDir -Filter '*.wav' -File -ErrorAction SilentlyContinue | Sort-Object Name)
         if ($wavs.Count -gt 0) {
-            $events = @('Notification.Default','SystemHand','SystemExclamation','DeviceConnect','DeviceDisconnect','EmptyRecycleBin','Open')
+            $events = $script:ZKSoundEvents
             $m = [ordered]@{}
             for ($i = 0; $i -lt $events.Count; $i++) { $m[$events[$i]] = $wavs[$i % $wavs.Count].FullName }
             return $m
@@ -119,7 +133,6 @@ function Get-ZKSoundSchemeMap {
                 'DeviceConnect'        = (& $pickWav @('Windows Hardware Insert.wav'))
                 'DeviceDisconnect'     = (& $pickWav @('Windows Hardware Remove.wav'))
                 'EmptyRecycleBin'      = (& $pickWav @('Windows Recycle.wav', 'recycle.wav'))
-                'Open'                 = (& $pickWav @('Windows Navigation Start.wav', 'Windows Background.wav'))
             }
         }
         'console' {
@@ -130,7 +143,6 @@ function Get-ZKSoundSchemeMap {
                 'DeviceConnect'        = (& $pickWav @('Windows Hardware Insert.wav'))
                 'DeviceDisconnect'     = (& $pickWav @('Windows Hardware Remove.wav'))
                 'EmptyRecycleBin'      = (& $pickWav @('Windows Recycle.wav', 'recycle.wav'))
-                'Open'                 = (& $pickWav @('Windows Unlock.wav', 'Windows Background.wav'))
             }
         }
         'minimal' {
@@ -141,7 +153,6 @@ function Get-ZKSoundSchemeMap {
                 'DeviceConnect'        = (& $pickWav @('Windows Hardware Insert.wav'))
                 'DeviceDisconnect'     = (& $pickWav @('Windows Hardware Remove.wav'))
                 'EmptyRecycleBin'      = ''
-                'Open'                 = ''
             }
         }
         'retro' {
@@ -152,7 +163,6 @@ function Get-ZKSoundSchemeMap {
                 'DeviceConnect'        = (& $pickWav @('notify.wav', 'ding.wav'))
                 'DeviceDisconnect'     = (& $pickWav @('recycle.wav', 'ding.wav'))
                 'EmptyRecycleBin'      = (& $pickWav @('recycle.wav', 'ding.wav'))
-                'Open'                 = (& $pickWav @('ding.wav', 'chimes.wav'))
             }
         }
         default {
@@ -163,7 +173,6 @@ function Get-ZKSoundSchemeMap {
                 'DeviceConnect'        = (& $pickWav @('Windows Hardware Insert.wav'))
                 'DeviceDisconnect'     = (& $pickWav @('Windows Hardware Remove.wav'))
                 'EmptyRecycleBin'      = (& $pickWav @('Windows Recycle.wav', 'recycle.wav'))
-                'Open'                 = (& $pickWav @('Windows Navigation Start.wav', 'Windows Background.wav'))
             }
         }
     }
@@ -205,6 +214,16 @@ if ($Config -and $Root) {
         Set-RegValue -Path "$evBase\.Current" -Name '' -Value ([string]$kv.Value) -Type String
         if ($activeScheme -and $activeScheme -ne '.Current') {
             Set-RegValue -Path "$evBase\$activeScheme" -Name '' -Value ([string]$kv.Value) -Type String
+        }
+    }
+    # BUG-010: versiones anteriores asignaban «Open» (suena al arrancar cualquier proceso). Se vacía solo si
+    # apunta a un .wav de ZK-Custom; un sonido que el usuario eligió por su cuenta no se toca.
+    foreach ($sub in @('.Current', $activeScheme) | Select-Object -Unique) {
+        $openKey = "$baseKey\Apps\.Default\Open\$sub"
+        $openVal = (Get-ItemProperty -Path $openKey -Name '(default)' -ErrorAction SilentlyContinue).'(default)'
+        if (Test-ZKOwnedSoundPath -Path $openVal -RootDir $Root) {
+            Set-RegValue -Path $openKey -Name '' -Value '' -Type String
+            Write-Step "Sonido «Abrir programa» de ZK-Custom quitado de $sub (sonaba con cada proceso en segundo plano)" -Level Ok
         }
     }
     Set-RegValue -Path $baseKey -Name '' -Value $activeScheme -Type String
