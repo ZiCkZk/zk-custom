@@ -109,6 +109,7 @@ Al aplicar estilos de Windhawk, el **Explorador se cierra unos segundos y vuelve
 - **Esquema de sonidos:**
   - Hay 5 esquemas, más los packs importados de VSThemes.
   - Todos los `.wav` se normalizan a PCM 44,1 kHz / 16 bits al 90 % de volumen.
+  - Cada esquema asigna 6 eventos: notificación, error crítico, aviso, conectar y desconectar dispositivo, y vaciar la papelera. **«Abrir programa» se deja sin sonido a propósito:** Windows lo dispara cada vez que arranca cualquier proceso, también en segundo plano, y parecía sonar solo. Al aplicar, se quita el que hubiera dejado una versión anterior de ZK-Custom; si lo pusiste tú a mano, no se toca.
   - El probador permite volumen 0–100 %, un botón por evento, «▶ Probar todo», «⏹ Detener» y muestra «🔊 Sonando: …». Nunca se acumulan sonidos.
 - **Detalles visuales, Resumen.**
 - **Limpieza profunda:**
@@ -155,7 +156,7 @@ Al aplicar estilos de Windhawk, el **Explorador se cierra unos segundos y vuelve
   - **Packs 7tsp (`.res`):** se compila una DLL por cada archivo de Windows que redecoran (`imageres.dll`, `shell32.dll`…). El mod *Resource Redirect* de Windhawk los redirige sin tocar `System32`.
   - **Cursores sin `.inf`:** se genera `zk-auto.inf`.
   - **Orbs:** ver arriba.
-  - **Sonidos:** normalizados al 90 %.
+  - **Sonidos:** normalizados al 90 %. Solo se aceptan `.wav`: un pack que solo trae `.mp3` o un instalador no se importa, y la barra de estado dice por qué.
 - **Respeto al sitio:**
   - Se cumple su `robots.txt`: nada de paginación, descargas automáticas ni URL con parámetros.
   - 3–5 s de espera entre páginas.
