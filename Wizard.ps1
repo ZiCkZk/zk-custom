@@ -3382,8 +3382,8 @@ function Build-Options {
                 }
             }
             'soundBoard' {
-                $sc = [string]$State.Config.wizard.selections.sounds
-                if (-not $sc) { $sc = 'none' }
+                $scId = [string]$State.Config.wizard.selections.sounds
+                $sc = Get-ZKSoundSchemeOfCard -Item $(if ($scId) { Find-Item 'sounds' $scId } else { $null }) -SelectionId $scId
                 $scName = Get-SelectionName $step
                 if ($null -eq $State.SoundVolume) { $State.SoundVolume = 0.90 }
                 $State.SoundEventBtns = @{}
@@ -3691,6 +3691,17 @@ function Apply-ClockBuilderToConfig {
     Set-WindhawkEntry 'taskbar-clock-customization' 'Taskbar Clock Customization' $settings $true
     $State.Config.modules.Windhawk = $true
     Add-Pending $step; Update-StepList; Request-Render
+}
+
+function Get-ZKSoundSchemeOfCard {
+    <# Esquema que suena para la tarjeta elegida: su apply.scheme. selections.sounds guarda el id de la tarjeta, que en
+       los packs importados («vst-local-sounds-…») no es el nombre de su carpeta (BUG-011). #>
+    param($Item, [string]$SelectionId)
+    $apply = if ($Item -and $Item.Raw) { $Item.Raw.apply } else { $null }
+    $scheme = if ($apply -is [Collections.IDictionary]) { [string]$apply['scheme'] } elseif ($apply) { [string]$apply.scheme } else { '' }
+    if ($scheme) { return $scheme }
+    if ($SelectionId) { return $SelectionId }
+    'none'
 }
 
 function Stop-ZKSoundPlayback {
@@ -5910,6 +5921,30 @@ if ($SelfTest) {
         foreach ($notOwn in @($null, '', 'C:\Windows\Media\Windows Navigation Start.wav', (Join-Path $Root 'assets\soundsX\a.wav'))) {
             if (Test-ZKOwnedSoundPath -Path $notOwn -RootDir $Root) { throw "FAIL TEST 10c5: toma como propio un sonido ajeno ('$notOwn')." }
         }
+        # 10c6. BUG-011: el probador usa apply.scheme de la tarjeta, no su id (packs importados «vst-local-sounds-…»)
+        $cardHt = [pscustomobject]@{ Id = 'vst-local-sounds-pack-t'; Raw = [pscustomobject]@{ apply = @{ type = 'sounds'; scheme = 'pack-t' } } }
+        $cardPs = [pscustomobject]@{ Id = 'vst-local-sounds-pack-t'; Raw = [pscustomobject]@{ apply = [pscustomobject]@{ type = 'sounds'; scheme = 'pack-t' } } }
+        foreach ($cT in $cardHt, $cardPs) {
+            if ((Get-ZKSoundSchemeOfCard -Item $cT -SelectionId $cT.Id) -ne 'pack-t') { throw 'FAIL TEST 10c6: el probador de sonidos usa el id de la tarjeta en vez de apply.scheme.' }
+        }
+        if ((Get-ZKSoundSchemeOfCard -Item $null -SelectionId 'cyber-hud') -ne 'cyber-hud' -or (Get-ZKSoundSchemeOfCard -Item $null -SelectionId '') -ne 'none') { throw 'FAIL TEST 10c6: respaldo del esquema sin tarjeta incorrecto.' }
+        # 10c7. BUG-011: una tarjeta de pack importado sin ningún .wav no es válida (antes sonaba como Windows por defecto)
+        $sndCard = { param($s) [pscustomobject]@{ id = "x-$s"; name = "Prueba $s"; apply =[pscustomobject]@{ type = 'sounds'; scheme = $s } } }
+        if (-not (Test-ZKCatalogItemValid -Item (& $sndCard 'cyber-hud') -SectionKey 'sounds' -Root $t10)) { throw 'FAIL TEST 10c7: rechaza un esquema fijo.' }
+        if (-not (Test-ZKCatalogItemValid -Item (& $sndCard 'pack-t') -SectionKey 'sounds' -Root $t10)) { throw 'FAIL TEST 10c7: rechaza un pack importado con .wav.' }
+        New-Item -ItemType Directory -Force -Path (Join-Path $t10 'assets\sounds\imported\pack-vacio') | Out-Null
+        foreach ($badS in 'pack-vacio', 'pack-inexistente') {
+            if (Test-ZKCatalogItemValid -Item (& $sndCard $badS) -SectionKey 'sounds' -Root $t10) { throw "FAIL TEST 10c7: acepta el pack '$badS' sin ningún .wav." }
+        }
+        # 10c8. BUG-011: importar un paquete de sonidos sin .wav falla con motivo y no deja carpeta vacía ni tarjeta
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $noWavSrc = Join-Path $t10 'nowav_src'; New-Item -ItemType Directory -Force -Path $noWavSrc | Out-Null
+        Set-Content (Join-Path $noWavSrc 'voz.mp3') 'ID3' -Encoding Ascii; Set-Content (Join-Path $noWavSrc 'setup.exe') 'MZ' -Encoding Ascii
+        $noWavZip = Join-Path $t10 'nowav.zip'; [IO.Compression.ZipFile]::CreateFromDirectory($noWavSrc, $noWavZip)
+        $noWavAssets = Join-Path $t10 'assets-nowav'
+        $nwRes = Ensure-ZKVSThemeItemReady -Item ([pscustomobject]@{ name = 'Pack Sin Wav'; apply = @{ section = 'sounds' } }) -Root $Root -LocalArchivePath $noWavZip -OfflineOnly -AssetsDir $noWavAssets
+        if ($nwRes.Ready -or $nwRes.Reason -notmatch '\.wav') { throw "FAIL TEST 10c8: un paquete de sonidos sin .wav se dio por bueno (Ready=$($nwRes.Ready), motivo '$($nwRes.Reason)')." }
+        if (Test-Path -LiteralPath (Join-Path $noWavAssets 'sounds\imported\pack-sin-wav')) { throw 'FAIL TEST 10c8: dejó una carpeta de pack vacía.' }
 
         # 10d. Colores inválidos o tokens sin resolver jamás lanzan en la barra de estado ni en las tarjetas
         foreach ($bad in @($null, '', '   ', '{primary}', '#GGGGGG', '#12', 'rgb(1,2,3)', 'Transparent', '#80FF0000')) {

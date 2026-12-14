@@ -1,4 +1,4 @@
-﻿# ZK-Custom — Contexto técnico para desarrolladores y sesiones de IA
+# ZK-Custom — Contexto técnico para desarrolladores y sesiones de IA
 
 > **Léelo entero antes de tocar código.** Es la fuente de verdad sobre:
 > - la arquitectura;
@@ -438,7 +438,7 @@ Una carpeta es **restaurable** si contiene alguno de esos marcadores (`Test-ZKRe
   - **Pack 7tsp (`.res`):** `Build-ZKIconDllsFrom7tsp`. Para cada `<archivo>.dll|exe[.mun].res` lee las entradas con `Read-ZKResFile`, filtra RT_ICON (3) y RT_GROUP_ICON (14), escribe un `.res` filtrado con `Write-ZKResFile` y lo compila con **`csc.exe /win32res`**. `UpdateResource` falla con `ERROR_INVALID_DATA` (13) en packs de decenas de MB.
   - **Payload:** `icon-dll` con `redirects=[{original, redirect}]`. El original es `System32\<archivo>` (o `C:\Windows\<archivo>` para `explorer.exe`, `regedit.exe`, `notepad.exe` y `hh.exe`).
 - **`cursors`:** copia `.cur/.ani/.inf` a `assets\imported\cursors\<slug>`. Si no hay `.inf`, genera `zk-auto.inf`. Payload `cursor-local`.
-- **`sounds`:** normaliza los `.wav` a `assets\sounds\imported\<slug>`. Payload `sounds`.
+- **`sounds`:** normaliza los `.wav` a `assets\sounds\imported\<slug>`. Payload `sounds` (`scheme = <slug>`). Sin ningún `.wav` no hay payload: `Ready = $false` con motivo y sin carpeta vacía (BUG-011). `Test-ZKCatalogItemValid` rechaza una tarjeta de sonidos cuyo `scheme` no sea fijo (`none`, `cyber-hud`, `console`, `minimal`, `retro`) y no tenga ningún `.wav` en esa carpeta. El probador usa `apply.scheme` de la tarjeta (`Get-ZKSoundSchemeOfCard`), no el id guardado en `selections.sounds`.
 - **`animated`:** vídeo a `assets\animated\`. Payload `animated` (style `video`).
 - **Por defecto (`wallpaper`):** imagen a `assets\imported\wallpapers\`. Payload `wallpaper-local`.
 

@@ -976,7 +976,21 @@ function Test-ZKCatalogItemValid {
         'battery'  { if ($atype -eq 'battery')  { return (& $ok) } else { return (& $fail "Tipo '$atype' invalido para battery") } }
         'animated' { if ($atype -eq 'animated') { return (& $ok) } else { return (& $fail "Tipo '$atype' invalido para animated") } }
         'daynight' { if ($atype -eq 'daynight') { return (& $ok) } else { return (& $fail "Tipo '$atype' invalido para daynight") } }
-        'sounds'   { if ($atype -eq 'sounds')   { return (& $ok) } else { return (& $fail "Tipo '$atype' invalido para sounds") } }
+        'sounds'   {
+            if ($atype -ne 'sounds') { return (& $fail "Tipo '$atype' invalido para sounds") }
+            $scv = [string](& $getP $apply 'scheme')
+            if (-not $scv) { return (& $fail 'Esquema de sonidos sin scheme') }
+            # Esquemas fijos de 22-Sounds.ps1; cualquier otro es un pack importado y necesita sus .wav (BUG-011):
+            # si no, Get-ZKSoundSchemeMap caería en silencio a los sonidos de Windows por defecto.
+            if ($scv -in 'none', 'cyber-hud', 'console', 'minimal', 'retro') { return (& $ok) }
+            if ($Root) {
+                $impD = Join-Path $Root "assets\sounds\imported\$scv"
+                if (-not (Get-ChildItem -LiteralPath $impD -Filter '*.wav' -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+                    return (& $fail "Pack de sonidos '$scv' sin ningun .wav en assets\sounds\imported")
+                }
+            }
+            return (& $ok)
+        }
         default    { return (& $ok) }
     }
 }

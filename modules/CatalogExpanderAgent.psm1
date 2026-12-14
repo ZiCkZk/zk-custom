@@ -1078,7 +1078,7 @@ function Ensure-ZKVSThemeItemReady {
 
     # Extraccion estricta con lista blanca (0 .exe/.dll/.msstyles externos conservados)
     $extRes = Expand-ZKSafeArchive -ArchivePath $archivePath -DestDir $workDir
-    $readyPayload = $null; $extraMeta = @{}
+    $readyPayload = $null; $extraMeta = @{}; $secFailReason = $null
     try {
         switch ($sec) {
             'icons' {
@@ -1103,7 +1103,7 @@ function Ensure-ZKVSThemeItemReady {
                 $orbRes = Import-ZKVSThemesOrbPack -SourceDir $workDir -PackName $title -Root $Root -LibraryDir (Join-Path $assetsRoot 'orbs\library')
                 # Ningún orb válido: no se da por bueno (antes se mostraba «0 orbs añadidos» sin explicar por qué)
                 if ($orbRes.Count -gt 0) { $readyPayload = [ordered]@{ type = 'orb'; mode = $orbRes.Mode; count = $orbRes.Count; cards = $orbRes.Cards } }
-                else { $orbFailReason = "Ningún orb válido en el paquete ($($orbRes.Rejected) imagen(es) rechazadas). Ejemplo: $($orbRes.Reason)" }
+                else { $secFailReason = "Ningún orb válido en el paquete ($($orbRes.Rejected) imagen(es) rechazadas). Ejemplo: $($orbRes.Reason)" }
                 $extraMeta = @{ OrbMode = $orbRes.Mode; OrbCount = $orbRes.Count }
             }
             'cursors' {
@@ -1127,7 +1127,12 @@ function Ensure-ZKVSThemeItemReady {
                     [void](ConvertTo-ZKNormalizedWav -InputPath $wf.FullName -OutputPath (Join-Path $sndDest $wf.Name) -PeakRatio 0.90)
                     $wCount++
                 }
-                $readyPayload = [ordered]@{ type = 'sounds'; scheme = $slug }
+                # BUG-011: sin ningún .wav no hay pack; antes se creaba una tarjeta vacía que sonaba como Windows por defecto
+                if ($wCount -gt 0) { $readyPayload = [ordered]@{ type = 'sounds'; scheme = $slug } }
+                else {
+                    if (-not (Get-ChildItem -LiteralPath $sndDest -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) { Remove-Item -LiteralPath $sndDest -Force -ErrorAction SilentlyContinue }
+                    $secFailReason = 'El paquete no trae ningún sonido .wav (ZK-Custom solo conserva .wav; .mp3, .exe e instaladores se descartan)'
+                }
                 $extraMeta = @{ WavCount = $wCount }
             }
             'animated' {
@@ -1155,7 +1160,7 @@ function Ensure-ZKVSThemeItemReady {
 
     [pscustomobject]@{
         Ready        = ($null -ne $readyPayload)
-        Reason       = $(if ($null -eq $readyPayload) { if ($orbFailReason) { $orbFailReason } else { 'El paquete no contenía recursos aplicables para esta sección (solo se conservan imágenes, cursores, iconos, vídeos y .wav)' } } else { '' })
+        Reason       = $(if ($null -eq $readyPayload) { if ($secFailReason) { $secFailReason } else { 'El paquete no contenía recursos aplicables para esta sección (solo se conservan imágenes, cursores, iconos, vídeos y .wav)' } } else { '' })
         Section      = $sec
         Payload      = $readyPayload
         PurgedUnsafe = $extRes.PurgedCount
